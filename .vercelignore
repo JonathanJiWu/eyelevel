@@ -1,0 +1,15 @@
+# Files the Vercel CLI should not upload (it does not read .gitignore).
+# Deploying from a fresh clone of the repository needs only this list.
+android
+ios
+dist
+dist-*
+.expo
+node_modules
+test-results
+playwright-report
+e2e
+tests
+.env
+.env.*
+!.env.example
