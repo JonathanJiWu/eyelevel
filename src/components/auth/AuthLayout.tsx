@@ -4,6 +4,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Card } from "@/src/components/ui/Layout";
 import { useTheme } from "@/src/context/ThemeContext";
 import { spacing } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 
 /** Only allow in-app paths as post-auth redirects (prevents open redirects). */
 export function safeRedirect(value: unknown): string {
@@ -40,5 +41,5 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
 const styles = StyleSheet.create({
   scroll: { flexGrow: 1, justifyContent: "center", padding: spacing.lg },
   column: { width: "100%", maxWidth: 440, alignSelf: "center", gap: spacing.lg },
-  brand: { fontSize: 30, fontWeight: "800", textAlign: "center", letterSpacing: -0.5 },
+  brand: { fontFamily: fonts.displayItalic, fontSize: 40, lineHeight: 44, textAlign: "center", letterSpacing: -0.5 },
 });

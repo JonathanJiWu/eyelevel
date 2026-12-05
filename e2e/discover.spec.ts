@@ -11,7 +11,7 @@ test.describe("discovery", () => {
       if (r.url().includes("/api/movies/search")) searches.push(new URL(r.url()).searchParams.get("q") ?? "");
     });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Popular right now" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Now showing" })).toBeVisible();
 
     await page.getByTestId("search-input").pressSequentially("godfath", { delay: 60 });
     await expect(page.getByRole("heading", { name: "Results for “godfath”" })).toBeVisible();
@@ -35,7 +35,7 @@ test.describe("discovery", () => {
     await expect(page.getByTestId("discover-empty")).toBeVisible();
 
     await page.getByRole("button", { name: "Clear" }).click();
-    await expect(page.getByRole("heading", { name: "Popular right now" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Now showing" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -75,7 +75,7 @@ test.describe("discovery", () => {
     await page.getByTestId("search-input").fill("");
 
     await page.getByTestId("filters-clear-all").click();
-    await expect(page.getByRole("heading", { name: "Popular right now" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Now showing" })).toBeVisible();
     await expect(page).not.toHaveURL(/genres=/);
   });
 
@@ -168,7 +168,7 @@ test.describe("discovery", () => {
     await page.goto("/movie/27205");
     await expect(page.getByTestId("movie-title")).toHaveText("Inception");
     await expect(page.getByText("2010 · PG-13 · 2h 28m · English".replace(/ · /g, "  ·  "))).toBeVisible();
-    await expect(page.getByText("Director of Inception")).toBeVisible();
+    await expect(page.getByTestId("credit-director-525")).toHaveText("Christopher Nolan");
     await expect(page.getByRole("heading", { name: "Cast" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "More like this" })).toBeVisible();
     // Signed-out users are sent to sign in when trying to save.

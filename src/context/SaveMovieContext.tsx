@@ -169,7 +169,7 @@ function ListPickerSheet({ movie, onClose }: { movie: MovieSnapshot; onClose: ()
             key={list.id}
             testID={`list-option-${list.name}`}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked }}
+            aria-checked={checked}
             accessibilityLabel={list.name}
             onPress={() => toggle(list.id)}
             style={[styles.option, { borderColor: checked ? colors.primary : colors.border, backgroundColor: checked ? colors.primarySoft : "transparent" }]}

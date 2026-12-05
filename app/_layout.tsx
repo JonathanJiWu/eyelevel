@@ -13,6 +13,7 @@ import { ReferenceDataProvider } from "@/src/context/ReferenceDataContext";
 import { SaveMovieProvider } from "@/src/context/SaveMovieContext";
 import { SocialProvider } from "@/src/context/SocialContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
+import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
 
 function ThemedStack() {
   const { colors, isDark } = useTheme();
@@ -23,7 +24,7 @@ function ThemedStack() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.textStrong,
-          headerTitleStyle: { fontWeight: "700" },
+          headerTitleStyle: { fontFamily: fonts.display, fontSize: 23 },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.background },
           headerRight: () => <HeaderActions />,
@@ -53,11 +54,13 @@ const WEB_INITIAL_METRICS: Metrics = {
 };
 
 export default function RootLayout() {
-  // Load the icon font during static rendering too: the server then renders
-  // icon glyphs and embeds the @font-face rule in the HTML, so the first
-  // client render matches (otherwise hydration fails for icons in lazily
-  // hydrated screens). Rendering is not blocked while it loads.
-  useFonts(MaterialIcons.font);
+  // Load the icon and text fonts during static rendering too: the server then
+  // embeds their @font-face rules in the HTML, so the first client render
+  // matches (otherwise hydration fails for icons in lazily hydrated screens).
+  // On the web rendering is not blocked while they load; native apps wait so
+  // text never flashes in a fallback face.
+  const [fontsLoaded, fontError] = useFonts({ ...MaterialIcons.font, ...FONT_ASSETS });
+  if (Platform.OS !== "web" && !fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider initialMetrics={Platform.OS === "web" ? WEB_INITIAL_METRICS : undefined}>
       <ThemeProvider>

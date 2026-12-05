@@ -4,9 +4,9 @@
  *
  *   npm run verify:deploy -- https://your-domain.example
  *
- * Health and TMDB configuration, pages, movie data, security headers, static
- * asset caching, the 404 page, and whether the client bundle carries the
- * Firebase configuration. Exits with status 1 if a required check fails.
+ * Health and TMDB configuration, pages, movie data, cinephile filters,
+ * security headers, static asset caching, the 404 page, and whether the
+ * client bundle carries the Firebase configuration. Exits with status 1 if a required check fails.
  */
 const target = process.argv[2];
 if (!target || !/^https?:\/\//.test(target)) {
@@ -61,6 +61,18 @@ function expect(condition, message) {
     const details = await json("/api/movie/27205");
     expect(details.body.title, "movie details have no title");
     return `${discover.body.totalResults.toLocaleString()} popular movies; "${details.body.title}" details ok`;
+  });
+
+  await check("Cinephile filters (people, filmographies, lenses)", async () => {
+    const people = await json("/api/people/search?q=christopher%20nolan");
+    const nolan = people.body.results.find((p) => p.id === 525) ?? people.body.results[0];
+    expect(nolan, "people search returned nobody");
+    const films = await json(`/api/movies/discover?people=${nolan.id}-director`);
+    expect(films.body.results.length > 0, `no films directed by ${nolan.name}`);
+    const curated = await json("/api/lenses");
+    const ids = curated.body.lenses.map((l) => l.id);
+    expect(ids.includes("neo-noir") && ids.includes("a24"), "theme and studio lenses are missing: TMDB name lookups are failing");
+    return `${films.body.results.length} films directed by ${nolan.name}; ${ids.length} lenses`;
   });
 
   await check("Home page", async () => {

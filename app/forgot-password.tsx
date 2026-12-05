@@ -9,6 +9,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { friendlyError } from "@/src/lib/errors";
 import { validateEmail } from "@/src/lib/validation";
+import { fonts } from "@/src/theme/fonts";
 
 export default function ForgotPasswordScreen() {
   const params = useLocalSearchParams<{ email?: string }>();
@@ -59,7 +60,7 @@ export default function ForgotPasswordScreen() {
       <Button title={sent ? "Send again" : "Send reset link"} onPress={submit} loading={busy} disabled={!configured} fullWidth size="lg" testID="reset-submit" />
       <AppText center variant="muted">
         Remembered it?{" "}
-        <Link href={{ pathname: "/login", params: email ? { email } : {} }} style={{ color: colors.primary, fontWeight: "700" }}>
+        <Link href={{ pathname: "/login", params: email ? { email } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }}>
           Back to sign in
         </Link>
       </AppText>

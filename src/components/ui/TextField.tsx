@@ -3,6 +3,7 @@ import React, { forwardRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 import { AppText } from "./AppText";
 import type { IconName } from "./Button";
 
@@ -99,11 +100,11 @@ const styles = StyleSheet.create({
   field: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: 12,
     minHeight: 46,
   },
-  input: { flex: 1, fontSize: 16, paddingVertical: 10 },
+  input: { flex: 1, fontSize: 16, paddingVertical: 10, fontFamily: fonts.sans },
   message: { marginTop: 4 },
 });

@@ -8,7 +8,19 @@ import { Platform } from "react-native";
 import { apiBaseUrl } from "@/src/config/env";
 import { filtersToParams, type MovieFilters } from "@/src/lib/filters";
 import { LruCache } from "@/src/lib/cache";
-import type { Genre, Language, MovieDetails, MoviePage } from "@/src/types/movies";
+import type {
+  CompanyResult,
+  Country,
+  FilterLabels,
+  FilterSuggestions,
+  Genre,
+  KeywordResult,
+  Language,
+  Lens,
+  MovieDetails,
+  MoviePage,
+  PersonResult,
+} from "@/src/types/movies";
 
 export class ApiError extends Error {
   constructor(
@@ -113,8 +125,9 @@ export async function apiGet<T>(
 }
 
 export const moviesApi = {
-  discover(filters: MovieFilters, page: number, signal?: AbortSignal) {
-    return apiGet<MoviePage>("/api/movies/discover", { ...filtersToParams(filters), page }, { signal });
+  /** `start` continues cursor-paged results (MoviePage.nextStart), e.g. filmographies. */
+  discover(filters: MovieFilters, page: number, signal?: AbortSignal, start?: number) {
+    return apiGet<MoviePage>("/api/movies/discover", { ...filtersToParams(filters), page, start }, { signal });
   },
   /** `start` continues filtered results (MoviePage.nextStart). */
   search(query: string, filters: MovieFilters, page: number, signal?: AbortSignal, start?: number) {
@@ -129,8 +142,33 @@ export const moviesApi = {
   languages() {
     return apiGet<{ languages: Language[]; fallback: boolean }>("/api/languages", {}, { ttl: 24 * 60 * 60 * 1000 });
   },
+  countries() {
+    return apiGet<{ countries: Country[]; fallback: boolean }>("/api/countries", {}, { ttl: 24 * 60 * 60 * 1000 });
+  },
 };
 
 export function clearApiCache() {
   cache.clear();
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Lookups for the cinephile filters. */
+export const lookupApi = {
+  people(query: string, signal?: AbortSignal) {
+    return apiGet<{ results: PersonResult[] }>("/api/people/search", { q: query }, { signal });
+  },
+  keywords(query: string, signal?: AbortSignal) {
+    return apiGet<{ results: KeywordResult[] }>("/api/keywords/search", { q: query }, { signal, ttl: DAY });
+  },
+  companies(query: string, signal?: AbortSignal) {
+    return apiGet<{ results: CompanyResult[] }>("/api/companies/search", { q: query }, { signal, ttl: DAY });
+  },
+  labels(ids: { people: number[]; keywords: number[]; companies: number[] }) {
+    const list = (values: number[]) => (values.length ? [...values].sort((a, b) => a - b).join(",") : undefined);
+    return apiGet<FilterLabels>("/api/labels", { people: list(ids.people), keywords: list(ids.keywords), companies: list(ids.companies) }, { ttl: DAY });
+  },
+  curated() {
+    return apiGet<{ lenses: Lens[]; suggestions: FilterSuggestions }>("/api/lenses", {}, { ttl: DAY });
+  },
+};

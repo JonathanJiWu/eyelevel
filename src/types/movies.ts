@@ -1,3 +1,5 @@
+import type { PersonRole } from "@/src/lib/filters";
+
 /**
  * Normalized movie shapes returned by the eyelevel API (/api/*).
  * The server maps raw TMDB payloads into these types so the client never has
@@ -36,6 +38,12 @@ export interface CastMember {
   profilePath: string | null;
 }
 
+export interface CrewCredit {
+  id: number;
+  name: string;
+  role: Exclude<PersonRole, "any" | "cast">;
+}
+
 export interface Trailer {
   key: string;
   site: "YouTube" | "Vimeo";
@@ -55,16 +63,83 @@ export interface MovieDetails extends MovieSummary {
   productionCountries: string[];
   directors: string[];
   writers: string[];
+  /** Key crew with ids, for linking to their filmographies. */
+  crew: CrewCredit[];
   cast: CastMember[];
+  /** Themes (TMDB keywords). */
+  keywords: { id: number; name: string }[];
+  /** Production companies / studios. */
+  companies: { id: number; name: string }[];
+  /** ISO 3166-1 codes of the countries of origin. */
+  originCountries: string[];
   trailer: Trailer | null;
   certification: string | null;
   recommendations: MovieSummary[];
 }
 
-/** Runtime (minutes) and US age rating, used to filter text search results. */
+/**
+ * Per-movie details that search results and filmographies lack, used to
+ * filter them: runtime (minutes), US age rating, theme keywords, studios and
+ * countries of origin.
+ */
 export interface MovieFacts {
   runtime: number | null;
   certification: string | null;
+  keywordIds: number[];
+  companyIds: number[];
+  countries: string[];
+}
+
+/** A person found by name, for the "who made it" filter. */
+export interface PersonResult {
+  id: number;
+  name: string;
+  /** TMDB's known-for department: Directing, Acting, Writing, Camera, Sound, Editing… */
+  department: string | null;
+  profilePath: string | null;
+  /** A few titles they are known for. */
+  knownFor: string[];
+}
+
+/** A TMDB keyword: a theme, movement or style (e.g. "neo-noir"). */
+export interface KeywordResult {
+  id: number;
+  name: string;
+}
+
+/** A studio or production company. */
+export interface CompanyResult {
+  id: number;
+  name: string;
+  country: string | null;
+  logoPath: string | null;
+}
+
+export interface Country {
+  code: string;
+  name: string;
+}
+
+/** Names for ids that appear in filter URLs. */
+export interface FilterLabels {
+  people: Record<string, { name: string; department: string | null }>;
+  keywords: Record<string, string>;
+  companies: Record<string, string>;
+}
+
+/** A curated, one-tap filter preset ("lens"), e.g. Hidden gems or Neo-noir. */
+export interface Lens {
+  id: string;
+  title: string;
+  blurb: string;
+  /** URL filter params (same format as the Discover URL). */
+  params: Record<string, string>;
+}
+
+/** Curated suggestions for the filter sheet, resolved to TMDB ids. */
+export interface FilterSuggestions {
+  themes: KeywordResult[];
+  studios: CompanyResult[];
 }
 
 export interface MoviePage {

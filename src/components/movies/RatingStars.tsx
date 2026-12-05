@@ -3,6 +3,7 @@ import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
+import { fonts } from "@/src/theme/fonts";
 
 /** 1–5 star rating. Tap the current rating again to clear it. */
 export function RatingStars({
@@ -47,8 +48,8 @@ export function ScoreBadge({ score }: { score: number }) {
   if (!score) return null;
   return (
     <View style={styles.badge} accessibilityLabel={`TMDB score ${score.toFixed(1)} out of 10`}>
-      <MaterialIcons name="star" size={11} color={colors.star} />
-      <AppText style={styles.badgeText} color="#FFFFFF">
+      <MaterialIcons name="star" size={10} color={colors.star} />
+      <AppText style={styles.badgeText} color="#F6F0E4">
         {score.toFixed(1)}
       </AppText>
     </View>
@@ -61,10 +62,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: "rgba(0,0,0,0.72)",
+    borderRadius: 2,
+    backgroundColor: "rgba(14,13,11,0.8)",
   },
-  badgeText: { fontSize: 11, fontWeight: "700" },
+  badgeText: { fontSize: 11, lineHeight: 13, fontFamily: fonts.mono },
 });

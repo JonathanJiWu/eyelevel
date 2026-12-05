@@ -11,13 +11,16 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 
 - **Accounts**: sign up with email and password, stay signed in, reset a forgotten password by email, verify your email, change your password, or delete your account and all its data. Optional Google sign-in on the web.
 - **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language.
-- **Discover**: popular movies, fast search that matches partial titles and tolerates typos (*"interstelar"* finds *Interstellar*), and infinite scroll. Filters combine freely: genres (any or all), release years, TMDB score, popularity, original language, runtime, US age rating and sort order. They also work together with a search, over the top 500 matches. Filters live in the URL, so results survive a reload and can be shared.
-- **Movie pages**: poster, backdrop, score, runtime, age rating, genres, overview, director and writers, cast, trailer and recommendations.
+- **Discover**: popular movies, fast search that matches partial titles and tolerates typos (*"interstelar"* finds *Interstellar*), and infinite scroll. Filters work together with a search and live in the URL, so results survive a reload and can be shared.
+- **Filters for cinephiles**: browse a filmography by **who made it** (director, cinematographer, composer, writer, editor or cast), and combine up to three people to find the films they made together. Include *or exclude* genres. Pick **themes and movements** (neo-noir, French New Wave, surrealism, black and white…), **studios** (A24, Studio Ghibli, Janus Films…), **country of origin**, decades back to the silent era, TMDB score, vote counts (*under 1k votes* for true obscurities), original language, runtime, US age rating and sort order.
+- **Lenses**: one-tap programmes such as *Hidden gems*, *The canon*, *Neo-noir*, *Film noir*, *French New Wave*, *Studio Ghibli*, *A24*, *Silent era*, *New Hollywood*, *Korean cinema*, *Midnight movies*, *Under 90 minutes* and *Slow burn*.
+- **Movie pages**: poster, CinemaScope backdrop, score, runtime, age rating, genres, overview, trailer and recommendations, with full credits (director, writers, cinematographer, composer, editor and cast), themes and studios. Every name is a link: tap a cinematographer to see everything they shot.
 - **Watchlists**: create, rename, describe, delete and organize several lists; add a movie to more than one list; mark movies watched; rate them 1–5 stars; sort and filter inside a list; undo a removal; see your activity history.
 - **Friends**: find people by username or name; send, cancel, accept and decline requests; remove friends. Updates arrive live, with a badge for new requests.
 - **Watching together**: see which friends saved or watched a movie, browse friends' shared lists, compare with one friend (both want it, only you, only them, watched together, ratings) or with several friends at once (what *everyone* wants to watch), with a match score.
 - **Privacy**: each list is *Private* or *Friends*. You choose whether friends see your watched history and ratings, and whether people can find you or send you requests. Your email is never shown to anyone.
-- Light and dark themes, layouts for phone, tablet and desktop, accessible labels, and loading, empty and error states throughout.
+- **An indie-cinema look**: Instrument Serif titles, typewriter metadata, a warm projection-booth dark theme and a matinee-paper light theme, and a faint film grain.
+- Layouts for phone, tablet and desktop, accessible labels, and loading, empty and error states throughout.
 
 ## Tech stack
 
@@ -39,6 +42,18 @@ Browser or native app
   └─ /api/* (the app server) . movie data: caching, retries, rate limiting, clean JSON
                                  └─ TMDB API (the key stays on the server)
 ```
+
+Server routes (all read-only, cached and rate limited):
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `country`, `yearFrom`, `votesMax`…); paged, or by cursor when a filter needs per-film details |
+| `GET /api/movies/search?q=` | Text search, with the same filters |
+| `GET /api/movie/:id` | Full details, credits, themes, studios, trailer and recommendations |
+| `GET /api/people/search?q=` / `keywords/search` / `companies/search` | Name lookups for the *who made it*, theme and studio filters |
+| `GET /api/labels?people=&keywords=&companies=` | Names for ids in a shared link |
+| `GET /api/lenses` | The curated lenses and suggested themes and studios |
+| `GET /api/genres` / `languages` / `countries` / `health` | Reference data and a health check |
 
 Project layout:
 
@@ -115,9 +130,9 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 ## Testing
 
-- **Unit and API tests** (`tests/unit`): filters, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
+- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
-- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
+- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, lenses, filmographies and credit links, infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
 GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
 

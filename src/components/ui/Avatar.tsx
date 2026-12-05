@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
 import { AppText } from "./AppText";
+import { fonts } from "@/src/theme/fonts";
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -18,7 +19,7 @@ export function Avatar({ name, color, size = 40 }: { name: string; color?: strin
       accessibilityLabel={`${name} avatar`}
       style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? colors.primary }]}
     >
-      <AppText color="#FFFFFF" style={{ fontSize: size * 0.4, fontWeight: "700" }}>
+      <AppText color="#FFFFFF" style={{ fontSize: size * 0.42, fontFamily: fonts.display }}>
         {initials(name)}
       </AppText>
     </View>

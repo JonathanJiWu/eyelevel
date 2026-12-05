@@ -41,7 +41,7 @@ export function EmptyState({
       <View style={[styles.iconCircle, { backgroundColor: colors.primarySoft }]}>
         <MaterialIcons name={icon} size={30} color={colors.primary} />
       </View>
-      <AppText variant="subtitle" center style={{ marginTop: 12 }}>
+      <AppText variant="title" center style={{ marginTop: 14, fontSize: 24, lineHeight: 28 }}>
         {title}
       </AppText>
       {message ? (
@@ -107,6 +107,6 @@ export function Skeleton({ width, height, style }: { width?: number | `${number}
 
 const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center", padding: 32, flexGrow: 1 },
-  iconCircle: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" },
+  iconCircle: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
   notice: { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: 12, borderRadius: radius.md },
 });

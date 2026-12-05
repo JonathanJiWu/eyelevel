@@ -17,7 +17,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
         <meta name="description" content="Discover movies, build watchlists, and see what your friends want to watch." />
-        <meta name="theme-color" content="#121212" />
+        <meta name="theme-color" content="#0E0D0B" />
         <title>eyelevel</title>
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: baseStyles }} />
@@ -31,10 +31,25 @@ export default function Root({ children }: PropsWithChildren) {
   );
 }
 
+// Film grain: a small tile of fractal noise over everything, click-through.
+const GRAIN =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>";
+
 const baseStyles = `
-html, body { background-color: #121212; color: #E0E0E0; }
+html, body { background-color: #0E0D0B; color: #E6DED0; }
 @media (prefers-color-scheme: light) {
-  html, body { background-color: #FAFAFA; color: #3C4858; }
+  html, body { background-color: #F2ECE1; color: #2A2621; }
 }
 * { -webkit-tap-highlight-color: transparent; }
+::selection { background: rgba(227,165,60,0.35); }
+html { scrollbar-color: rgba(140,128,112,0.45) transparent; }
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483647;
+  opacity: 0.05;
+  background-image: url("${GRAIN}");
+}
 `;

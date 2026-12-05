@@ -99,7 +99,7 @@ function ListCard({ list, width, onPress }: { list: ListSummary; width: number; 
       </View>
       <View style={{ padding: spacing.md, gap: 4 }}>
         <View style={styles.titleRow}>
-          <AppText variant="subtitle" numberOfLines={1} style={{ flex: 1 }}>
+          <AppText variant="heading" numberOfLines={1} style={{ flex: 1 }}>
             {list.name}
           </AppText>
           <MaterialIcons name={list.visibility === "friends" ? "group" : "lock"} size={18} color={colors.textMuted} />

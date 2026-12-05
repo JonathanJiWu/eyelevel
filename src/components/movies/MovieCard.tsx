@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 import { Poster } from "./Poster";
 import { ScoreBadge } from "./RatingStars";
 
@@ -46,7 +47,7 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
           </View>
           {badge ? <View style={styles.bottomLeft}>{badge}</View> : null}
         </View>
-        <AppText variant="label" numberOfLines={2} style={styles.title}>
+        <AppText numberOfLines={2} style={[styles.title, { color: colors.textStrong }]}>
           {movie.title}
         </AppText>
         <AppText variant="caption">{movie.year ?? "—"}</AppText>
@@ -64,12 +65,12 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
           onPress={onQuickAdd}
           disabled={busy}
           hitSlop={6}
-          style={[styles.quickAdd, { backgroundColor: saved ? colors.primary : "rgba(0,0,0,0.65)" }]}
+          style={[styles.quickAdd, { backgroundColor: saved ? colors.primary : "rgba(14,13,11,0.72)" }]}
         >
           {busy ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color={saved ? colors.primaryText : "#F6F0E4"} />
           ) : (
-            <MaterialIcons name={saved ? "bookmark-added" : "bookmark-add"} size={20} color="#FFFFFF" />
+            <MaterialIcons name={saved ? "bookmark-added" : "bookmark-add"} size={20} color={saved ? colors.primaryText : "#F6F0E4"} />
           )}
         </Pressable>
       ) : null}
@@ -82,14 +83,14 @@ export const MovieCard = memo(MovieCardBase);
 const styles = StyleSheet.create({
   topRow: { position: "absolute", top: 6, left: 6, right: 44, flexDirection: "row" },
   bottomLeft: { position: "absolute", bottom: 6, left: 6 },
-  title: { marginTop: 6 },
+  title: { marginTop: 8, fontFamily: fonts.display, fontSize: 18, lineHeight: 21 },
   quickAdd: {
     position: "absolute",
     top: 6,
     right: 6,
     width: 34,
     height: 34,
-    borderRadius: radius.pill,
+    borderRadius: radius.sm,
     alignItems: "center",
     justifyContent: "center",
   },

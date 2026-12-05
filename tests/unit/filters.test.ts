@@ -7,6 +7,7 @@ import {
   matchesMovieFacts,
   needsMovieFacts,
   parseFilters,
+  personFilterLabel,
   sameFilters,
   searchNeedsAggregation,
   toTmdbDiscoverParams,
@@ -79,12 +80,85 @@ describe("parseFilters / filtersToParams", () => {
   it("de-duplicates genres and reads expo-router array params", () => {
     expect(parseFilters({ genres: ["28,28,12"] }).genres).toEqual([28, 12]);
   });
+
+  it("round-trips the cinephile filters", () => {
+    const filters = {
+      ...defaultFilters(),
+      genres: [18],
+      excludeGenres: [27, 16],
+      votesMin: 50,
+      votesMax: 1000,
+      country: "JP",
+      keywords: [207268, 9807],
+      keywordMode: "all" as const,
+      companies: [41077, 10342],
+      people: [
+        { id: 525, role: "director" as const },
+        { id: 2037, role: "cast" as const },
+      ],
+    };
+    const params = filtersToParams(filters);
+    expect(params).toEqual({
+      genres: "18",
+      exclude: "16,27",
+      votesMin: "50",
+      votesMax: "1000",
+      country: "JP",
+      keywords: "9807,207268",
+      keywordMode: "all",
+      companies: "10342,41077",
+      people: "525-director,2037-cast",
+    });
+    const parsed = parseFilters(new URLSearchParams(params), { strict: true });
+    expect(sameFilters(parsed, filters)).toBe(true);
+    expect(parsed.people).toEqual(filters.people);
+  });
+
+  it("validates the cinephile filters", () => {
+    const bad: Record<string, string>[] = [
+      { country: "JPN" },
+      { keywords: "1,2,3,4,5,6" },
+      { companies: "x" },
+      { people: "525-auteur" },
+      { people: "abc" },
+      { people: "1-cast,2-cast,3-cast,4-cast" },
+      { votesMax: "0" },
+      { votesMin: "5000", votesMax: "1000" },
+      { keywordMode: "some" },
+    ];
+    for (const params of bad) {
+      expect(() => parseFilters(new URLSearchParams(params), { strict: true })).toThrow(FilterValidationError);
+    }
+    // Lenient parsing normalizes and drops what it can't use.
+    const lenient = parseFilters({ country: "jp", people: "525,525-director,525", genres: "18", exclude: "18,27", votesMin: "5000", votesMax: "1000" });
+    expect(lenient.country).toBe("JP");
+    expect(lenient.people).toEqual([
+      { id: 525, role: "any" },
+      { id: 525, role: "director" },
+    ]);
+    expect(lenient.excludeGenres).toEqual([27]); // a genre can't be both required and excluded
+    expect(lenient.votesMax).toBeNull();
+  });
 });
 
 describe("filter state helpers", () => {
   it("counts active criteria (sort excluded)", () => {
     expect(countActiveFilters(defaultFilters())).toBe(0);
     expect(countActiveFilters({ ...defaultFilters(), genres: [1, 2], yearFrom: 2000, yearTo: 2001, language: "fr" })).toBe(3);
+    expect(
+      countActiveFilters({
+        ...defaultFilters(),
+        excludeGenres: [27],
+        country: "JP",
+        keywords: [1, 2],
+        companies: [3],
+        votesMax: 1000,
+        people: [
+          { id: 1, role: "director" },
+          { id: 2, role: "cast" },
+        ],
+      }),
+    ).toBe(7);
     expect(hasActiveCriteria({ ...defaultFilters(), sort: "newest" })).toBe(true);
     expect(hasActiveCriteria(defaultFilters())).toBe(false);
   });
@@ -99,6 +173,28 @@ describe("filter state helpers", () => {
     expect(needsMovieFacts({ ...defaultFilters(), genres: [18], sort: "rating" })).toBe(false);
     expect(needsMovieFacts({ ...defaultFilters(), runtime: "long" })).toBe(true);
     expect(needsMovieFacts({ ...defaultFilters(), certification: "PG" })).toBe(true);
+  });
+
+  it("matches themes, studios and country of origin from movie details", () => {
+    const f = (patch: Partial<ReturnType<typeof defaultFilters>>) => ({ ...defaultFilters(), ...patch });
+    const facts = { runtime: 120, certification: "R", keywordIds: [1, 2], companyIds: [41077], countries: ["US", "GB"] };
+    expect(needsMovieFacts(f({ keywords: [1] }))).toBe(true);
+    expect(needsMovieFacts(f({ companies: [1] }))).toBe(true);
+    expect(needsMovieFacts(f({ country: "US" }))).toBe(true);
+    expect(matchesMovieFacts(facts, f({ keywords: [1, 9] }))).toBe(true);
+    expect(matchesMovieFacts(facts, f({ keywords: [1, 9], keywordMode: "all" }))).toBe(false);
+    expect(matchesMovieFacts(facts, f({ keywords: [1, 2], keywordMode: "all" }))).toBe(true);
+    expect(matchesMovieFacts(facts, f({ companies: [10342, 41077] }))).toBe(true);
+    expect(matchesMovieFacts(facts, f({ companies: [10342] }))).toBe(false);
+    expect(matchesMovieFacts(facts, f({ country: "GB" }))).toBe(true);
+    expect(matchesMovieFacts(facts, f({ country: "FR" }))).toBe(false);
+    expect(matchesMovieFacts({ runtime: 100, certification: null }, f({ keywords: [1] }))).toBe(false);
+  });
+
+  it("labels people filters like film credits", () => {
+    expect(personFilterLabel({ id: 525, role: "director" }, "Christopher Nolan")).toBe("Directed by Christopher Nolan");
+    expect(personFilterLabel({ id: 151, role: "cinematography" }, "Roger Deakins")).toBe("Shot by Roger Deakins");
+    expect(personFilterLabel({ id: 9, role: "any" }, undefined)).toBe("With person #9");
   });
 
   it("matches runtime buckets and age ratings; unknown values never match", () => {
@@ -141,6 +237,30 @@ describe("toTmdbDiscoverParams", () => {
       certification: "PG",
     });
     expect(params["with_runtime.lte"]).toBeUndefined();
+  });
+
+  it("maps the cinephile filters to TMDB discover parameters", () => {
+    const params = toTmdbDiscoverParams(
+      { ...defaultFilters(), excludeGenres: [27, 16], country: "FR", keywords: [1, 2], companies: [41077, 10342], votesMax: 1000 },
+      1,
+    );
+    expect(params).toMatchObject({
+      without_genres: "27,16",
+      with_origin_country: "FR",
+      with_keywords: "1|2",
+      with_companies: "41077|10342",
+      "vote_count.lte": 1000,
+    });
+    expect(toTmdbDiscoverParams({ ...defaultFilters(), keywords: [1, 2], keywordMode: "all" }, 1).with_keywords).toBe("1,2");
+  });
+
+  it("keeps automatic vote floors below a lesser-known cap and honors an explicit range", () => {
+    const capped = toTmdbDiscoverParams({ ...defaultFilters(), sort: "rating", votesMax: 100 }, 1);
+    expect(capped["vote_count.gte"]).toBe(50);
+    expect(capped["vote_count.lte"]).toBe(100);
+    const range = toTmdbDiscoverParams({ ...defaultFilters(), sort: "rating", ratingMin: 7.2, votesMin: 50, votesMax: 1500 }, 1);
+    expect(range["vote_count.gte"]).toBe(50);
+    expect(range["vote_count.lte"]).toBe(1500);
   });
 
   it("uses AND for 'match all genres'", () => {

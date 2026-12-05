@@ -9,35 +9,40 @@ import type { IconName } from "./Button";
 export interface ChipProps {
   label: string;
   selected?: boolean;
+  /** "exclude": a filter that removes matches (shown struck through). */
+  tone?: "default" | "exclude";
   onPress?: () => void;
   onRemove?: () => void;
   icon?: IconName;
   disabled?: boolean;
   testID?: string;
+  accessibilityLabel?: string;
 }
 
-export function Chip({ label, selected, onPress, onRemove, icon, disabled, testID }: ChipProps) {
+export function Chip({ label, selected, tone = "default", onPress, onRemove, icon, disabled, testID, accessibilityLabel }: ChipProps) {
   const { colors } = useTheme();
-  const fg = selected ? colors.primaryText : colors.text;
+  const excluded = tone === "exclude";
+  const fg = excluded ? colors.danger : selected ? colors.primaryText : colors.text;
   return (
     <Pressable
       testID={testID}
       accessibilityRole={onRemove ? "button" : "checkbox"}
-      accessibilityState={{ checked: !!selected, disabled: !!disabled }}
-      accessibilityLabel={onRemove ? `Remove filter ${label}` : label}
+      aria-checked={onRemove ? undefined : excluded ? "mixed" : !!selected}
+      aria-disabled={!!disabled}
+      accessibilityLabel={accessibilityLabel ?? (onRemove ? `Remove filter ${label}` : excluded ? `${label}, excluded` : label)}
       disabled={disabled || (!onPress && !onRemove)}
       onPress={onPress ?? onRemove}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.chip,
         {
-          backgroundColor: selected ? colors.primary : colors.surfaceAlt,
-          borderColor: selected ? colors.primary : colors.border,
+          backgroundColor: excluded ? colors.dangerSoft : selected ? colors.primary : hovered ? colors.surfaceAlt : "transparent",
+          borderColor: excluded ? colors.danger : selected ? colors.primary : colors.border,
           opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
         },
       ]}
     >
-      {icon ? <MaterialIcons name={icon} size={14} color={fg} /> : null}
-      <AppText variant="label" color={fg}>
+      {excluded ? <MaterialIcons name="remove" size={14} color={fg} /> : icon ? <MaterialIcons name={icon} size={14} color={fg} /> : null}
+      <AppText variant="label" color={fg} style={excluded ? styles.struck : undefined}>
         {label}
       </AppText>
       {onRemove ? <MaterialIcons name="close" size={14} color={fg} /> : null}
@@ -66,7 +71,7 @@ export function Segmented<T extends string>({ value, options, onChange, testID }
           <Pressable
             key={option.value}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            aria-selected={active}
             onPress={() => onChange(option.value)}
             style={[styles.segment, active && { backgroundColor: colors.primary }]}
           >
@@ -86,11 +91,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
     borderWidth: 1,
   },
+  struck: { textDecorationLine: "line-through" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   segmented: { flexDirection: "row", borderRadius: radius.md, padding: 3, gap: 3, flexWrap: "wrap" },
   segment: {

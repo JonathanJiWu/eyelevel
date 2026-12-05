@@ -5,6 +5,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
 import { tmdbImage, type PosterSize } from "@/src/lib/images";
 import { radius } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 
 export function Poster({
   path,
@@ -26,7 +27,14 @@ export function Poster({
   const [failed, setFailed] = useState(false);
   const uri = tmdbImage(path, size);
   return (
-    <View style={[fill ? styles.fill : styles.frame, { backgroundColor: colors.posterFallback, borderRadius: rounded ? radius.md : 0 }, style]}>
+    <View
+      style={[
+        fill ? styles.fill : styles.frame,
+        { backgroundColor: colors.posterFallback, borderRadius: rounded ? radius.sm : 0 },
+        rounded && { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+        style,
+      ]}
+    >
       {uri && !failed ? (
         <Image
           source={{ uri }}
@@ -37,8 +45,8 @@ export function Poster({
         />
       ) : (
         <View style={styles.fallback} accessibilityLabel={`${title} (no poster)`}>
-          <MaterialIcons name="movie" size={28} color={colors.textMuted} />
-          <AppText variant="caption" center numberOfLines={3} style={{ marginTop: 6, paddingHorizontal: 6 }}>
+          <MaterialIcons name="movie" size={26} color={colors.textMuted} />
+          <AppText center numberOfLines={3} style={{ marginTop: 6, paddingHorizontal: 8, fontFamily: fonts.display, fontSize: 16, lineHeight: 19, color: colors.textMuted }}>
             {title}
           </AppText>
         </View>

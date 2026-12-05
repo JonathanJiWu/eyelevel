@@ -8,6 +8,7 @@ import { Button, IconButton, type IconName } from "@/src/components/ui/Button";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { fonts } from "@/src/theme/fonts";
 
 /** The "eyelevel" wordmark used in headers (tapping goes home). */
 export function Wordmark() {
@@ -32,7 +33,10 @@ export function TabHeader() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top, backgroundColor: colors.background }} {...({ role: "banner" } as object)}>
+    <View
+      style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}
+      {...({ role: "banner" } as object)}
+    >
       <View style={styles.tabHeader}>
         <Wordmark />
         <View style={{ flex: 1 }} />
@@ -133,7 +137,7 @@ export function RequireAccount({
 }
 
 const styles = StyleSheet.create({
-  wordmark: { fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
+  wordmark: { fontFamily: fonts.displayItalic, fontSize: 30, lineHeight: 34, letterSpacing: -0.4 },
   actions: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 12 },
   tabHeader: { height: 64, flexDirection: "row", alignItems: "center", paddingLeft: 16 },
 });

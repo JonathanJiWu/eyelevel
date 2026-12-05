@@ -14,6 +14,7 @@ import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { usernameFromName, validateDisplayName, validateEmail, validatePassword, validateUsername } from "@/src/lib/validation";
+import { fonts } from "@/src/theme/fonts";
 
 type Field = "displayName" | "username" | "email" | "password" | "confirm" | "form";
 
@@ -121,7 +122,7 @@ export default function RegisterScreen() {
       <Button title="Create account" onPress={submit} loading={busy} disabled={!configured} fullWidth size="lg" testID="register-submit" />
       <AppText center variant="muted">
         Already have an account?{" "}
-        <Link href={{ pathname: "/login", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontWeight: "700" }} testID="login-link">
+        <Link href={{ pathname: "/login", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="login-link">
           Sign in
         </Link>
       </AppText>

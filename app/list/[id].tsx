@@ -203,7 +203,7 @@ function ListContent() {
                   <Poster path={entry.posterPath} title={entry.title} size="w154" />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="subtitle" numberOfLines={2}>
+                  <AppText variant="heading" numberOfLines={2}>
                     {entry.title}
                   </AppText>
                   <AppText variant="caption">

@@ -127,7 +127,7 @@ function UserContent() {
               >
                 <MaterialIcons name="movie" size={24} color={colors.primary} />
                 <View style={{ flex: 1 }}>
-                  <AppText variant="subtitle">{list.n}</AppText>
+                  <AppText variant="heading">{list.n}</AppText>
                   <AppText variant="caption">
                     {list.c} movie{list.c === 1 ? "" : "s"}
                     {list.d ? ` · ${list.d}` : ""}

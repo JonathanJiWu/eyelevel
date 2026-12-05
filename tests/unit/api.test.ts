@@ -236,7 +236,16 @@ describe("GET /api/movie/:id", () => {
     expect(m.title).toBe("Inception");
     expect(m.runtime).toBe(148);
     expect(m.certification).toBe("PG-13");
-    expect(m.directors).toEqual(["Director of Inception"]);
+    expect(m.directors).toEqual(["Christopher Nolan"]);
+    expect(m.crew).toEqual(
+      expect.arrayContaining([
+        { id: 525, name: "Christopher Nolan", role: "director" },
+        { id: 11114, name: "Wally Pfister", role: "cinematography" },
+        { id: 947, name: "Hans Zimmer", role: "composer" },
+      ]),
+    );
+    expect(m.companies).toEqual([{ id: 174, name: "Warner Bros. Pictures" }]);
+    expect(m.originCountries.length).toBeGreaterThan(0);
     expect(m.cast.length).toBeGreaterThan(0);
     expect(m.genres.map((g) => g.name)).toContain("Science Fiction");
     expect(m.recommendations.every((r) => r.id !== 27205)).toBe(true);

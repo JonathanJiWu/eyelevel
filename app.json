@@ -14,7 +14,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#121212"
+        "backgroundColor": "#0E0D0B"
       },
       "package": "com.anonymous.eyelevel"
     },
@@ -25,8 +25,8 @@
       "name": "eyelevel",
       "shortName": "eyelevel",
       "description": "Discover movies, build watchlists, and see what your friends want to watch.",
-      "themeColor": "#121212",
-      "backgroundColor": "#121212"
+      "themeColor": "#0E0D0B",
+      "backgroundColor": "#0E0D0B"
     },
     "plugins": [
       [
@@ -42,7 +42,7 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#121212"
+          "backgroundColor": "#0E0D0B"
         }
       ]
     ],

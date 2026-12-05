@@ -16,15 +16,30 @@ import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { useCurated } from "@/src/hooks/useCurated";
+import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useMovieFeed } from "@/src/hooks/useMovieFeed";
+import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { participantFromSharedIndex, popularAmongFriends } from "@/src/lib/compare";
-import { countActiveFilters, defaultFilters, filtersToParams, hasActiveCriteria, parseFilters, sameFilters, type MovieFilters } from "@/src/lib/filters";
+import {
+  countActiveFilters,
+  defaultFilters,
+  FILTER_PARAM_NAMES,
+  filtersToParams,
+  hasActiveCriteria,
+  parseFilters,
+  personFilterLabel,
+  sameFilters,
+  type MovieFilters,
+} from "@/src/lib/filters";
 import { cleanSearchParams } from "@/src/lib/params";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
+import { titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 import { shadow } from "@/src/theme/shadow";
-import type { MovieSummary } from "@/src/types/movies";
+import type { Lens, MovieSummary } from "@/src/types/movies";
 
 const GAP = 12;
 /** Order-independent key for a params object. */
@@ -32,14 +47,14 @@ function paramsKey(params: Record<string, string>): string {
   return JSON.stringify(Object.keys(params).sort().map((k) => [k, params[k]]));
 }
 
-const FILTER_KEYS = ["genres", "genreMode", "yearFrom", "yearTo", "ratingMin", "votesMin", "language", "runtime", "certification", "sort"];
 
 export default function DiscoverScreen() {
   const rawParams = useLocalSearchParams<Record<string, string>>();
   const params = useMemo(() => cleanSearchParams(rawParams), [rawParams]);
   const router = useRouter();
   const { colors } = useTheme();
-  const { columns, contentWidth } = useResponsive();
+  const { columns, contentWidth, isPhone } = useResponsive();
+  const { lenses } = useCurated();
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
 
@@ -95,7 +110,7 @@ export default function DiscoverScreen() {
     if (key === urlKey) return;
     lastUrlKey.current = key;
     const next: Record<string, string | undefined> = { q: undefined };
-    for (const name of FILTER_KEYS) next[name] = undefined;
+    for (const name of FILTER_PARAM_NAMES) next[name] = undefined;
     router.setParams({ ...next, ...wanted });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, filters]);
@@ -122,21 +137,51 @@ export default function DiscoverScreen() {
     [tileWidth, openMovie, library, savingId, quickSave],
   );
 
-  const title = searching ? `Results for “${query.trim()}”` : hasActiveCriteria(filters) ? "Filtered movies" : "Popular right now";
+  const labels = useFilterLabels(filters);
+  const activeLens = useMemo(() => lenses.find((l) => sameFilters(parseFilters(l.params), filters)) ?? null, [lenses, filters]);
+  // One facet on its own (e.g. a link from a movie page) gets its own heading.
+  const single = countActiveFilters(filters) === 1 && filters.sort === "relevance";
+  const { countryName } = useReferenceData();
+  const [eyebrow, title] = searching
+    ? ["Search", `Results for “${query.trim()}”`]
+    : activeLens
+      ? ["Lens", activeLens.title]
+      : single && filters.people.length === 1
+        ? ["Filmography", personFilterLabel(filters.people[0], labels.person(filters.people[0].id))]
+        : single && filters.keywords.length === 1 && labels.keyword(filters.keywords[0])
+          ? ["Theme", titleCase(labels.keyword(filters.keywords[0])!)]
+          : single && filters.companies.length === 1 && labels.company(filters.companies[0])
+            ? ["Studio", labels.company(filters.companies[0])!]
+            : single && filters.country
+              ? ["World cinema", `Made in ${countryName(filters.country)}`]
+              : hasActiveCriteria(filters)
+                ? ["Programme", "Your selection"]
+                : ["Tonight’s programme", "Now showing"];
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+      {!searching ? (
+        <LensRow
+          lenses={lenses}
+          active={activeLens?.id ?? null}
+          onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
+        />
+      ) : null}
       {!searching && !hasActiveCriteria(filters) ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
-      <View style={styles.titleRow}>
-        <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }} numberOfLines={2}>
-          {title}
-        </AppText>
-        {feed.status === "ready" && feed.totalResults > 0 ? (
-          <AppText variant="muted" testID="result-count">
-            {feed.meta?.estimatedTotal ? "About " : ""}
-            {feed.totalResults.toLocaleString()} {feed.totalResults === 1 ? "movie" : "movies"}
+      <View style={{ gap: 2, marginTop: spacing.sm }}>
+        <AppText variant="eyebrow">{eyebrow}</AppText>
+        <View style={styles.titleRow}>
+          <AppText variant="display" accessibilityRole="header" style={{ flex: 1, fontSize: isPhone ? 32 : 40, lineHeight: isPhone ? 36 : 44 }} numberOfLines={2}>
+            {title}
           </AppText>
-        ) : null}
+          {feed.status === "ready" && feed.totalResults > 0 ? (
+            <AppText variant="caption" testID="result-count">
+              {feed.meta?.estimatedTotal ? "about " : ""}
+              {feed.totalResults.toLocaleString()} {feed.totalResults === 1 ? "film" : "films"}
+            </AppText>
+          ) : null}
+        </View>
+        {activeLens ? <AppText variant="muted">{activeLens.blurb}</AppText> : null}
       </View>
       {feed.meta?.fuzzy ? <Notice>Few exact matches for “{query.trim()}”, so we included close spellings.</Notice> : null}
       {feed.meta?.truncated && feed.meta.mode === "search" ? (
@@ -162,7 +207,7 @@ export default function DiscoverScreen() {
     ) : (
       <EmptyState
         icon="search-off"
-        title={searching ? "No movies match your search" : "No movies match these filters"}
+        title={searching ? "No films match your search" : "No films match these filters"}
         message={activeCount ? "Try removing a filter or widening the year range." : "Check the spelling or try a different title."}
         actionLabel={activeCount ? "Clear filters" : undefined}
         onAction={activeCount ? () => setFilters({ ...filters, ...parseFilters({}), sort: filters.sort }) : undefined}
@@ -182,13 +227,13 @@ export default function DiscoverScreen() {
       </View>
     ) : !feed.hasMore ? (
       <View style={styles.footer}>
-        <AppText variant="caption" testID="end-of-results">
-          You&apos;ve reached the end.
+        <AppText variant="eyebrow" testID="end-of-results" accessibilityLabel="You've reached the end.">
+          — Fin —
         </AppText>
       </View>
     ) : (
       <View style={styles.footer}>
-        <Button title="Show more movies" variant="secondary" size="sm" onPress={feed.loadMore} testID="load-more" />
+        <Button title="Show more films" variant="secondary" size="sm" onPress={feed.loadMore} testID="load-more" />
       </View>
     );
 
@@ -303,6 +348,50 @@ export default function DiscoverScreen() {
   );
 }
 
+/** Curated one-tap presets ("lenses"), styled like a festival programme. */
+function LensRow({ lenses, active, onSelect }: { lenses: Lens[]; active: string | null; onSelect: (lens: Lens) => void }) {
+  const { colors } = useTheme();
+  if (!lenses.length) return null;
+  return (
+    <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+      <AppText variant="eyebrow">Lenses</AppText>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 2 }} testID="lenses">
+        {lenses.map((lens, i) => {
+          const on = lens.id === active;
+          return (
+            <Pressable
+              key={lens.id}
+              testID={`lens-${lens.id}`}
+              accessibilityRole="button"
+              aria-selected={on}
+              accessibilityLabel={`${lens.title}: ${lens.blurb}`}
+              onPress={() => onSelect(lens)}
+              style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+                styles.lens,
+                {
+                  borderColor: on ? colors.primary : colors.border,
+                  backgroundColor: on ? colors.primarySoft : hovered ? colors.surfaceAlt : colors.surface,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <AppText variant="eyebrow" color={on ? colors.primary : colors.textMuted}>
+                {`No. ${String(i + 1).padStart(2, "0")}`}
+              </AppText>
+              <AppText style={[styles.lensTitle, { color: colors.textStrong }]} numberOfLines={1}>
+                {lens.title}
+              </AppText>
+              <AppText variant="caption" numberOfLines={2}>
+                {lens.blurb}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
 /** Horizontal row of movies saved by friends (most-saved first). */
 function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: number) => void }) {
   const { user } = useAuth();
@@ -317,6 +406,7 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
   const tile = Math.min(width, 150);
   return (
     <View style={{ gap: spacing.sm }} testID="friends-saving">
+      <AppText variant="eyebrow">From your friends</AppText>
       <AppText variant="title" accessibilityRole="header">
         Your friends want to watch
       </AppText>
@@ -354,7 +444,9 @@ const styles = StyleSheet.create({
     ...shadow("lg"),
   },
   suggestion: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  titleRow: { flexDirection: "row", alignItems: "baseline", gap: 12, marginTop: spacing.md },
+  titleRow: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  lens: { width: 178, minHeight: 104, padding: 12, borderWidth: 1, borderRadius: radius.md, gap: 4 },
+  lensTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26 },
   listContent: { alignSelf: "center", paddingBottom: 48 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },

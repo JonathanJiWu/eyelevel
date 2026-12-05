@@ -8,10 +8,11 @@ import {
   searchNeedsAggregation,
   toTmdbDiscoverParams,
   type MovieFilters,
+  type PersonFilter,
 } from "@/src/lib/filters";
-import { dedupeMovies, MIN_QUERY_LENGTH, normalizeQuery, rankByRelevance, SEARCH_SCAN_PAGES, searchVariants } from "@/src/lib/search";
+import { dedupeMovies, MIN_QUERY_LENGTH, movieMatchScore, normalizeQuery, rankByRelevance, SEARCH_SCAN_PAGES, searchVariants } from "@/src/lib/search";
 import type { Genre, Language, MovieDetails, MovieFacts, MoviePage, MovieSummary } from "@/src/types/movies";
-import { sortLanguages, toGenres, toLanguages, toMovieDetails, toMovieFacts, toMovieSummaries } from "./normalize";
+import { sortLanguages, toGenres, toLanguages, toMovieDetails, toMovieFacts, toMovieSummaries, toPersonCredits } from "./normalize";
 import { tmdbGet, TmdbError, TTL } from "./tmdb";
 
 export const PAGE_SIZE = 20;
@@ -45,7 +46,13 @@ function pageInfo(raw: RawPage) {
   return { totalPages, totalResults };
 }
 
-export async function discoverMovies(filters: MovieFilters, page: number): Promise<MoviePage> {
+/**
+ * Browse with filters (TMDB discover). With people filters the candidates are
+ * their filmographies instead (discover can't tell a director from a
+ * producer), paged by cursor like filtered search.
+ */
+export async function discoverMovies(filters: MovieFilters, page: number, start: number | null = null): Promise<MoviePage> {
+  if (filters.people.length) return peopleMovies(filters, null, page, start ?? (page - 1) * PAGE_SIZE);
   const raw = await tmdbGet<RawPage>("/discover/movie", toTmdbDiscoverParams(filters, page), TTL.list);
   const { totalPages, totalResults } = pageInfo(raw);
   return {
@@ -70,10 +77,12 @@ function applyFilters(movies: MovieSummary[], filters: MovieFilters): MovieSumma
       const matches = filters.genres.filter((g) => m.genreIds.includes(g)).length;
       if (filters.genreMode === "all" ? matches < filters.genres.length : matches === 0) return false;
     }
+    if (filters.excludeGenres.length && filters.excludeGenres.some((g) => m.genreIds.includes(g))) return false;
     if (filters.yearFrom !== null && (m.year === null || m.year < filters.yearFrom)) return false;
     if (filters.yearTo !== null && (m.year === null || m.year > filters.yearTo)) return false;
     if (filters.ratingMin !== null && m.voteAverage < filters.ratingMin) return false;
     if (filters.votesMin !== null && m.voteCount < filters.votesMin) return false;
+    if (filters.votesMax !== null && m.voteCount > filters.votesMax) return false;
     if (filters.language && m.originalLanguage !== filters.language) return false;
     return true;
   });
@@ -116,8 +125,8 @@ export async function getMovieFacts(id: number): Promise<MovieFacts | null> {
   const cached = factsCache.get(key);
   if (cached !== undefined) return cached;
   try {
-    // Not stored in the shared response cache: only the two fields are kept.
-    const raw = await tmdbGet(`/movie/${id}`, { append_to_response: "release_dates" }, TTL.reference, { cache: false });
+    // Not stored in the shared response cache: only the extracted facts are kept.
+    const raw = await tmdbGet(`/movie/${id}`, { append_to_response: "release_dates,keywords" }, TTL.reference, { cache: false });
     const facts = toMovieFacts(raw);
     factsCache.set(key, facts, TTL.reference);
     return facts;
@@ -214,6 +223,8 @@ export async function searchMovies(
     throw new TmdbError(400, "invalid_query", `Search needs at least ${MIN_QUERY_LENGTH} characters.`);
   }
 
+  if (filters.people.length) return peopleMovies(filters, query, page, start ?? (page - 1) * PAGE_SIZE);
+
   if (!searchNeedsAggregation(filters)) {
     const raw = await searchPage(query, page);
     const { totalPages, totalResults } = pageInfo(raw);
@@ -239,14 +250,34 @@ export async function searchMovies(
   return filteredSearch(query, filters, page, start ?? (page - 1) * PAGE_SIZE);
 }
 
+/** Movies to filter, in source order, fetched as needed (search results or a filmography). */
+interface CandidateSource {
+  movies: MovieSummary[];
+  /** Fetch more candidates; false when there are no more. */
+  more(): Promise<boolean>;
+  exhausted(): boolean;
+  /** Expected number of candidates in the whole source. */
+  windowSize: number;
+  truncated: boolean;
+  fuzzy: boolean;
+}
+
 async function filteredSearch(query: string, filters: MovieFilters, page: number, start: number): Promise<MoviePage> {
-  const scan = await openSearchScan(query);
+  return filteredPage(await openSearchScan(query), filters, page, start, "search");
+}
+
+/**
+ * One cursor page of candidates that pass the filters. Summary-level filters
+ * apply directly; runtime, age rating, themes, studios and country need each
+ * candidate's details (cached, with a per-request lookup budget).
+ */
+async function filteredPage(source: CandidateSource, filters: MovieFilters, page: number, start: number, mode: MoviePage["mode"]): Promise<MoviePage> {
   const relevance = filters.sort === "relevance";
   const withFacts = needsMovieFacts(filters);
-  // A custom sort orders the whole scan window, so all of it is needed up
-  // front; relevance order is scanned only as far as needed.
-  if (!relevance) while (await scan.more());
-  const order = () => (relevance ? applyFilters(scan.movies, filters) : sortMovies(applyFilters(scan.movies, filters), filters.sort));
+  // A custom sort orders the whole source, so all of it is needed up front;
+  // source order is scanned only as far as needed.
+  if (!relevance) while (await source.more());
+  const order = () => (relevance ? applyFilters(source.movies, filters) : sortMovies(applyFilters(source.movies, filters), filters.sort));
 
   let candidates = order();
   const results: MovieSummary[] = [];
@@ -254,7 +285,7 @@ async function filteredSearch(query: string, filters: MovieFilters, page: number
   let index = start;
   fill: while (results.length < PAGE_SIZE) {
     if (index >= candidates.length) {
-      if (relevance && (await scan.more())) {
+      if (relevance && (await source.more())) {
         candidates = order();
         continue;
       }
@@ -275,19 +306,80 @@ async function filteredSearch(query: string, filters: MovieFilters, page: number
     }
   }
 
-  const exhausted = index >= candidates.length && scan.exhausted();
-  const total = estimateMatches(candidates, scan, filters, withFacts);
+  const exhausted = index >= candidates.length && source.exhausted();
+  const total = estimateMatches(candidates, source, filters, withFacts);
   return {
     page,
     totalPages: Math.max(page, Math.ceil(total.count / PAGE_SIZE)),
     totalResults: total.count,
     results,
-    mode: "search",
-    truncated: scan.truncated,
-    fuzzy: scan.fuzzy,
+    mode,
+    truncated: source.truncated,
+    fuzzy: source.fuzzy,
     estimatedTotal: total.estimated,
     nextStart: exhausted ? null : index,
   };
+}
+
+/** Whether a filmography credit is the given role. */
+function creditMatchesRole(credit: { kind: "cast" | "crew"; job: string | null; department: string | null }, role: PersonFilter["role"]): boolean {
+  switch (role) {
+    case "any":
+      return true;
+    case "cast":
+      return credit.kind === "cast";
+    case "director":
+      return credit.kind === "crew" && credit.job === "Director";
+    case "writer":
+      return credit.kind === "crew" && credit.department === "Writing";
+    case "cinematography":
+      return credit.kind === "crew" && credit.job === "Director of Photography";
+    case "composer":
+      return credit.kind === "crew" && (credit.job === "Original Music Composer" || credit.job === "Music");
+    case "editor":
+      return credit.kind === "crew" && credit.job === "Editor";
+  }
+}
+
+/** Movies a person made in the given role (from their TMDB filmography). */
+export async function personFilmography(person: PersonFilter): Promise<MovieSummary[]> {
+  const raw = await tmdbGet(`/person/${person.id}/movie_credits`, {}, TTL.details);
+  return dedupeMovies(
+    toPersonCredits(raw)
+      .filter((credit) => creditMatchesRole(credit, person.role))
+      .map((credit) => credit.movie),
+  );
+}
+
+/**
+ * Films made by every selected person (in their roles), optionally matching
+ * a title query, filtered and paged like search. Default order: popularity.
+ */
+async function peopleMovies(filters: MovieFilters, rawQuery: string | null, page: number, start: number): Promise<MoviePage> {
+  const filmographies = await Promise.all(
+    filters.people.map((person) =>
+      personFilmography(person).catch((error) => {
+        if (error instanceof TmdbError && error.status === 404) return [] as MovieSummary[];
+        throw error;
+      }),
+    ),
+  );
+  let movies = filmographies.reduce((shared, list) => {
+    const ids = new Set(list.map((m) => m.id));
+    return shared.filter((m) => ids.has(m.id));
+  });
+  const query = rawQuery ? normalizeQuery(rawQuery) : "";
+  if (query) movies = movies.filter((m) => movieMatchScore(query, m) >= 0.6);
+  movies = [...movies].sort((a, b) => b.popularity - a.popularity);
+  const source: CandidateSource = {
+    movies,
+    more: async () => false,
+    exhausted: () => true,
+    windowSize: movies.length,
+    truncated: false,
+    fuzzy: false,
+  };
+  return filteredPage(source, filters, page, start, query ? "search" : "discover");
 }
 
 /**
@@ -345,7 +437,7 @@ async function withVariants(query: string, initial: MovieSummary[]): Promise<Mov
 export async function getMovieDetails(id: number): Promise<MovieDetails> {
   const raw = await tmdbGet(
     `/movie/${id}`,
-    { append_to_response: "credits,videos,recommendations,release_dates" },
+    { append_to_response: "credits,videos,recommendations,release_dates,keywords" },
     TTL.details,
   );
   const details = toMovieDetails(raw);

@@ -56,6 +56,23 @@ export function parseStart(value: string | null, max: number): number | null {
   return Number(value);
 }
 
+/** The `q` of a name lookup (people, themes, studios): 2–100 characters. */
+export function parseLookupQuery(url: URL): string {
+  const query = (url.searchParams.get("q") ?? "").replace(/\s+/g, " ").trim();
+  if (query.length < 2) throw new BadRequestError("Type at least 2 characters.");
+  if (query.length > 100) throw new BadRequestError("That search is too long.");
+  return query;
+}
+
+/** Optional comma-separated list of positive ids, at most `max`. */
+export function parseIdList(value: string | null, name: string, max: number): number[] {
+  if (value === null || value === "") return [];
+  const parts = value.split(",").filter(Boolean);
+  if (parts.length > max) throw new BadRequestError(`At most ${max} ids in "${name}".`);
+  if (parts.some((p) => !/^\d{1,9}$/.test(p) || Number(p) < 1)) throw new BadRequestError(`"${name}" must be positive ids.`);
+  return Array.from(new Set(parts.map(Number)));
+}
+
 export function parseMovieId(value: string | undefined): number {
   if (!value || !/^\d{1,9}$/.test(value) || Number(value) < 1) {
     throw new BadRequestError("Movie id must be a positive whole number.");

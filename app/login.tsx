@@ -11,6 +11,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { friendlyError } from "@/src/lib/errors";
 import { validateEmail } from "@/src/lib/validation";
+import { fonts } from "@/src/theme/fonts";
 
 export default function LoginScreen() {
   const params = useLocalSearchParams<{ redirect?: string; email?: string }>();
@@ -78,7 +79,7 @@ export default function LoginScreen() {
         onSubmitEditing={submit}
       />
       <View style={{ alignItems: "flex-end" }}>
-        <Link href={{ pathname: "/forgot-password", params: email ? { email } : {} }} style={{ color: colors.primary, fontWeight: "600" }} testID="forgot-password-link">
+        <Link href={{ pathname: "/forgot-password", params: email ? { email } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="forgot-password-link">
           Forgot password?
         </Link>
       </View>
@@ -89,7 +90,7 @@ export default function LoginScreen() {
       ) : null}
       <AppText center variant="muted">
         New to eyelevel?{" "}
-        <Link href={{ pathname: "/register", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontWeight: "700" }} testID="register-link">
+        <Link href={{ pathname: "/register", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="register-link">
           Create an account
         </Link>
       </AppText>

@@ -3,10 +3,10 @@
  * Cancels stale requests when inputs change, de-duplicates movies across
  * pages and exposes loading / error / end-of-results state.
  *
- * Most results are page-numbered. Filtered text search is paged by cursor
- * (MoviePage.nextStart) and a response can hold few or no movies while more
- * remain (the server checks runtime / age rating within a lookup budget), so
- * the feed keeps requesting until it has something new to show.
+ * Most results are page-numbered. Filtered text search and filmographies are
+ * paged by cursor (MoviePage.nextStart) and a response can hold few or no
+ * movies while more remain (the server checks per-movie details within a
+ * lookup budget), so the feed keeps requesting until it has something new.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { moviesApi } from "@/src/lib/api";
@@ -74,7 +74,7 @@ export function useMovieFeed(query: string, filters: MovieFilters): MovieFeed {
       do {
         result = searching
           ? await moviesApi.search(trimmed, filters, current.page, signal, current.start)
-          : await moviesApi.discover(filters, current.page, signal);
+          : await moviesApi.discover(filters, current.page, signal, current.start);
         fresh = result.results.filter((m) => !seen.current.has(m.id));
         current = nextAfter(result, current);
       } while (!fresh.length && current?.start !== undefined && ++followUps <= MAX_EMPTY_FOLLOW_UPS && !signal.aborted);

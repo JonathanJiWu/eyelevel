@@ -453,7 +453,7 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
           <Pressable
             key={c}
             accessibilityRole="radio"
-            accessibilityState={{ checked: c === color }}
+            aria-checked={c === color}
             accessibilityLabel={`Color ${c}`}
             onPress={() => setColor(c)}
             style={[styles.swatch, { backgroundColor: c, borderColor: c === color ? colors.textStrong : "transparent" }]}

@@ -140,7 +140,203 @@ const CURATED = [
   [920, "Cars", 2006, [16, 12, 35, 10751], "en", 117, "G", 7.0, 13000, 45],
   [150540, "Inside Out", 2015, [16, 10751, 12, 18, 35], "en", 95, "PG", 7.9, 21000, 75],
   [1022789, "Inside Out 2", 2024, [16, 10751, 12, 18, 35], "en", 97, "PG", 7.6, 4500, 250],
+  // Classics and indies for the cinephile filters and lenses.
+  [996, "Double Indemnity", 1944, [80, 18, 53], "en", 107, null, 8.1, 1900, 20],
+  [1092, "The Third Man", 1949, [53, 9648], "en", 104, null, 8.0, 1600, 15],
+  [599, "Sunset Boulevard", 1950, [18], "en", 110, null, 8.3, 2400, 18],
+  [147, "The 400 Blows", 1959, [18], "fr", 99, null, 8.1, 2100, 14, "Les Quatre Cents Coups"],
+  [269, "Breathless", 1960, [80, 18], "fr", 90, null, 7.6, 1500, 12, "À bout de souffle"],
+  [19, "Metropolis", 1927, [18, 878], "de", 153, null, 8.1, 2600, 20],
+  [653, "Nosferatu", 1922, [27, 14], "de", 94, null, 7.7, 1800, 15],
+  [376867, "Moonlight", 2016, [18], "en", 111, "R", 7.4, 7000, 35],
+  [493922, "Hereditary", 2018, [27, 9648, 53], "en", 127, "R", 7.3, 8000, 40],
+  [391713, "Lady Bird", 2017, [35, 18], "en", 94, "R", 7.3, 8500, 30],
+  [670, "Oldboy", 2003, [18, 53, 9648], "ko", 120, "R", 8.3, 8500, 40, "올드보이"],
+  [11423, "Memories of Murder", 2003, [80, 18, 53], "ko", 132, null, 8.1, 3800, 22, "살인의 추억"],
 ];
+
+// People: [id, name, known_for_department, popularity]
+const PEOPLE = [
+  [525, "Christopher Nolan", "Directing", 30],
+  [608, "Hayao Miyazaki", "Directing", 22],
+  [1776, "Francis Ford Coppola", "Directing", 18],
+  [9340, "Lana Wachowski", "Directing", 12],
+  [9339, "Lilly Wachowski", "Directing", 10],
+  [108, "Peter Jackson", "Directing", 16],
+  [138, "Quentin Tarantino", "Directing", 25],
+  [1032, "Martin Scorsese", "Directing", 24],
+  [240, "Stanley Kubrick", "Directing", 21],
+  [578, "Ridley Scott", "Directing", 19],
+  [137427, "Denis Villeneuve", "Directing", 26],
+  [21684, "Bong Joon-ho", "Directing", 20],
+  [12453, "Wong Kar-wai", "Directing", 14],
+  [488, "Steven Spielberg", "Directing", 28],
+  [4385, "Sergio Leone", "Directing", 11],
+  [3776, "Vittorio De Sica", "Directing", 6],
+  [2710, "James Cameron", "Directing", 20],
+  [10828, "Guillermo del Toro", "Directing", 17],
+  [1145520, "Ari Aster", "Directing", 13],
+  [291263, "Jordan Peele", "Directing", 15],
+  [136495, "Damien Chazelle", "Directing", 14],
+  [45400, "Greta Gerwig", "Directing", 18],
+  [1215572, "Barry Jenkins", "Directing", 9],
+  [10099, "Park Chan-wook", "Directing", 12],
+  [11962, "Billy Wilder", "Directing", 8],
+  [10790, "Carol Reed", "Directing", 4],
+  [1650, "François Truffaut", "Directing", 7],
+  [3776001, "Jean-Luc Godard", "Directing", 9],
+  [68, "Fritz Lang", "Directing", 6],
+  [19983, "F. W. Murnau", "Directing", 4],
+  [10491, "Jean-Pierre Jeunet", "Directing", 7],
+  [1383612, "Daniel Kwan", "Directing", 10],
+  [1383613, "Daniel Scheinert", "Directing", 9],
+  [151, "Roger Deakins", "Camera", 12],
+  [17207, "Hoyte van Hoytema", "Camera", 9],
+  [11114, "Wally Pfister", "Camera", 7],
+  [9039, "Christopher Doyle", "Camera", 6],
+  [947, "Hans Zimmer", "Sound", 25],
+  [491, "John Williams", "Sound", 22],
+  [1259, "Ennio Morricone", "Sound", 15],
+  [1258, "Joe Hisaishi", "Sound", 14],
+  [6193, "Leonardo DiCaprio", "Acting", 60],
+  [1158, "Al Pacino", "Acting", 40],
+  [380, "Robert De Niro", "Acting", 45],
+  [6384, "Keanu Reeves", "Acting", 50],
+  [10297, "Matthew McConaughey", "Acting", 35],
+  [3894, "Christian Bale", "Acting", 42],
+  [2037, "Cillian Murphy", "Acting", 48],
+  [1190668, "Timothée Chalamet", "Acting", 70],
+  [10205, "Sigourney Weaver", "Acting", 30],
+  [20738, "Song Kang-ho", "Acting", 18],
+  [1337, "Tony Leung Chiu-wai", "Acting", 16],
+  [1338, "Maggie Cheung", "Acting", 12],
+  [3, "Harrison Ford", "Acting", 38],
+  [8691, "Zoe Saldaña", "Acting", 33],
+];
+const PERSON = new Map(PEOPLE.map(([id, name, department, popularity]) => [id, { id, name, department, popularity }]));
+
+// Credits per movie: director, writer, dp (cinematography), music, editor, cast [[id, character]].
+const CREDITS = {
+  27205: { director: [525], writer: [525], dp: [11114], music: [947], cast: [[6193, "Dom Cobb"], [2037, "Robert Fischer"]] },
+  157336: { director: [525], writer: [525], dp: [17207], music: [947], cast: [[10297, "Cooper"]] },
+  155: { director: [525], writer: [525], dp: [11114], music: [947], cast: [[3894, "Bruce Wayne"], [2037, "Dr. Jonathan Crane"]] },
+  1124: { director: [525], writer: [525], dp: [11114], cast: [[3894, "Alfred Borden"]] },
+  77: { director: [525], writer: [525], dp: [11114] },
+  872585: { director: [525], writer: [525], dp: [17207], cast: [[2037, "J. Robert Oppenheimer"]] },
+  129: { director: [608], writer: [608], music: [1258] },
+  4935: { director: [608], writer: [608], music: [1258] },
+  238: { director: [1776], writer: [1776], cast: [[1158, "Michael Corleone"]] },
+  240: { director: [1776], writer: [1776], cast: [[1158, "Michael Corleone"], [380, "Vito Corleone"]] },
+  603: { director: [9340, 9339], writer: [9340, 9339], cast: [[6384, "Neo"]] },
+  604: { director: [9340, 9339], writer: [9340, 9339], cast: [[6384, "Neo"]] },
+  120: { director: [108], writer: [108] },
+  121: { director: [108], writer: [108] },
+  122: { director: [108], writer: [108] },
+  680: { director: [138], writer: [138] },
+  769: { director: [1032], cast: [[380, "James Conway"]] },
+  694: { director: [240], writer: [240] },
+  185: { director: [240], writer: [240] },
+  62: { director: [240], writer: [240] },
+  348: { director: [578], cast: [[10205, "Ripley"]] },
+  78: { director: [578], cast: [[3, "Rick Deckard"]] },
+  438631: { director: [137427], writer: [137427], music: [947], cast: [[1190668, "Paul Atreides"]] },
+  372754: { director: [137427], writer: [137427], music: [947], cast: [[1190668, "Paul Atreides"]] },
+  335984: { director: [137427], dp: [151], music: [947], cast: [[3, "Rick Deckard"]] },
+  530915: { dp: [151] },
+  496243: { director: [21684], writer: [21684], cast: [[20738, "Kim Ki-taek"]] },
+  11423: { director: [21684], writer: [21684], cast: [[20738, "Park Doo-man"]] },
+  843: { director: [12453], writer: [12453], dp: [9039], cast: [[1337, "Chow Mo-wan"], [1338, "Su Li-zhen"]] },
+  578: { director: [488], music: [491] },
+  329: { director: [488], music: [491] },
+  601: { director: [488], music: [491] },
+  424: { director: [488], music: [491] },
+  11: { music: [491], cast: [[3, "Han Solo"]] },
+  1891: { music: [491], cast: [[3, "Han Solo"]] },
+  429: { director: [4385], music: [1259] },
+  11216: { music: [1259] },
+  5156: { director: [3776] },
+  679: { director: [2710], cast: [[10205, "Ripley"]] },
+  1417: { director: [10828], writer: [10828] },
+  530385: { director: [1145520], writer: [1145520] },
+  493922: { director: [1145520], writer: [1145520] },
+  419430: { director: [291263], writer: [291263] },
+  313369: { director: [136495], writer: [136495] },
+  244786: { director: [136495], writer: [136495] },
+  391713: { director: [45400], writer: [45400] },
+  346698: { director: [45400], writer: [45400] },
+  376867: { director: [1215572], writer: [1215572] },
+  670: { director: [10099], writer: [10099] },
+  996: { director: [11962], writer: [11962] },
+  599: { director: [11962], writer: [11962] },
+  1092: { director: [10790] },
+  147: { director: [1650], writer: [1650] },
+  269: { director: [3776001], writer: [3776001, 1650] },
+  19: { director: [68], writer: [68] },
+  653: { director: [19983] },
+  194: { director: [10491], writer: [10491] },
+  545611: { director: [1383612, 1383613], writer: [1383612, 1383613] },
+  299534: { cast: [[8691, "Gamora"]] },
+  118340: { cast: [[8691, "Gamora"]] },
+};
+
+// Keywords: [id, name] and the curated movies tagged with each.
+const KEYWORDS = [
+  [207268, "neo-noir", [78, 335984, 77, 680, 155, 670]],
+  [9807, "film noir", [996, 1092, 599]],
+  [156218, "french new wave", [147, 269]],
+  [10183, "independent film", [376867, 391713, 545611, 530385, 493922, 244786]],
+  [34117, "cult film", [185, 78, 550, 680, 653]],
+  [4565, "dystopia", [603, 604, 78, 335984, 185, 19]],
+  [10683, "coming of age", [391713, 376867, 147, 129]],
+  [4344, "musical", [313369]],
+  [9715, "superhero", [557, 24428, 118340, 284054, 299534, 324857]],
+  [818, "based on novel or book", [238, 240, 120, 121, 122, 671, 424, 497, 185, 694, 278, 438631, 372754]],
+  [9882, "space", [157336, 62, 11, 1891, 10681]],
+  [14544, "surrealism", [545611, 62]],
+  [9672, "based on true story", [424, 324786, 872585]],
+  [4379, "time travel", [105, 157336]],
+  [10391, "mafia", [238, 240, 769]],
+  [155477, "silent film", [19, 653]],
+  [1416, "black and white", [389, 424, 5156, 996, 1092, 599, 19, 653, 269, 147]],
+  [9748, "revenge", [670, 429]],
+];
+const KEYWORD = new Map(KEYWORDS.map(([id, name]) => [id, { id, name }]));
+
+// Companies: [id, name, origin_country, curated movie ids]
+const COMPANIES = [
+  [41077, "A24", "US", [376867, 391713, 545611, 530385, 493922]],
+  [10342, "Studio Ghibli", "JP", [129, 4935]],
+  [174, "Warner Bros. Pictures", "US", [603, 604, 155, 27205, 157336, 1124, 438631, 372754]],
+  [4, "Paramount Pictures", "US", [238, 240, 157336, 361743]],
+  [12, "New Line Cinema", "US", [120, 121, 122]],
+  [3, "Pixar", "US", [862, 12, 10681, 14160, 9806, 920, 150540, 1022789, 508442, 10193]],
+  [2, "Walt Disney Pictures", "US", [8587, 568124]],
+  [33, "Universal Pictures", "US", [578, 329, 601, 105, 419430, 872585]],
+  [1, "Lucasfilm Ltd.", "US", [11, 1891]],
+  [420, "Marvel Studios", "US", [24428, 118340, 284054, 299534]],
+  [4399, "CJ Entertainment", "KR", [496243, 670, 11423]],
+  [3172, "Blumhouse Productions", "US", [419430]],
+  [9195, "Les Films du Carrosse", "FR", [147]],
+  [882, "Toho", "JP", []],
+];
+const COMPANY = new Map(COMPANIES.map(([id, name, origin_country]) => [id, { id, name, origin_country }]));
+
+const COUNTRIES = [
+  ["US", "United States of America"], ["GB", "United Kingdom"], ["FR", "France"], ["JP", "Japan"], ["KR", "South Korea"],
+  ["IT", "Italy"], ["DE", "Germany"], ["ES", "Spain"], ["IN", "India"], ["BR", "Brazil"], ["MX", "Mexico"], ["HK", "Hong Kong"],
+  ["SE", "Sweden"], ["NZ", "New Zealand"], ["AU", "Australia"], ["CN", "China"], ["IR", "Iran"], ["DK", "Denmark"],
+];
+const COUNTRY_OVERRIDES = {
+  129: ["JP"], 4935: ["JP"], 372058: ["JP"], 592350: ["JP"], 496243: ["KR"], 670: ["KR"], 11423: ["KR"],
+  194: ["FR"], 147: ["FR"], 269: ["FR"], 429: ["IT", "ES"], 11216: ["IT", "FR"], 5156: ["IT"], 637: ["IT"],
+  19404: ["IN"], 598: ["BR"], 1417: ["ES", "MX"], 843: ["HK"], 19: ["DE"], 653: ["DE"], 530915: ["GB", "US"],
+  62: ["GB", "US"], 671: ["GB", "US"], 508965: ["ES"], 76341: ["AU", "US"], 120: ["NZ", "US"], 121: ["NZ", "US"], 122: ["NZ", "US"],
+  1092: ["GB"], 185: ["GB", "US"],
+};
+const COUNTRY_BY_LANGUAGE = { fr: "FR", ja: "JP", ko: "KR", es: "ES", hi: "IN", de: "DE", it: "IT", sv: "SE", cn: "HK" };
+
+/** Generated cast/crew ids live in their own range so they never collide with PEOPLE. */
+const GENERIC_PERSON_BASE = 800000000;
 
 const ADJ = ["Silent", "Crimson", "Hidden", "Last", "Golden", "Broken", "Midnight", "Electric", "Lost", "Northern", "Paper", "Velvet", "Iron", "Glass", "Wild", "Secret", "Burning", "Frozen", "Distant", "Little"];
 const NOUN = ["Harbor", "Garden", "Signal", "Orchard", "Kingdom", "Horizon", "Echo", "River", "Summer", "Theory", "Empire", "Lantern", "Voyage", "Season", "Machine", "Island", "Letter", "Frontier", "Mirror", "Orbit"];
@@ -207,6 +403,11 @@ function buildMovies() {
 
 const MOVIES = buildMovies();
 const BY_ID = new Map(MOVIES.map((m) => [m.id, m]));
+for (const m of MOVIES) {
+  m.keyword_ids = KEYWORDS.filter(([, , ids]) => ids.includes(m.id)).map(([id]) => id);
+  m.company_ids = COMPANIES.filter(([, , , ids]) => ids.includes(m.id)).map(([id]) => id);
+  m.origin_country = COUNTRY_OVERRIDES[m.id] || [COUNTRY_BY_LANGUAGE[m.original_language] || (m.id % 5 === 0 ? "GB" : "US")];
+}
 const stats = { total: 0, byPath: {} };
 const rateLimited = new Set();
 let failAll = false;
@@ -264,6 +465,60 @@ function sortBy(list, key) {
   });
 }
 
+/** Every credit of a movie: [{ person, job, department, character? }]. */
+function movieCredits(m) {
+  const c = CREDITS[m.id] || {};
+  const crew = [];
+  const add = (ids, job, department) => (ids || []).forEach((id) => crew.push({ person: PERSON.get(id), job, department }));
+  add(c.director, "Director", "Directing");
+  add(c.writer, "Screenplay", "Writing");
+  add(c.dp, "Director of Photography", "Camera");
+  add(c.music, "Original Music Composer", "Sound");
+  add(c.editor, "Editor", "Editing");
+  if (!c.director) crew.push({ person: { id: GENERIC_PERSON_BASE + m.id * 10 + 8, name: `Director of ${m.title}` }, job: "Director", department: "Directing" });
+  if (!c.writer) crew.push({ person: { id: GENERIC_PERSON_BASE + m.id * 10 + 9, name: `Writer of ${m.title}` }, job: "Screenplay", department: "Writing" });
+  const cast = (c.cast || []).map(([id, character]) => ({ person: PERSON.get(id), character }));
+  for (let i = cast.length; i < 8; i++) {
+    cast.push({ person: { id: GENERIC_PERSON_BASE + m.id * 10 + i, name: `Actor ${i + 1} ${m.title.split(" ")[0]}` }, character: `Role ${i + 1}`, generic: i });
+  }
+  return { cast, crew };
+}
+
+function personMovieCredits(personId) {
+  const cast = [];
+  const crew = [];
+  for (const m of MOVIES) {
+    if (!CREDITS[m.id] && personId < GENERIC_PERSON_BASE) continue;
+    const credits = movieCredits(m);
+    credits.cast.forEach((entry, order) => {
+      if (entry.person.id === personId) cast.push({ ...summary(m), character: entry.character, order, credit_id: `c${m.id}-${personId}` });
+    });
+    credits.crew.forEach((entry) => {
+      if (entry.person.id === personId) crew.push({ ...summary(m), job: entry.job, department: entry.department, credit_id: `w${m.id}-${personId}-${entry.job}` });
+    });
+  }
+  return { id: personId, cast, crew };
+}
+
+function personById(id) {
+  if (PERSON.has(id)) return PERSON.get(id);
+  if (id >= GENERIC_PERSON_BASE) {
+    const movie = BY_ID.get(Math.floor((id - GENERIC_PERSON_BASE) / 10));
+    if (movie) {
+      const credits = movieCredits(movie);
+      const entry = [...credits.cast, ...credits.crew].find((e) => e.person.id === id);
+      if (entry) return { id, name: entry.person.name, department: entry.job ? "Directing" : "Acting", popularity: 1 };
+    }
+  }
+  return null;
+}
+
+function matchesName(name, query) {
+  const tokens = fold(query).split(" ").filter(Boolean);
+  const words = fold(name).split(" ");
+  return tokens.length > 0 && tokens.every((t) => words.some((w) => w.startsWith(t)));
+}
+
 function discover(q) {
   let list = MOVIES;
   const genres = q.get("with_genres");
@@ -290,6 +545,40 @@ function discover(q) {
   if (rLte) list = list.filter((m) => m.runtime <= Number(rLte));
   const cert = q.get("certification");
   if (cert && q.get("certification_country") === "US") list = list.filter((m) => m.certification === cert);
+  const without = q.get("without_genres");
+  if (without) {
+    const ids = without.split(/[,|]/).map(Number);
+    list = list.filter((m) => !ids.some((g) => m.genre_ids.includes(g)));
+  }
+  const cLte = q.get("vote_count.lte");
+  if (cLte) list = list.filter((m) => m.vote_count <= Number(cLte));
+  const country = q.get("with_origin_country");
+  if (country) {
+    const codes = country.split("|");
+    list = list.filter((m) => m.origin_country.some((c) => codes.includes(c)));
+  }
+  const keywords = q.get("with_keywords");
+  if (keywords) {
+    const all = keywords.includes(",");
+    const ids = keywords.split(/[,|]/).map(Number);
+    list = list.filter((m) => (all ? ids.every((k) => m.keyword_ids.includes(k)) : ids.some((k) => m.keyword_ids.includes(k))));
+  }
+  const companies = q.get("with_companies");
+  if (companies) {
+    const all = companies.includes(",");
+    const ids = companies.split(/[,|]/).map(Number);
+    list = list.filter((m) => (all ? ids.every((c) => m.company_ids.includes(c)) : ids.some((c) => m.company_ids.includes(c))));
+  }
+  for (const [param, kinds] of [["with_cast", ["cast"]], ["with_crew", ["crew"]], ["with_people", ["cast", "crew"]]]) {
+    const value = q.get(param);
+    if (!value) continue;
+    const ids = value.split(/[,|]/).map(Number);
+    list = list.filter((m) => {
+      const credits = movieCredits(m);
+      const present = new Set(kinds.flatMap((k) => credits[k].map((e) => e.person.id)));
+      return ids.some((id) => present.has(id));
+    });
+  }
   return sortBy(list, q.get("sort_by"));
 }
 
@@ -320,16 +609,19 @@ function details(m, append) {
     homepage: m.id % 2 === 0 ? `https://example.com/movies/${m.id}` : "",
     imdb_id: `tt${String(m.id).padStart(7, "0")}`,
     spoken_languages: [{ english_name: (LANGUAGES.find((l) => l.iso_639_1 === m.original_language) || {}).english_name || "English", iso_639_1: m.original_language, name: "" }],
-    production_countries: [{ iso_3166_1: "US", name: "United States of America" }],
+    origin_country: m.origin_country,
+    production_countries: m.origin_country.map((code) => ({ iso_3166_1: code, name: (COUNTRIES.find(([c]) => c === code) || [code, code])[1] })),
+    production_companies: m.company_ids.map((id) => ({ id, name: COMPANY.get(id).name, logo_path: null, origin_country: COMPANY.get(id).origin_country })),
   };
   if (parts.has("credits")) {
+    const credits = movieCredits(m);
     body.credits = {
-      cast: Array.from({ length: 8 }, (_, i) => ({ id: m.id * 10 + i, name: `Actor ${i + 1} ${m.title.split(" ")[0]}`, character: `Role ${i + 1}`, order: i, profile_path: i % 3 === 2 ? null : `/c${m.id * 10 + i}.svg` })),
-      crew: [
-        { id: m.id * 10 + 100, name: `Director of ${m.title}`, job: "Director", department: "Directing" },
-        { id: m.id * 10 + 101, name: `Writer of ${m.title}`, job: "Screenplay", department: "Writing" },
-      ],
+      cast: credits.cast.map((e, i) => ({ id: e.person.id, name: e.person.name, character: e.character, order: i, profile_path: i % 3 === 2 ? null : `/c${m.id * 10 + i}.svg` })),
+      crew: credits.crew.map((e) => ({ id: e.person.id, name: e.person.name, job: e.job, department: e.department, profile_path: null })),
     };
+  }
+  if (parts.has("keywords")) {
+    body.keywords = { keywords: m.keyword_ids.map((id) => KEYWORD.get(id)) };
   }
   if (parts.has("videos")) {
     body.videos = { results: m.id % 2 === 0 ? [{ key: `trailer${m.id}`, site: "YouTube", type: "Trailer", name: "Official Trailer", official: true }] : [] };
@@ -397,6 +689,53 @@ function handler(req, res) {
 
   if (path === "/3/genre/movie/list") return send(res, 200, { genres: GENRES });
   if (path === "/3/configuration/languages") return send(res, 200, LANGUAGES);
+  if (path === "/3/configuration/countries") {
+    return send(res, 200, COUNTRIES.map(([iso_3166_1, english_name]) => ({ iso_3166_1, english_name, native_name: english_name })));
+  }
+  if (path === "/3/search/person") {
+    const query = url.searchParams.get("query") || "";
+    const found = PEOPLE.map(([id]) => PERSON.get(id))
+      .filter((p) => matchesName(p.name, query))
+      .sort((a, b) => b.popularity - a.popularity)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        original_name: p.name,
+        known_for_department: p.department,
+        popularity: p.popularity,
+        profile_path: p.id % 2 ? `/c${p.id}.svg` : null,
+        known_for: [...personMovieCredits(p.id).crew, ...personMovieCredits(p.id).cast].slice(0, 3).map((m) => ({ ...m, media_type: "movie" })),
+      }));
+    return send(res, 200, { page, results: found.slice((page - 1) * 20, page * 20), total_pages: Math.max(1, Math.ceil(found.length / 20)), total_results: found.length });
+  }
+  if (path === "/3/search/keyword") {
+    const query = fold(url.searchParams.get("query") || "");
+    const found = KEYWORDS.map(([id, name]) => ({ id, name })).filter((k) => query && fold(k.name).includes(query));
+    found.sort((a, b) => (fold(a.name) === query ? -1 : 0) - (fold(b.name) === query ? -1 : 0));
+    return send(res, 200, { page, results: found.slice(0, 20), total_pages: 1, total_results: found.length });
+  }
+  if (path === "/3/search/company") {
+    const query = url.searchParams.get("query") || "";
+    const found = COMPANIES.map(([id, name, origin_country]) => ({ id, name, origin_country, logo_path: null })).filter((c) => matchesName(c.name, query));
+    return send(res, 200, { page, results: found.slice(0, 20), total_pages: 1, total_results: found.length });
+  }
+  const person = /^\/3\/person\/(\d+)(\/movie_credits)?$/.exec(path);
+  if (person) {
+    const found = personById(Number(person[1]));
+    if (!found) return send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
+    if (person[2]) return send(res, 200, personMovieCredits(found.id));
+    return send(res, 200, { id: found.id, name: found.name, known_for_department: found.department, popularity: found.popularity, profile_path: null, biography: "" });
+  }
+  const keyword = /^\/3\/keyword\/(\d+)$/.exec(path);
+  if (keyword) {
+    const found = KEYWORD.get(Number(keyword[1]));
+    return found ? send(res, 200, found) : send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
+  }
+  const company = /^\/3\/company\/(\d+)$/.exec(path);
+  if (company) {
+    const found = COMPANY.get(Number(company[1]));
+    return found ? send(res, 200, { ...found, logo_path: null, headquarters: "", description: "" }) : send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
+  }
   if (path === "/3/movie/popular") return send(res, 200, paginate(sortBy(MOVIES, "popularity.desc"), page));
   if (path === "/3/discover/movie") return send(res, 200, paginate(discover(url.searchParams), page));
   if (path === "/3/search/movie") {
@@ -424,7 +763,7 @@ function startMockTmdb(port = 0) {
   });
 }
 
-module.exports = { startMockTmdb, MOVIES, GENRES };
+module.exports = { startMockTmdb, MOVIES, GENRES, PEOPLE, KEYWORDS, COMPANIES };
 
 if (require.main === module) {
   const port = Number(process.argv[2] || process.env.MOCK_TMDB_PORT || 4010);

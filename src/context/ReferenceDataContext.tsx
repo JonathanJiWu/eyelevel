@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { moviesApi } from "@/src/lib/api";
-import type { Genre, Language } from "@/src/types/movies";
+import type { Country, Genre, Language } from "@/src/types/movies";
 
 // Mirrors the server fallback so filters render instantly and offline.
 const DEFAULT_GENRES: Genre[] = [
@@ -28,8 +28,10 @@ const DEFAULT_GENRES: Genre[] = [
 interface ReferenceData {
   genres: Genre[];
   languages: Language[];
+  countries: Country[];
   genreName: (id: number) => string | undefined;
   languageName: (code: string | null | undefined) => string | undefined;
+  countryName: (code: string | null | undefined) => string | undefined;
 }
 
 const ReferenceDataContext = createContext<ReferenceData | null>(null);
@@ -37,6 +39,7 @@ const ReferenceDataContext = createContext<ReferenceData | null>(null);
 export function ReferenceDataProvider({ children }: { children: React.ReactNode }) {
   const [genres, setGenres] = useState<Genre[]>(DEFAULT_GENRES);
   const [languages, setLanguages] = useState<Language[]>([]);
+  const [countries, setCountries] = useState<Country[]>([]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -48,18 +51,25 @@ export function ReferenceDataProvider({ children }: { children: React.ReactNode 
       .languages()
       .then((r) => setLanguages(r.languages))
       .catch(() => undefined);
+    moviesApi
+      .countries()
+      .then((r) => setCountries(r.countries))
+      .catch(() => undefined);
   }, []);
 
   const value = useMemo<ReferenceData>(() => {
     const genreMap = new Map(genres.map((g) => [g.id, g.name]));
     const langMap = new Map(languages.map((l) => [l.code, l.name]));
+    const countryMap = new Map(countries.map((c) => [c.code, c.name]));
     return {
       genres,
       languages,
+      countries,
       genreName: (id) => genreMap.get(id),
       languageName: (code) => (code ? (langMap.get(code) ?? code.toUpperCase()) : undefined),
+      countryName: (code) => (code ? (countryMap.get(code) ?? code) : undefined),
     };
-  }, [genres, languages]);
+  }, [genres, languages, countries]);
 
   return <ReferenceDataContext.Provider value={value}>{children}</ReferenceDataContext.Provider>;
 }

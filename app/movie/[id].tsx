@@ -1,7 +1,8 @@
 import { MaterialIcons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Image, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
 import { RatingStars } from "@/src/components/movies/RatingStars";
@@ -19,12 +20,23 @@ import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { rememberLabel } from "@/src/hooks/useFilterLabels";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { ApiError, moviesApi } from "@/src/lib/api";
 import { friendlyError } from "@/src/lib/errors";
 import { tmdbImage } from "@/src/lib/images";
+import { titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
-import type { MovieDetails } from "@/src/types/movies";
+import { fonts } from "@/src/theme/fonts";
+import type { CrewCredit, MovieDetails } from "@/src/types/movies";
+
+const CREDIT_TITLES: Record<CrewCredit["role"], string> = {
+  director: "Directed by",
+  writer: "Written by",
+  cinematography: "Cinematography",
+  composer: "Music by",
+  editor: "Edited by",
+};
 
 function formatRuntime(minutes: number | null) {
   if (!minutes) return null;
@@ -50,13 +62,13 @@ export default function MovieScreen() {
   const valid = Number.isInteger(id) && id > 0;
   const router = useRouter();
   const { colors, hydrated } = useTheme();
-  const { isWide, columns, contentWidth } = useResponsive();
+  const { isWide, columns, contentWidth, width } = useResponsive();
   const { user, waitForAuth } = useAuth();
   const library = useLibrary();
   const social = useSocial();
   const { openPicker, quickSave, savingId } = useSaveMovie();
   const { toast } = useFeedback();
-  const { languageName } = useReferenceData();
+  const { languageName, countryName } = useReferenceData();
   const [movie, setMovie] = useState<MovieDetails | null>(null);
   const [error, setError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -122,6 +134,16 @@ export default function MovieScreen() {
     movie.originalLanguage ? languageName(movie.originalLanguage) : null,
   ].filter(Boolean);
   const posterWidth = isWide ? 300 : Math.min(220, contentWidth * 0.55);
+  // CinemaScope frame (2.39:1) for the backdrop, fading into the page.
+  const backdropHeight = Math.round(Math.min(width / 2.39, 480));
+  const origin = movie.originCountries.map((c) => countryName(c)).filter(Boolean).slice(0, 2).join(" / ");
+
+  /** Browse with one filter set (people, theme, studio…), from this page. */
+  const browse = (params: Record<string, string>) => router.dismissTo({ pathname: "/", params });
+  const openPerson = (id: number, name: string, role: string) => {
+    rememberLabel("people", id, name);
+    browse({ people: `${id}-${role}` });
+  };
   const recColumns = columns(140, 6);
   const recWidth = Math.floor((contentWidth - 12 * (recColumns - 1)) / recColumns);
 
@@ -163,33 +185,36 @@ export default function MovieScreen() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 48 }} testID="movie-detail">
       <Stack.Screen options={{ title: movie.title }} />
       {backdrop ? (
-        <View style={styles.backdropWrap}>
+        <View style={[styles.backdropWrap, { height: backdropHeight }]}>
           <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
+          <LinearGradient
+            colors={[`${colors.background}33`, `${colors.background}00`, `${colors.background}D9`, colors.background]}
+            locations={[0, 0.35, 0.8, 1]}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
       ) : null}
-      <Container style={{ marginTop: backdrop ? -120 : spacing.lg }}>
+      <Container style={{ marginTop: backdrop ? -Math.min(120, backdropHeight * 0.35) : spacing.lg }}>
         <View style={[styles.hero, isWide && { flexDirection: "row", alignItems: "flex-start" }]}>
           <View style={{ width: posterWidth, alignSelf: isWide ? "flex-start" : "center" }}>
             <Poster path={movie.posterPath} title={movie.title} size="w500" />
           </View>
           <View style={{ flex: 1, gap: spacing.md, marginTop: isWide && backdrop ? 120 : 0 }}>
-            <View>
-              <AppText variant="display" testID="movie-title">
+            <View style={{ gap: 6 }}>
+              {origin ? <AppText variant="eyebrow">{origin}</AppText> : null}
+              <AppText variant="display" testID="movie-title" style={{ fontSize: isWide ? 54 : 38, lineHeight: isWide ? 58 : 42 }}>
                 {movie.title}
               </AppText>
-              {movie.originalTitle ? <AppText variant="muted">{movie.originalTitle}</AppText> : null}
-              {movie.tagline ? (
-                <AppText variant="muted" style={{ fontStyle: "italic", marginTop: 4 }}>
-                  {movie.tagline}
-                </AppText>
-              ) : null}
+              {movie.originalTitle ? <AppText style={[styles.italic, { color: colors.textMuted }]}>{movie.originalTitle}</AppText> : null}
+              {movie.tagline ? <AppText style={[styles.italic, { color: colors.text }]}>“{movie.tagline}”</AppText> : null}
             </View>
-            <AppText variant="muted">{facts.join("  ·  ")}</AppText>
+            <AppText variant="caption" style={styles.facts}>
+              {facts.join("  ·  ")}
+            </AppText>
             <View style={styles.scoreRow}>
-              <MaterialIcons name="star" size={20} color={colors.star} />
-              <AppText variant="subtitle">{movie.voteAverage ? movie.voteAverage.toFixed(1) : "—"}</AppText>
-              <AppText variant="muted">
+              <MaterialIcons name="star" size={18} color={colors.star} />
+              <AppText style={[styles.score, { color: colors.textStrong }]}>{movie.voteAverage ? movie.voteAverage.toFixed(1) : "—"}</AppText>
+              <AppText variant="caption">
                 /10 on TMDB{movie.voteCount ? ` · ${movie.voteCount.toLocaleString()} votes` : ""}
               </AppText>
             </View>
@@ -248,16 +273,77 @@ export default function MovieScreen() {
 
             {movie.overview ? (
               <View style={{ gap: 6 }}>
-                <AppText variant="subtitle">Overview</AppText>
-                <AppText>{movie.overview}</AppText>
+                <AppText variant="eyebrow">Synopsis</AppText>
+                <AppText style={{ fontSize: 16, lineHeight: 25 }}>{movie.overview}</AppText>
               </View>
             ) : (
               <AppText variant="muted">No overview available.</AppText>
             )}
 
+            {movie.crew.length ? (
+              <View style={styles.credits} testID="credits">
+                {(Object.keys(CREDIT_TITLES) as CrewCredit["role"][]).map((role) => {
+                  const people = movie.crew.filter((c) => c.role === role);
+                  if (!people.length) return null;
+                  return (
+                    <View key={role} style={styles.credit}>
+                      <AppText variant="eyebrow">{CREDIT_TITLES[role]}</AppText>
+                      {people.map((p) => (
+                        <CreditLink
+                          key={p.id}
+                          label={p.name}
+                          accessibilityLabel={`${p.name}: films ${CREDIT_TITLES[role].toLowerCase()} them`}
+                          onPress={() => openPerson(p.id, p.name, role)}
+                          testID={`credit-${role}-${p.id}`}
+                        />
+                      ))}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {movie.keywords.length ? (
+              <View style={{ gap: 8 }}>
+                <AppText variant="eyebrow">Themes</AppText>
+                <ChipRow>
+                  {movie.keywords.map((k) => (
+                    <Chip
+                      key={k.id}
+                      label={titleCase(k.name)}
+                      onPress={() => {
+                        rememberLabel("keywords", k.id, k.name);
+                        browse({ keywords: String(k.id) });
+                      }}
+                      testID={`movie-theme-${k.id}`}
+                    />
+                  ))}
+                </ChipRow>
+              </View>
+            ) : null}
+
+            {movie.companies.length ? (
+              <View style={{ gap: 4 }}>
+                <AppText variant="eyebrow">Studios</AppText>
+                <View style={styles.linkRow}>
+                  {movie.companies.map((c) => (
+                    <CreditLink
+                      key={c.id}
+                      small
+                      label={c.name}
+                      accessibilityLabel={`More films from ${c.name}`}
+                      onPress={() => {
+                        rememberLabel("companies", c.id, c.name);
+                        browse({ companies: String(c.id) });
+                      }}
+                      testID={`movie-studio-${c.id}`}
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             <View style={styles.factsGrid}>
-              <Fact label="Director" value={movie.directors.join(", ")} />
-              <Fact label="Writers" value={movie.writers.join(", ")} />
               <Fact label="Released" value={formatDate(movie.releaseDate)} />
               <Fact label="Status" value={movie.status} />
               <Fact label="Languages" value={movie.spokenLanguages.join(", ")} />
@@ -288,13 +374,21 @@ export default function MovieScreen() {
 
         {movie.cast.length ? (
           <View style={styles.section}>
+            <AppText variant="eyebrow">Ensemble</AppText>
             <AppText variant="title" accessibilityRole="header">
               Cast
             </AppText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
               {movie.cast.map((c) => (
-                <View key={c.id} style={{ width: 96 }}>
-                  <View style={[styles.castPhoto, { backgroundColor: colors.posterFallback }]}>
+                <Pressable
+                  key={c.id}
+                  style={({ pressed }) => ({ width: 96, opacity: pressed ? 0.8 : 1 })}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${c.name}${c.character ? ` as ${c.character}` : ""}: films starring them`}
+                  onPress={() => openPerson(c.id, c.name, "cast")}
+                  testID={`cast-${c.id}`}
+                >
+                  <View style={[styles.castPhoto, { backgroundColor: colors.posterFallback, borderColor: colors.border }]}>
                     {c.profilePath ? (
                       <Image source={{ uri: tmdbImage(c.profilePath, "w185")! }} style={StyleSheet.absoluteFill} accessibilityLabel={c.name} />
                     ) : (
@@ -309,7 +403,7 @@ export default function MovieScreen() {
                       {c.character}
                     </AppText>
                   ) : null}
-                </View>
+                </Pressable>
               ))}
             </ScrollView>
           </View>
@@ -317,6 +411,7 @@ export default function MovieScreen() {
 
         {movie.recommendations.length ? (
           <View style={styles.section}>
+            <AppText variant="eyebrow">If you liked this</AppText>
             <AppText variant="title" accessibilityRole="header">
               More like this
             </AppText>
@@ -347,21 +442,60 @@ function Fact({ label, value }: { label: string; value: string | null | undefine
   if (!value) return null;
   return (
     <View style={styles.fact}>
-      <AppText variant="caption">{label}</AppText>
+      <AppText variant="eyebrow">{label}</AppText>
       <AppText variant="label">{value}</AppText>
     </View>
   );
 }
 
+/** A name in the credits that opens the matching filmography / filter. */
+function CreditLink({
+  label,
+  onPress,
+  accessibilityLabel,
+  testID,
+  small,
+}: {
+  label: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+  testID?: string;
+  small?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID} hitSlop={4}>
+      {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
+        <AppText
+          style={[
+            small ? styles.creditSmall : styles.creditName,
+            { color: hovered || pressed ? colors.primary : colors.textStrong, textDecorationLine: hovered ? "underline" : "none" },
+          ]}
+        >
+          {label}
+        </AppText>
+      )}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  backdropWrap: { height: 280, width: "100%", overflow: "hidden" },
+  backdropWrap: { width: "100%", overflow: "hidden" },
   hero: { gap: spacing.xl },
-  scoreRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  italic: { fontFamily: fonts.displayItalic, fontSize: 21, lineHeight: 27 },
+  facts: { textTransform: "uppercase", letterSpacing: 1.2, fontSize: 12.5 },
+  scoreRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+  score: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32 },
+  credits: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.xl, rowGap: spacing.md, paddingVertical: spacing.sm },
+  credit: { minWidth: 150, gap: 3 },
+  creditName: { fontFamily: fonts.display, fontSize: 21, lineHeight: 26 },
+  creditSmall: { fontFamily: fonts.sansSemiBold, fontSize: 14, lineHeight: 20 },
+  linkRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   friendsHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   factsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   fact: { minWidth: 140, flexGrow: 1, flexBasis: 160, gap: 2 },
   section: { marginTop: spacing.xxl, gap: spacing.md },
-  castPhoto: { width: 96, height: 128, borderRadius: radius.md, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  castPhoto: { width: 96, height: 128, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   recGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
 });

@@ -7,6 +7,7 @@ import { TabHeader } from "@/src/components/AppChrome";
 import { TabBarButton } from "@/src/components/TabBarButton";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { fonts } from "@/src/theme/fonts";
 
 type IconName = React.ComponentProps<typeof MaterialIcons>["name"];
 
@@ -34,7 +35,7 @@ export default function TabLayout() {
         },
         tabBarActiveTintColor: colors.tabActive,
         tabBarInactiveTintColor: colors.tabInactive,
-        tabBarLabelStyle: { fontSize: 12, lineHeight: 16, fontWeight: "700" },
+        tabBarLabelStyle: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 16, letterSpacing: 1.2, textTransform: "uppercase" },
         // A fixed label position keeps server-rendered HTML identical to the
         // first client render (the default depends on window width).
         tabBarLabelPosition: "below-icon",
@@ -66,7 +67,7 @@ export default function TabLayout() {
           tabBarButtonTestID: "tab-friends",
           tabBarIcon: (props) => <TabIcon name="group" {...props} />,
           tabBarBadge: pending > 0 ? pending : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.danger, color: "#FFFFFF", fontWeight: "700" },
+          tabBarBadgeStyle: { backgroundColor: colors.danger, color: "#FFFFFF", fontFamily: fonts.sansSemiBold },
           tabBarAccessibilityLabel: pending > 0 ? `Friends, ${pending} pending friend request${pending === 1 ? "" : "s"}` : "Friends",
         }}
       />

@@ -3,7 +3,20 @@
  * Every field is defensively validated: TMDB frequently omits values
  * (missing posters, empty release dates, null runtimes, etc.).
  */
-import type { CastMember, Genre, Language, MovieDetails, MovieFacts, MovieSummary, Trailer } from "@/src/types/movies";
+import type {
+  CastMember,
+  CompanyResult,
+  CrewCredit,
+  Country,
+  Genre,
+  KeywordResult,
+  Language,
+  MovieDetails,
+  MovieFacts,
+  MovieSummary,
+  PersonResult,
+  Trailer,
+} from "@/src/types/movies";
 
 type Raw = Record<string, unknown>;
 
@@ -133,10 +146,132 @@ function usCertification(releaseDates: unknown): string | null {
   return null;
 }
 
-/** Runtime and US age rating from a /movie/{id}?append_to_response=release_dates payload. */
+const ids = (list: unknown): number[] =>
+  Array.isArray(list) ? Array.from(new Set(list.map((item) => (isObject(item) ? positiveInt(item.id) : null)).filter((id): id is number => id !== null))) : [];
+const countryCode = (value: unknown): string | null => (typeof value === "string" && /^[A-Z]{2}$/.test(value) ? value : null);
+
+/**
+ * Filterable facts from a /movie/{id}?append_to_response=release_dates,keywords
+ * payload: runtime, US age rating, theme keywords, studios, countries of origin.
+ */
 export function toMovieFacts(raw: unknown): MovieFacts {
-  if (!isObject(raw)) return { runtime: null, certification: null };
-  return { runtime: positiveInt(raw.runtime), certification: usCertification(raw.release_dates) };
+  if (!isObject(raw)) return { runtime: null, certification: null, keywordIds: [], companyIds: [], countries: [] };
+  const origin = Array.isArray(raw.origin_country) ? raw.origin_country.map(countryCode) : [];
+  const produced = Array.isArray(raw.production_countries) ? raw.production_countries.map((c) => (isObject(c) ? countryCode(c.iso_3166_1) : null)) : [];
+  return {
+    runtime: positiveInt(raw.runtime),
+    certification: usCertification(raw.release_dates),
+    keywordIds: ids(isObject(raw.keywords) ? raw.keywords.keywords : null),
+    companyIds: ids(raw.production_companies),
+    countries: Array.from(new Set([...origin, ...produced].filter((c): c is string => c !== null))),
+  };
+}
+
+/** /search/person results, most relevant first. */
+export function toPeopleResults(raw: unknown, max = 8): PersonResult[] {
+  const results = isObject(raw) && Array.isArray(raw.results) ? raw.results.filter(isObject) : [];
+  const out: PersonResult[] = [];
+  for (const person of results) {
+    const id = positiveInt(person.id);
+    const name = str(person.name);
+    if (!id || !name || person.adult === true) continue;
+    const knownFor = Array.isArray(person.known_for)
+      ? person.known_for
+          .filter(isObject)
+          .map((m) => str(m.title) ?? str(m.name))
+          .filter((t): t is string => t !== null)
+          .slice(0, 3)
+      : [];
+    out.push({ id, name, department: str(person.known_for_department), profilePath: imagePath(person.profile_path), knownFor });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** /search/keyword results; exact name matches first. */
+export function toKeywordResults(raw: unknown, query = "", max = 10): KeywordResult[] {
+  const results = isObject(raw) && Array.isArray(raw.results) ? raw.results.filter(isObject) : [];
+  const q = query.trim().toLowerCase();
+  const out: KeywordResult[] = [];
+  for (const item of results) {
+    const id = positiveInt(item.id);
+    const name = str(item.name);
+    if (id && name && !out.some((k) => k.id === id)) out.push({ id, name });
+  }
+  return out.sort((a, b) => Number(b.name.toLowerCase() === q) - Number(a.name.toLowerCase() === q)).slice(0, max);
+}
+
+/** /search/company results; exact name matches first. */
+export function toCompanyResults(raw: unknown, query = "", max = 8): CompanyResult[] {
+  const results = isObject(raw) && Array.isArray(raw.results) ? raw.results.filter(isObject) : [];
+  const q = query.trim().toLowerCase();
+  const out: CompanyResult[] = [];
+  for (const item of results) {
+    const id = positiveInt(item.id);
+    const name = str(item.name);
+    if (id && name && !out.some((c) => c.id === id)) out.push({ id, name, country: countryCode(item.origin_country), logoPath: imagePath(item.logo_path) });
+  }
+  return out.sort((a, b) => Number(b.name.toLowerCase() === q) - Number(a.name.toLowerCase() === q)).slice(0, max);
+}
+
+/** /configuration/countries, sorted by name. */
+export function toCountries(raw: unknown): Country[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Country[] = [];
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const code = countryCode(item.iso_3166_1);
+    const name = str(item.english_name) ?? str(item.native_name);
+    if (code && name) out.push({ code, name });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A person's or keyword's display name from /person/{id}, /keyword/{id}, /company/{id}. */
+export function toNamed(raw: unknown): { name: string; department: string | null } | null {
+  if (!isObject(raw)) return null;
+  const name = str(raw.name);
+  return name ? { name, department: str(raw.known_for_department) } : null;
+}
+
+/** /person/{id}/movie_credits entries with what the person did on each film. */
+export function toPersonCredits(raw: unknown): { movie: MovieSummary; kind: "cast" | "crew"; job: string | null; department: string | null }[] {
+  if (!isObject(raw)) return [];
+  const out: { movie: MovieSummary; kind: "cast" | "crew"; job: string | null; department: string | null }[] = [];
+  for (const kind of ["cast", "crew"] as const) {
+    const list = Array.isArray(raw[kind]) ? (raw[kind] as unknown[]) : [];
+    for (const entry of list) {
+      const movie = toMovieSummary(entry);
+      if (!movie || !isObject(entry)) continue;
+      out.push({ movie, kind, job: str(entry.job), department: str(entry.department) });
+    }
+  }
+  return out;
+}
+
+const CREW_ROLES: { role: CrewCredit["role"]; matches: (c: Raw) => boolean }[] = [
+  { role: "director", matches: (c) => c.job === "Director" },
+  { role: "writer", matches: (c) => c.department === "Writing" },
+  { role: "cinematography", matches: (c) => c.job === "Director of Photography" },
+  { role: "composer", matches: (c) => c.job === "Original Music Composer" || c.job === "Music" },
+  { role: "editor", matches: (c) => c.job === "Editor" },
+];
+
+/** Directors, writers, cinematographers, composers and editors (up to 3 each). */
+function keyCrew(crew: unknown): CrewCredit[] {
+  const list = Array.isArray(crew) ? crew.filter(isObject) : [];
+  const out: CrewCredit[] = [];
+  for (const { role, matches } of CREW_ROLES) {
+    let count = 0;
+    for (const c of list) {
+      const id = positiveInt(c.id);
+      const name = str(c.name);
+      if (!id || !name || !matches(c) || out.some((o) => o.id === id && o.role === role)) continue;
+      out.push({ id, name, role });
+      if (++count >= 3) break;
+    }
+  }
+  return out;
 }
 
 export function toMovieDetails(raw: unknown): MovieDetails | null {
@@ -186,7 +321,19 @@ export function toMovieDetails(raw: unknown): MovieDetails | null {
     productionCountries: names(raw.production_countries, () => true, 6),
     directors: names(credits.crew, (c) => c.job === "Director", 3),
     writers: names(credits.crew, (c) => c.department === "Writing", 3),
+    crew: keyCrew(credits.crew),
     cast,
+    keywords: (isObject(raw.keywords) && Array.isArray(raw.keywords.keywords) ? raw.keywords.keywords : [])
+      .filter(isObject)
+      .map((k) => ({ id: positiveInt(k.id) ?? 0, name: str(k.name) ?? "" }))
+      .filter((k) => k.id > 0 && k.name)
+      .slice(0, 12),
+    companies: (Array.isArray(raw.production_companies) ? raw.production_companies : [])
+      .filter(isObject)
+      .map((c) => ({ id: positiveInt(c.id) ?? 0, name: str(c.name) ?? "" }))
+      .filter((c) => c.id > 0 && c.name)
+      .slice(0, 4),
+    originCountries: toMovieFacts(raw).countries,
     trailer: pickTrailer(raw.videos),
     certification: usCertification(raw.release_dates),
     recommendations: recommendations.filter((m) => m.id !== summary.id),
