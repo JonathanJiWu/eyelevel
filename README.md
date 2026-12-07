@@ -74,6 +74,7 @@ Project layout:
 - The API is rate limited per visitor: in each server instance, and optionally across all instances through Upstash Redis.
 - Optional Firebase App Check proves that requests come from the real site.
 - Secrets live only in the server's environment and are never committed.
+- `overrides` in `package.json` pin patched versions of `@grpc/grpc-js` (used only by Firestore's Node.js build) and of `minimatch` inside Expo's fingerprint tool, because Firebase and Expo still pin older ranges. Remove them once `npm audit --omit=dev` stays clean without them.
 
 ## Getting started
 
