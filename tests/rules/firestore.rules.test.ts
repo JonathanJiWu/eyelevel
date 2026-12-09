@@ -300,8 +300,24 @@ describe("users/{uid} and its private subcollections", () => {
     ["an invalid preferred language", { preferences: { favoriteGenres: [], preferredLanguage: "english" } }],
     ["a non-int schemaVersion", { schemaVersion: "2" }],
     ["an email over 254 chars", { email: `${"a".repeat(250)}@x.io` }],
+    ["a lowercase streaming country", { streaming: { region: "us", services: [8] } }],
+    ["streaming settings without services", { streaming: { region: "US" } }],
+    ["an extra streaming key", { streaming: { region: "US", services: [8], shared: true } }],
+    ["21 streaming services", { streaming: { region: "US", services: Array.from({ length: 21 }, (_, i) => i + 1) } }],
+    ["non-list streaming services", { streaming: { region: "US", services: "8,9" } }],
   ])("owner cannot create a user doc with %s", async (_label, overrides) => {
     await assertFails(setDoc(doc(userDb("alice"), "users/alice"), userData(overrides)));
+  });
+
+  test("owner can save and change streaming settings; nobody else can read them", async () => {
+    await seedDoc("users/alice", userData());
+    const ref = doc(userDb("alice"), "users/alice");
+    await assertSucceeds(updateDoc(ref, { streaming: { region: "US", services: [8, 258] }, updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { streaming: { region: "GB", services: [] }, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { streaming: { region: "GBR", services: [] }, updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(userDb("bob"), "users/bob"), userData({ streaming: { region: "FR", services: [11] } })));
+    await assertFails(getDoc(doc(userDb("bob"), "users/alice")));
+    await assertFails(updateDoc(doc(userDb("bob"), "users/alice"), { streaming: { region: "US", services: [] } }));
   });
 
   test("another signed-in user, even a friend, cannot read or write the user doc", async () => {

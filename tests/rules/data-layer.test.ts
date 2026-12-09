@@ -46,6 +46,7 @@ import {
   updatePreferences,
   updatePrivacy,
   updateProfile,
+  updateStreaming,
   UsernameTakenError,
 } from "@/src/data/profile";
 import { refs, toActivity, toFriendRequest, toFriendship, toLibraryEntry, toProfile, toSharedIndex, toUserDoc, toWatchlist } from "@/src/data/refs";
@@ -53,6 +54,7 @@ import {
   AVATAR_COLORS,
   DEFAULT_PREFERENCES,
   DEFAULT_PRIVACY,
+  LIMITS,
   SCHEMA_VERSION,
   type ActivityType,
   type MovieSnapshot,
@@ -761,6 +763,19 @@ describe("profile edits", () => {
     await updateProfile(db, profile, { username: "alice_W" });
     expect(toProfile(await getDoc(refs.profile(db, "alice")))).toMatchObject({ username: "alice_W", usernameLower: "alice_w" });
     expect(await adminGet("usernames/alice_w")).toMatchObject({ uid: "alice" });
+  });
+
+  test("updateStreaming stores de-duplicated services and keeps them private to the account", async () => {
+    const alice = await signUp("alice");
+    expect(toUserDoc(await getDoc(refs.user(alice.db, "alice")))?.streaming).toBeNull();
+    await updateStreaming(alice.db, "alice", { region: "US", services: [8, 8, 258, 0, 1.5, ...Array.from({ length: 30 }, (_, i) => 1000 + i)] });
+    const saved = toUserDoc(await getDoc(refs.user(alice.db, "alice")))?.streaming;
+    expect(saved?.region).toBe("US");
+    expect(saved?.services.slice(0, 3)).toEqual([8, 258, 1000]);
+    expect(saved?.services).toHaveLength(LIMITS.streamingServices);
+    await updateStreaming(alice.db, "alice", { region: "GB", services: [] });
+    expect(toUserDoc(await getDoc(refs.user(alice.db, "alice")))?.streaming).toEqual({ region: "GB", services: [] });
+    await expect(updateStreaming(alice.db, "alice", { region: "gb", services: [] })).rejects.toThrow("Choose a country.");
   });
 
   test("updatePreferences stores sanitized preferences", async () => {

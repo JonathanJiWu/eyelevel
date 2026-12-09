@@ -127,6 +127,14 @@ service cloud.firestore {
               && (d.preferences.preferredLanguage == null
                   || (d.preferences.preferredLanguage is string
                       && d.preferences.preferredLanguage.matches('^[a-z]{2}$')))))
+        // Streaming services (TMDB provider ids) and the country they apply to.
+        && (!('streaming' in d) || (d.streaming is map
+              && d.streaming.keys().hasAll(['region', 'services'])
+              && d.streaming.keys().hasOnly(['region', 'services'])
+              && d.streaming.region is string
+              && d.streaming.region.matches('^[A-Z]{2}$')
+              && d.streaming.services is list
+              && d.streaming.services.size() <= 20))
         && (!('schemaVersion' in d) || d.schemaVersion is int)
         && (!('migratedAt' in d) || optTimestamp(d.migratedAt))
         && (!('createdAt' in d) || optTimestamp(d.createdAt))
@@ -186,14 +194,14 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['email', 'privacy', 'preferences', 'schemaVersion',
+        && request.resource.data.keys().hasOnly(['email', 'privacy', 'preferences', 'streaming', 'schemaVersion',
                                                   'migratedAt', 'createdAt', 'updatedAt'])
         && validUserFields(request.resource.data);
       // Legacy (v1) fields such as `watchlist`, `name` and `friends` may exist;
       // they can stay but cannot be modified through the app.
       allow update: if isOwner(userId)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['email', 'privacy', 'preferences', 'schemaVersion', 'migratedAt', 'createdAt', 'updatedAt'])
+             .hasOnly(['email', 'privacy', 'preferences', 'streaming', 'schemaVersion', 'migratedAt', 'createdAt', 'updatedAt'])
         && validUserFields(request.resource.data);
       allow delete: if isOwner(userId);
 

@@ -6,6 +6,7 @@ import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, View } fro
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
 import { RatingStars } from "@/src/components/movies/RatingStars";
+import { WhereToWatch } from "@/src/components/movies/WhereToWatch";
 import { AppText } from "@/src/components/ui/AppText";
 import { AvatarStack } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
@@ -251,6 +252,8 @@ export default function MovieScreen() {
               <AppText variant="label">Your rating</AppText>
               <RatingStars value={entry?.rating ?? null} onChange={rate} disabled={busy === "rating"} />
             </View>
+
+            <WhereToWatch movieId={movie.id} title={movie.title} />
 
             {friendSaves.length ? (
               <Card testID="friends-who-saved">

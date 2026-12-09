@@ -16,6 +16,9 @@ import type {
   MovieSummary,
   PersonResult,
   Trailer,
+  WatchAvailability,
+  WatchProvider,
+  WatchRegion,
 } from "@/src/types/movies";
 
 type Raw = Record<string, unknown>;
@@ -225,6 +228,61 @@ export function toCountries(raw: unknown): Country[] {
     if (code && name) out.push({ code, name });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A TMDB watch provider; `region` picks its display priority there when the payload has per-region priorities. */
+function toWatchProvider(raw: unknown, region?: string): WatchProvider | null {
+  if (!isObject(raw)) return null;
+  const id = positiveInt(raw.provider_id);
+  const name = str(raw.provider_name);
+  if (!id || !name) return null;
+  const regional = region && isObject(raw.display_priorities) ? raw.display_priorities[region] : undefined;
+  const priority = typeof regional === "number" && Number.isFinite(regional) ? regional : num(raw.display_priority, 999);
+  return { id, name, logoPath: imagePath(raw.logo_path), priority };
+}
+
+/** Providers de-duplicated by id (keeping the most prominent entry), most prominent first. */
+function providerList(rawList: unknown[], region?: string): WatchProvider[] {
+  const byId = new Map<number, WatchProvider>();
+  for (const raw of rawList) {
+    const provider = toWatchProvider(raw, region);
+    if (!provider) continue;
+    const existing = byId.get(provider.id);
+    if (!existing || provider.priority < existing.priority) byId.set(provider.id, provider);
+  }
+  return [...byId.values()].sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name));
+}
+
+const watchLink = (value: unknown): string | null =>
+  typeof value === "string" && /^https:\/\/(www\.)?themoviedb\.org\/[^\s]*$/.test(value) ? value : null;
+
+/**
+ * Offers for one country from a /movie/{id}/watch/providers payload (or the
+ * `watch/providers` part of a details payload). Free and ad-supported offers
+ * are merged into `free`.
+ */
+export function toWatchAvailability(raw: unknown, region: string): WatchAvailability {
+  const results = isObject(raw) && isObject(raw.results) ? raw.results : {};
+  const entry = Object.prototype.hasOwnProperty.call(results, region) && isObject(results[region]) ? (results[region] as Raw) : {};
+  const offers = (...kinds: string[]) => providerList(kinds.flatMap((kind) => (Array.isArray(entry[kind]) ? (entry[kind] as unknown[]) : [])));
+  return {
+    region,
+    link: watchLink(entry.link),
+    stream: offers("flatrate"),
+    free: offers("free", "ads"),
+    rent: offers("rent"),
+    buy: offers("buy"),
+  };
+}
+
+/** /watch/providers/movie?watch_region=XX: the services available in a country, most prominent first. */
+export function toWatchProviders(raw: unknown, region: string): WatchProvider[] {
+  return providerList(isObject(raw) && Array.isArray(raw.results) ? raw.results : [], region);
+}
+
+/** /watch/providers/regions, sorted by name. */
+export function toWatchRegions(raw: unknown): WatchRegion[] {
+  return toCountries(isObject(raw) && Array.isArray(raw.results) ? raw.results : []);
 }
 
 /** A person's or keyword's display name from /person/{id}, /keyword/{id}, /company/{id}. */

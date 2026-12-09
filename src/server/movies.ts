@@ -3,8 +3,11 @@
  */
 import { LruCache } from "@/src/lib/cache";
 import {
+  DEFAULT_WATCH_REGION,
   matchesMovieFacts,
+  matchesWatchProviders,
   needsMovieFacts,
+  needsWatchLookup,
   searchNeedsAggregation,
   toTmdbDiscoverParams,
   type MovieFilters,
@@ -14,6 +17,7 @@ import { dedupeMovies, MIN_QUERY_LENGTH, movieMatchScore, normalizeQuery, rankBy
 import type { Genre, Language, MovieDetails, MovieFacts, MoviePage, MovieSummary } from "@/src/types/movies";
 import { sortLanguages, toGenres, toLanguages, toMovieDetails, toMovieFacts, toMovieSummaries, toPersonCredits } from "./normalize";
 import { tmdbGet, TmdbError, TTL } from "./tmdb";
+import { __resetWatchCaches, getWatchAvailability, peekWatchAvailability } from "./watch";
 
 export const PAGE_SIZE = 20;
 /** TMDB never serves pages beyond 500. */
@@ -22,11 +26,12 @@ export { SEARCH_SCAN_PAGES };
 /** Upstream search pages fetched in parallel while scanning. */
 const SCAN_BATCH = 5;
 /**
- * Runtime and age rating aren't part of search results, so those filters
- * need one details lookup per candidate (cached for a day). Lookups that miss
- * the cache are capped per request; the `nextStart` cursor continues from
- * where a request stopped, so every request makes progress even when it is
- * served by an instance with a cold cache.
+ * Runtime, age rating, themes, studios, country and streaming availability
+ * aren't part of search results, so those filters need a lookup per
+ * candidate (cached). Lookups that miss the cache are capped per request; the
+ * `nextStart` cursor continues from where a request stopped, so every
+ * request makes progress even when it is served by an instance with a cold
+ * cache.
  */
 export const FACT_LOOKUP_BUDGET = 60;
 const FACT_CONCURRENCY = 10;
@@ -114,9 +119,10 @@ function sortMovies(movies: MovieSummary[], sort: MovieFilters["sort"]): MovieSu
 /** Movie facts (runtime, US age rating). `null` = TMDB no longer has the movie. */
 const factsCache = new LruCache<MovieFacts | null>(20000);
 
-/** Test helper: forget cached movie facts. */
+/** Test helper: forget cached movie facts and streaming offers. */
 export function __resetMovieCaches() {
   factsCache.clear();
+  __resetWatchCaches();
 }
 
 /** Runtime and US age rating of one movie, or null if TMDB doesn't have it. Cached for a day. */
@@ -152,6 +158,55 @@ async function lookupFacts(movies: MovieSummary[], budget: { remaining: number }
       return getMovieFacts(m.id);
     }),
   );
+}
+
+const watchRegionOf = (filters: MovieFilters) => filters.watchRegion ?? DEFAULT_WATCH_REGION;
+
+/**
+ * Whether each candidate passes the detail-level filters, in order;
+ * `undefined` where the lookup budget ran out first. Streaming offers are
+ * only looked up for candidates whose facts already match.
+ */
+async function checkCandidates(movies: MovieSummary[], filters: MovieFilters, budget: { remaining: number }): Promise<(boolean | undefined)[]> {
+  const verdicts: (boolean | undefined)[] = movies.map(() => true);
+  if (needsMovieFacts(filters)) {
+    const facts = await lookupFacts(movies, budget);
+    facts.forEach((found, i) => {
+      verdicts[i] = found === undefined ? undefined : Boolean(found && matchesMovieFacts(found, filters));
+    });
+  }
+  if (needsWatchLookup(filters)) {
+    const region = watchRegionOf(filters);
+    const offers = await Promise.all(
+      movies.map((m, i) => {
+        if (verdicts[i] !== true) return Promise.resolve(undefined);
+        const cached = peekWatchAvailability(m.id, region);
+        if (cached !== undefined) return Promise.resolve(cached);
+        if (budget.remaining <= 0) return Promise.resolve(undefined);
+        budget.remaining--;
+        return getWatchAvailability(m.id, region);
+      }),
+    );
+    offers.forEach((found, i) => {
+      if (verdicts[i] === true) verdicts[i] = found === undefined ? undefined : matchesWatchProviders(found, filters);
+    });
+  }
+  return verdicts;
+}
+
+/** A candidate's verdict from cached lookups alone; undefined when something isn't cached yet. */
+function cachedVerdict(m: MovieSummary, filters: MovieFilters): boolean | undefined {
+  if (needsMovieFacts(filters)) {
+    const facts = factsCache.get(String(m.id));
+    if (facts === undefined) return undefined;
+    if (!facts || !matchesMovieFacts(facts, filters)) return false;
+  }
+  if (needsWatchLookup(filters)) {
+    const offers = peekWatchAvailability(m.id, watchRegionOf(filters));
+    if (offers === undefined) return undefined;
+    if (!matchesWatchProviders(offers, filters)) return false;
+  }
+  return true;
 }
 
 /**
@@ -268,12 +323,13 @@ async function filteredSearch(query: string, filters: MovieFilters, page: number
 
 /**
  * One cursor page of candidates that pass the filters. Summary-level filters
- * apply directly; runtime, age rating, themes, studios and country need each
- * candidate's details (cached, with a per-request lookup budget).
+ * apply directly; runtime, age rating, themes, studios, country and
+ * streaming services need each candidate's details or offers (cached, with a
+ * per-request lookup budget).
  */
 async function filteredPage(source: CandidateSource, filters: MovieFilters, page: number, start: number, mode: MoviePage["mode"]): Promise<MoviePage> {
   const relevance = filters.sort === "relevance";
-  const withFacts = needsMovieFacts(filters);
+  const withLookups = needsMovieFacts(filters) || needsWatchLookup(filters);
   // A custom sort orders the whole source, so all of it is needed up front;
   // source order is scanned only as far as needed.
   if (!relevance) while (await source.more());
@@ -291,23 +347,23 @@ async function filteredPage(source: CandidateSource, filters: MovieFilters, page
       }
       break;
     }
-    if (!withFacts) {
+    if (!withLookups) {
       results.push(candidates[index++]);
       continue;
     }
     const chunk = candidates.slice(index, index + FACT_CONCURRENCY);
-    const facts = await lookupFacts(chunk, budget);
+    const verdicts = await checkCandidates(chunk, filters, budget);
     for (let i = 0; i < chunk.length; i++) {
       if (results.length >= PAGE_SIZE) break fill;
-      const found = facts[i];
-      if (found === undefined) break fill; // lookup budget spent: continue in the next request
+      const verdict = verdicts[i];
+      if (verdict === undefined) break fill; // lookup budget spent: continue in the next request
       index++;
-      if (found && matchesMovieFacts(found, filters)) results.push(chunk[i]);
+      if (verdict) results.push(chunk[i]);
     }
   }
 
   const exhausted = index >= candidates.length && source.exhausted();
-  const total = estimateMatches(candidates, source, filters, withFacts);
+  const total = estimateMatches(candidates, source, filters, withLookups);
   return {
     page,
     totalPages: Math.max(page, Math.ceil(total.count / PAGE_SIZE)),
@@ -384,27 +440,27 @@ async function peopleMovies(filters: MovieFilters, rawQuery: string | null, page
 
 /**
  * Number of matches over the whole scan window. Exact once every candidate
- * has been scanned (and, for runtime / age rating, looked up); otherwise
+ * has been scanned (and, for detail-level filters, looked up); otherwise
  * extrapolated from what is known so far.
  */
 function estimateMatches(
   candidates: MovieSummary[],
   scan: { movies: MovieSummary[]; windowSize: number; exhausted: () => boolean },
   filters: MovieFilters,
-  withFacts: boolean,
+  withLookups: boolean,
 ): { count: number; estimated: boolean } {
   // Candidates expected in the part of the window not fetched yet.
   const unscanned = scan.exhausted()
     ? 0
     : Math.max(0, scan.windowSize - scan.movies.length) * (scan.movies.length ? candidates.length / scan.movies.length : 0);
-  if (!withFacts) return { count: Math.round(candidates.length + unscanned), estimated: unscanned > 0 };
+  if (!withLookups) return { count: Math.round(candidates.length + unscanned), estimated: unscanned > 0 };
   let known = 0;
   let matched = 0;
   for (const m of candidates) {
-    const facts = factsCache.get(String(m.id));
-    if (facts === undefined) continue;
+    const verdict = cachedVerdict(m, filters);
+    if (verdict === undefined) continue;
     known++;
-    if (facts && matchesMovieFacts(facts, filters)) matched++;
+    if (verdict) matched++;
   }
   const unknown = candidates.length - known + unscanned;
   if (unknown <= 0) return { count: matched, estimated: false };

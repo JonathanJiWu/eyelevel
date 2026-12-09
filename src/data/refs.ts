@@ -2,6 +2,7 @@ import { collection, doc, type DocumentData, type DocumentSnapshot, type Firesto
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_PRIVACY,
+  LIMITS,
   type Activity,
   type ActivityType,
   type FriendRequest,
@@ -9,6 +10,7 @@ import {
   type LibraryEntry,
   type Profile,
   type SharedIndex,
+  type StreamingSettings,
   type UserDoc,
   type Watchlist,
 } from "./types";
@@ -58,6 +60,15 @@ export function toProfile(snap: DocumentSnapshot<DocumentData>): Profile | null 
   };
 }
 
+/** Streaming settings from a stored value; null when absent or malformed. */
+export function toStreamingSettings(value: unknown): StreamingSettings | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.region !== "string" || !/^[A-Z]{2}$/.test(v.region)) return null;
+  const services = Array.from(new Set(intList(v.services).filter((id) => id > 0))).slice(0, LIMITS.streamingServices);
+  return { region: v.region, services };
+}
+
 export function toUserDoc(snap: DocumentSnapshot<DocumentData>): UserDoc | null {
   if (!snap.exists()) return null;
   const d = snap.data();
@@ -73,6 +84,7 @@ export function toUserDoc(snap: DocumentSnapshot<DocumentData>): UserDoc | null 
       favoriteGenres: intList(preferences.favoriteGenres),
       preferredLanguage: strOrNull(preferences.preferredLanguage) ?? DEFAULT_PREFERENCES.preferredLanguage,
     },
+    streaming: toStreamingSettings(d.streaming),
     schemaVersion: typeof d.schemaVersion === "number" ? d.schemaVersion : 1,
     migratedAt: ts(d.migratedAt),
     createdAt: ts(d.createdAt),

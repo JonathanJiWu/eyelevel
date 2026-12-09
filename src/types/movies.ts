@@ -142,6 +142,37 @@ export interface FilterSuggestions {
   studios: CompanyResult[];
 }
 
+/** A streaming service, rental store or free service (TMDB watch provider). */
+export interface WatchProvider {
+  id: number;
+  name: string;
+  logoPath: string | null;
+  /** TMDB's display order for the region: lower is more prominent. */
+  priority: number;
+}
+
+/** A country with streaming availability data. */
+export interface WatchRegion {
+  code: string;
+  name: string;
+}
+
+/**
+ * Where a movie can be watched in one country (JustWatch data via TMDB).
+ * Each list is ordered by display priority; empty lists mean no offers.
+ */
+export interface WatchAvailability {
+  region: string;
+  /** TMDB's watch page for the movie in this region, which links out to each service. */
+  link: string | null;
+  /** Included with a subscription. */
+  stream: WatchProvider[];
+  /** Free, with or without ads. */
+  free: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+}
+
 export interface MoviePage {
   page: number;
   totalPages: number;

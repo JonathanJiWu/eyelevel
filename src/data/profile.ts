@@ -28,6 +28,7 @@ import {
   type PrivacySettings,
   type Preferences,
   type Profile,
+  type StreamingSettings,
   type UserDoc,
   type Visibility,
   type Watchlist,
@@ -324,6 +325,15 @@ export async function updatePreferences(db: Firestore, uid: string, preferences:
   const preferredLanguage = preferences.preferredLanguage && /^[a-z]{2}$/.test(preferences.preferredLanguage) ? preferences.preferredLanguage : null;
   const batch = writeBatch(db);
   batch.update(refs.user(db, uid), { preferences: { favoriteGenres, preferredLanguage }, updatedAt: serverTimestamp() });
+  await batch.commit();
+}
+
+/** Save the streaming services someone has (de-duplicated, at most LIMITS.streamingServices). */
+export async function updateStreaming(db: Firestore, uid: string, streaming: StreamingSettings) {
+  if (!/^[A-Z]{2}$/.test(streaming.region)) throw new Error("Choose a country.");
+  const services = Array.from(new Set(streaming.services.filter((id) => Number.isInteger(id) && id > 0))).slice(0, LIMITS.streamingServices);
+  const batch = writeBatch(db);
+  batch.update(refs.user(db, uid), { streaming: { region: streaming.region, services }, updatedAt: serverTimestamp() });
   await batch.commit();
 }
 

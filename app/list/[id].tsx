@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
+import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
 import { Poster } from "@/src/components/movies/Poster";
 import { RatingStars } from "@/src/components/movies/RatingStars";
 import { AppText } from "@/src/components/ui/AppText";
@@ -12,10 +13,13 @@ import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { ScrollScreen } from "@/src/components/ui/Layout";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import type { LibraryEntry } from "@/src/data/types";
+import type { WatchAvailability } from "@/src/types/movies";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
+import { useStreaming } from "@/src/context/StreamingContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { offersOn, useAvailability } from "@/src/hooks/useWatch";
 import { friendlyError } from "@/src/lib/errors";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -67,15 +71,26 @@ function ListContent() {
   const { toast, confirm } = useFeedback();
   const [sort, setSort] = useState<SortKey>("added");
   const [show, setShow] = useState<Show>("all");
+  const [onlyMine, setOnlyMine] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busyMovie, setBusyMovie] = useState<number | null>(null);
   const list = library.lists.find((l) => l.id === id);
+  const streaming = useStreaming();
 
   const entries = useMemo(() => library.library.filter((e) => e.listIds.includes(id ?? "")), [library.library, id]);
+  const ids = useMemo(() => entries.map((e) => e.movieId), [entries]);
+  const watch = useAvailability(ids, streaming.region, streaming.ready && ids.length > 0);
+  const hasServices = streaming.services.length > 0;
+  const onMine = (movieId: number) => offersOn(watch.availability[movieId], streaming.services);
+  const mineCount = entries.filter((e) => onMine(e.movieId).length).length;
   const visible = useMemo(() => {
-    const filtered = entries.filter((e) => (show === "all" ? true : show === "watched" ? e.watched : !e.watched));
+    const filtered = entries.filter(
+      (e) =>
+        (show === "all" ? true : show === "watched" ? e.watched : !e.watched) &&
+        (!onlyMine || offersOn(watch.availability[e.movieId], streaming.services).length > 0),
+    );
     return sortEntries(filtered, sort);
-  }, [entries, show, sort]);
+  }, [entries, show, sort, onlyMine, watch.availability, streaming.services]);
 
   if (!library.ready) return <LoadingState label="Loading list…" />;
   if (!list) {
@@ -176,6 +191,18 @@ function ListContent() {
               { value: "watched", label: "Watched", count: watchedCount },
             ]}
           />
+          {hasServices ? (
+            <ChipRow>
+              <Chip
+                label={watch.loading ? "On my services" : `On my services (${mineCount})`}
+                icon="live-tv"
+                selected={onlyMine}
+                disabled={watch.loading}
+                onPress={() => setOnlyMine((v) => !v)}
+                testID="list-only-mine"
+              />
+            </ChipRow>
+          ) : null}
         </View>
       ) : null}
 
@@ -188,7 +215,13 @@ function ListContent() {
           onAction={() => router.dismissTo("/")}
         />
       ) : visible.length === 0 ? (
-        <EmptyState icon="filter-list-off" title={show === "watched" ? "Nothing watched yet" : "You've watched everything here"} />
+        <EmptyState
+          icon="filter-list-off"
+          title={onlyMine ? "Nothing here is on your services right now" : show === "watched" ? "Nothing watched yet" : "You've watched everything here"}
+          actionLabel={onlyMine ? "Show everything" : undefined}
+          onAction={onlyMine ? () => setOnlyMine(false) : undefined}
+          testID="list-empty-filtered"
+        />
       ) : (
         <View style={{ gap: spacing.sm }}>
           {visible.map((entry) => (
@@ -210,6 +243,7 @@ function ListContent() {
                     {[entry.year, entry.voteAverage ? `★ ${entry.voteAverage.toFixed(1)} TMDB` : null].filter(Boolean).join(" · ")}
                   </AppText>
                   {entry.rating ? <RatingStars value={entry.rating} size={14} /> : null}
+                  <StreamingBadge offers={watch.availability[entry.movieId]} services={streaming.services} testID={`list-streaming-${entry.movieId}`} />
                   {entry.watched ? (
                     <AppText variant="caption" color={colors.success}>
                       ✓ Watched
@@ -241,6 +275,8 @@ function ListContent() {
         </View>
       )}
 
+      {entries.length && Object.keys(watch.availability).length ? <JustWatchCredit /> : null}
+
       <Button title="Back to my lists" variant="ghost" icon="arrow-back" onPress={() => router.dismissTo("/lists")} style={{ alignSelf: "flex-start" }} />
 
       <ListEditorSheet
@@ -255,6 +291,27 @@ function ListContent() {
         }}
       />
     </View>
+  );
+}
+
+/** "On Netflix" for the viewer's services, otherwise where else it streams. */
+function StreamingBadge({ offers, services, testID }: { offers: WatchAvailability | null | undefined; services: number[]; testID?: string }) {
+  const { colors } = useTheme();
+  const mine = offersOn(offers, services);
+  if (mine.length) {
+    return (
+      <AppText variant="caption" color={colors.primary} numberOfLines={1} testID={testID}>
+        ▶ On {mine.map((p) => p.name).join(", ")}
+      </AppText>
+    );
+  }
+  const elsewhere = offers ? [...offers.stream, ...offers.free] : [];
+  if (!elsewhere.length) return null;
+  return (
+    <AppText variant="caption" numberOfLines={1} testID={testID}>
+      Streaming on {elsewhere[0].name}
+      {elsewhere.length > 1 ? ` +${elsewhere.length - 1}` : ""}
+    </AppText>
   );
 }
 

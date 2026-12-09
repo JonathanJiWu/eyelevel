@@ -3,12 +3,15 @@ import { ScrollView, StyleSheet } from "react-native";
 import { Button } from "@/src/components/ui/Button";
 import { Chip } from "@/src/components/ui/Chip";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
+import { useStreaming } from "@/src/context/StreamingContext";
 import { useFilterLabels } from "@/src/hooks/useFilterLabels";
+import { useProvidersLabel } from "@/src/hooks/useWatch";
 import { titleCase } from "@/src/lib/text";
 import {
   countActiveFilters,
   DEFAULT_FILTERS,
   defaultFilters,
+  isProvidersFilter,
   personFilterLabel,
   RUNTIME_OPTIONS,
   SORT_OPTIONS,
@@ -17,10 +20,17 @@ import {
   type MovieFilters,
 } from "@/src/lib/filters";
 
-/** Removable chips summarizing the active filters, plus "Clear all". */
+/**
+ * Removable chips summarizing the active filters, plus "Clear all". Once the
+ * viewer has saved streaming services, an "On my services" toggle leads the row.
+ */
 export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; onChange: (filters: MovieFilters) => void }) {
   const { genreName, languageName, countryName } = useReferenceData();
   const labels = useFilterLabels(filters);
+  const streaming = useStreaming();
+  const providersLabel = useProvidersLabel(filters);
+  const showToggle = streaming.ready && streaming.services.length > 0;
+  const onMine = isProvidersFilter(filters, streaming.services, streaming.region);
   const chips: { key: string; label: string; clear: Partial<MovieFilters>; exclude?: boolean }[] = [];
   if (filters.sort !== DEFAULT_FILTERS.sort) {
     chips.push({ key: "sort", label: SORT_OPTIONS.find((o) => o.key === filters.sort)?.label ?? filters.sort, clear: { sort: DEFAULT_FILTERS.sort } });
@@ -68,10 +78,24 @@ export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; on
   }
   if (filters.runtime !== "any") chips.push({ key: "runtime", label: RUNTIME_OPTIONS.find((r) => r.key === filters.runtime)?.label ?? "", clear: { runtime: "any" } });
   if (filters.certification) chips.push({ key: "cert", label: `Rated ${filters.certification}`, clear: { certification: null } });
+  // The toggle stands for the viewer's own services; any other set gets a chip.
+  if (providersLabel && !(showToggle && onMine)) chips.push({ key: "providers", label: providersLabel, clear: { providers: [], watchRegion: null } });
 
-  if (!chips.length) return null;
+  if (!chips.length && !showToggle) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} testID="active-filters">
+      {showToggle ? (
+        <Chip
+          label="On my services"
+          icon="live-tv"
+          selected={onMine}
+          accessibilityLabel={onMine ? "Showing only films on my services. Show all films" : "Show only films streaming on my services"}
+          onPress={() =>
+            onChange(onMine ? { ...filters, providers: [], watchRegion: null } : { ...filters, providers: [...streaming.services], watchRegion: streaming.region })
+          }
+          testID="toggle-my-services"
+        />
+      ) : null}
       {chips.map((chip) => (
         <Chip
           key={chip.key}

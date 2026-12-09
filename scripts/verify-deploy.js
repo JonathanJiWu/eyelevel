@@ -5,7 +5,7 @@
  *   npm run verify:deploy -- https://your-domain.example
  *
  * Health and TMDB configuration, pages, movie data, cinephile filters,
- * security headers, static asset caching, the 404 page, and whether the
+ * where-to-watch availability, security headers, static asset caching, the 404 page, and whether the
  * client bundle carries the Firebase configuration. Exits with status 1 if a required check fails.
  */
 const target = process.argv[2];
@@ -73,6 +73,19 @@ function expect(condition, message) {
     const ids = curated.body.lenses.map((l) => l.id);
     expect(ids.includes("neo-noir") && ids.includes("a24"), "theme and studio lenses are missing: TMDB name lookups are failing");
     return `${films.body.results.length} films directed by ${nolan.name}; ${ids.length} lenses`;
+  });
+
+  await check("Where to watch (streaming services and availability)", async () => {
+    const providers = await json("/api/watch/providers?region=US");
+    expect(providers.body.providers.length > 5, "no streaming services listed for the US");
+    const offers = await json("/api/watch/availability?region=US&ids=27205");
+    const inception = offers.body.availability["27205"];
+    expect(inception, "no availability returned for Inception");
+    const count = ["stream", "free", "rent", "buy"].reduce((n, kind) => n + inception[kind].length, 0);
+    expect(count > 0, "Inception has no offers in the US: watch provider lookups are failing");
+    const streaming = await json(`/api/movies/discover?providers=${providers.body.providers[0].id}&watchRegion=US`);
+    expect(streaming.body.results.length > 0, `nothing streams on ${providers.body.providers[0].name}`);
+    return `${providers.body.providers.length} US services; Inception: ${count} offers; ${streaming.body.totalResults.toLocaleString()} films on ${providers.body.providers[0].name}`;
   });
 
   await check("Home page", async () => {

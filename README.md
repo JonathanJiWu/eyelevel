@@ -15,6 +15,7 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 - **Filters for cinephiles**: browse a filmography by **who made it** (director, cinematographer, composer, writer, editor or cast), and combine up to three people to find the films they made together. Include *or exclude* genres. Pick **themes and movements** (neo-noir, French New Wave, surrealism, black and white…), **studios** (A24, Studio Ghibli, Janus Films…), **country of origin**, decades back to the silent era, TMDB score, vote counts (*under 1k votes* for true obscurities), original language, runtime, US age rating and sort order.
 - **Lenses**: one-tap programmes such as *Hidden gems*, *The canon*, *Neo-noir*, *Film noir*, *French New Wave*, *Studio Ghibli*, *A24*, *Silent era*, *New Hollywood*, *Korean cinema*, *Midnight movies*, *Under 90 minutes* and *Slow burn*.
 - **Movie pages**: poster, CinemaScope backdrop, score, runtime, age rating, genres, overview, trailer and recommendations, with full credits (director, writers, cinematographer, composer, editor and cast), themes and studios. Every name is a link: tap a cinematographer to see everything they shot.
+- **Where to watch**: every movie page shows where the film is streaming, free, for rent or for sale in your country, with your own services first. Pick your country and streaming services once (in your profile, or on the device when signed out) and turn on **On my services** to browse, search and filter only what you can watch tonight. Watchlists show which saved films are on your services and can hide the rest. Availability comes from JustWatch through TMDB.
 - **Watchlists**: create, rename, describe, delete and organize several lists; add a movie to more than one list; mark movies watched; rate them 1–5 stars; sort and filter inside a list; undo a removal; see your activity history.
 - **Friends**: find people by username or name; send, cancel, accept and decline requests; remove friends. Updates arrive live, with a badge for new requests.
 - **Watching together**: see which friends saved or watched a movie, browse friends' shared lists, compare with one friend (both want it, only you, only them, watched together, ratings) or with several friends at once (what *everyone* wants to watch), with a match score.
@@ -38,7 +39,7 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 ```
 Browser or native app
   ├─ Firebase Auth ........... sign-in, sessions, password reset
-  ├─ Cloud Firestore ......... profiles, lists, saved movies, friendships (checked by firestore.rules)
+  ├─ Cloud Firestore ......... profiles, streaming services, lists, saved movies, friendships (checked by firestore.rules)
   └─ /api/* (the app server) . movie data: caching, retries, rate limiting, clean JSON
                                  └─ TMDB API (the key stays on the server)
 ```
@@ -47,12 +48,14 @@ Server routes (all read-only, cached and rate limited):
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `country`, `yearFrom`, `votesMax`…); paged, or by cursor when a filter needs per-film details |
+| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `country`, `yearFrom`, `votesMax`, `providers=8|337` with `watchRegion=US`…); paged, or by cursor when a filter needs per-film details |
 | `GET /api/movies/search?q=` | Text search, with the same filters |
 | `GET /api/movie/:id` | Full details, credits, themes, studios, trailer and recommendations |
 | `GET /api/people/search?q=` / `keywords/search` / `companies/search` | Name lookups for the *who made it*, theme and studio filters |
 | `GET /api/labels?people=&keywords=&companies=` | Names for ids in a shared link |
 | `GET /api/lenses` | The curated lenses and suggested themes and studios |
+| `GET /api/watch/availability?region=US&ids=` | Where up to 50 movies stream, are free, rent or sell in one country |
+| `GET /api/watch/providers?region=US` / `watch/regions` | The streaming services in a country, and the countries with where-to-watch data |
 | `GET /api/genres` / `languages` / `countries` / `health` | Reference data and a health check |
 
 Project layout:
@@ -131,9 +134,9 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 ## Testing
 
-- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
+- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, where to watch, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
-- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, lenses, filmographies and credit links, infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
+- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
 GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
 
@@ -141,7 +144,7 @@ GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). Whe
 
 The quickest route is Vercel, which builds from this repository and redeploys on every push:
 
-1. Publish the Firestore rules and indexes: `npm run deploy:firestore -- --project eyelevel-2025`.
+1. Publish the Firestore rules and indexes: `npm run deploy:firestore -- --project eyelevel-2025`. Publish them again whenever `firestore.rules` changes, before the new app goes live: an app that writes a field the published rules don't allow yet (such as `streaming`) gets a permission error.
 2. Import the repository at <https://vercel.com/new>. The build settings come from `vercel.json`.
 3. Set the environment variables: the TMDB key, which stays on the server, and the six public Firebase web config values. Then deploy.
 4. Check the live site:
@@ -159,6 +162,10 @@ iOS and Android apps are built with EAS Build from the same code: `eas build --p
 ## Data source
 
 Movie data and images are provided by [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Where-to-watch data is provided by [JustWatch](https://www.justwatch.com/) through TMDB. The app credits JustWatch wherever it shows that data, as TMDB's terms require, and links each film to its TMDB watch page for the full list of options.
+
+The TMDB API is free for non-commercial use. Charging for the app, or running ads in it, needs a commercial TMDB licence first.
 
 ## License
 

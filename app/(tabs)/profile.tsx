@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
+import { StreamingSettingsCard } from "@/src/components/movies/StreamingSettingsCard";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
@@ -27,12 +28,15 @@ import { validateDisplayName, validatePassword, validateUsername } from "@/src/l
 import { radius, spacing } from "@/src/theme/colors";
 
 export default function ProfileScreen() {
+  const { user, initializing } = useAuth();
   return (
     <ScrollScreen narrow testID="profile-screen">
       <RequireAccount icon="person" title="Your profile" message="Sign in to manage your profile, privacy settings and preferences.">
         <ProfileContent />
       </RequireAccount>
-      <View style={{ marginTop: spacing.xl }}>
+      <View style={{ marginTop: spacing.xl, gap: spacing.lg }}>
+        {/* Signed in, the card sits with the account settings instead. */}
+        {!user && !initializing ? <StreamingSettingsCard /> : null}
         <ThemeCard />
       </View>
     </ScrollScreen>
@@ -131,6 +135,7 @@ function ProfileContent() {
 
       <PrivacyCard />
       <PreferencesCard />
+      <StreamingSettingsCard />
       <ActivityCard />
 
       <Card>

@@ -21,6 +21,7 @@ import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useMovieFeed } from "@/src/hooks/useMovieFeed";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
+import { useProvidersLabel } from "@/src/hooks/useWatch";
 import { participantFromSharedIndex, popularAmongFriends } from "@/src/lib/compare";
 import {
   countActiveFilters,
@@ -142,6 +143,7 @@ export default function DiscoverScreen() {
   // One facet on its own (e.g. a link from a movie page) gets its own heading.
   const single = countActiveFilters(filters) === 1 && filters.sort === "relevance";
   const { countryName } = useReferenceData();
+  const providersLabel = useProvidersLabel(filters);
   const [eyebrow, title] = searching
     ? ["Search", `Results for “${query.trim()}”`]
     : activeLens
@@ -154,7 +156,9 @@ export default function DiscoverScreen() {
             ? ["Studio", labels.company(filters.companies[0])!]
             : single && filters.country
               ? ["World cinema", `Made in ${countryName(filters.country)}`]
-              : hasActiveCriteria(filters)
+              : single && providersLabel
+                ? ["Streaming tonight", providersLabel]
+                : hasActiveCriteria(filters)
                 ? ["Programme", "Your selection"]
                 : ["Tonight’s programme", "Now showing"];
 

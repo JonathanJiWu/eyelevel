@@ -47,10 +47,20 @@ export interface Preferences {
   preferredLanguage: string | null;
 }
 
+/** The streaming services someone has, for "where to watch" and the On my services filter. */
+export interface StreamingSettings {
+  /** ISO 3166-1 country whose catalogues apply, e.g. "US". */
+  region: string;
+  /** TMDB watch provider ids, in the order they were added. */
+  services: number[];
+}
+
 export interface UserDoc {
   email: string | null;
   privacy: PrivacySettings;
   preferences: Preferences;
+  /** Null until chosen. Private, like the rest of this document. */
+  streaming: StreamingSettings | null;
   schemaVersion: number;
   migratedAt?: Timestamp | null;
   createdAt?: Timestamp | null;
@@ -181,6 +191,7 @@ export const LIMITS = {
   listsPerUser: 50,
   listIdsPerMovie: 50,
   favoriteGenres: 10,
+  streamingServices: 20,
   sharedMovies: 4000,
 } as const;
 

@@ -73,6 +73,13 @@ export function parseIdList(value: string | null, name: string, max: number): nu
   return Array.from(new Set(parts.map(Number)));
 }
 
+/** A required ISO 3166-1 country code for streaming availability, e.g. "US" (any letter case). */
+export function parseRegion(value: string | null): string {
+  if (!value) throw new BadRequestError('"region" is required: a 2-letter country code such as US.');
+  if (!/^[A-Za-z]{2}$/.test(value)) throw new BadRequestError('"region" must be a 2-letter ISO 3166-1 country code.');
+  return value.toUpperCase();
+}
+
 export function parseMovieId(value: string | undefined): number {
   if (!value || !/^\d{1,9}$/.test(value) || Number(value) < 1) {
     throw new BadRequestError("Movie id must be a positive whole number.");

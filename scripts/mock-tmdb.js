@@ -5,14 +5,15 @@
  * Mirrors the real API's endpoints, parameters, pagination (20/page, max 500
  * pages) and error shapes:
  *   GET /3/movie/popular, /3/discover/movie, /3/search/movie,
- *       /3/movie/:id (append_to_response=credits,videos,recommendations,release_dates),
+ *       /3/movie/:id (append_to_response=credits,videos,recommendations,release_dates,keywords,watch/providers),
+ *       /3/movie/:id/watch/providers, /3/watch/providers/movie, /3/watch/providers/regions,
  *       /3/genre/movie/list, /3/configuration/languages
  * Auth: ?api_key=test-key  or  Authorization: Bearer test-token
  * Test hooks:
  *   search query "servererror" -> 500, "ratelimitonce" -> 429 once then OK,
  *   movie id 999999 -> 404, GET /__stats -> request counts, /__reset,
  *   /__fail -> every API request returns 503 until /__reset
- *   GET /img/:size/:file.svg -> generated poster/backdrop/profile images
+ *   GET /img/:size/:file.svg -> generated poster/backdrop/profile/provider-logo images
  *
  * Usage: node scripts/mock-tmdb.js [port]   (default 4010, or MOCK_TMDB_PORT)
  */
@@ -335,6 +336,46 @@ const COUNTRY_OVERRIDES = {
 };
 const COUNTRY_BY_LANGUAGE = { fr: "FR", ja: "JP", ko: "KR", es: "ES", hi: "IN", de: "DE", it: "IT", sv: "SE", cn: "HK" };
 
+// Watch providers (JustWatch data in the real API): [id, name, kind, regions or null = everywhere].
+// kind: stream = subscription (flatrate), free, ads, store = rent and buy.
+const PROVIDERS = [
+  [8, "Netflix", "stream", null],
+  [9, "Amazon Prime Video", "stream", null],
+  [337, "Disney Plus", "stream", null],
+  [1899, "Max", "stream", ["US"]],
+  [15, "Hulu", "stream", ["US"]],
+  [350, "Apple TV+", "stream", null],
+  [258, "Criterion Channel", "stream", ["US", "CA"]],
+  [11, "MUBI", "stream", null],
+  [99, "Shudder", "stream", ["US", "GB", "CA"]],
+  [191, "Kanopy", "free", ["US", "GB", "CA", "AU"]],
+  [73, "Tubi TV", "ads", ["US", "CA", "AU", "MX"]],
+  [300, "Pluto TV", "ads", null],
+  [2, "Apple TV", "store", null],
+  [10, "Amazon Video", "store", null],
+  [3, "Google Play Movies", "store", null],
+];
+const PROVIDER = new Map(PROVIDERS.map(([id, name, kind, regions], index) => [id, { id, name, kind, regions, priority: index }]));
+const WATCH_REGIONS = [
+  ["US", "United States of America"], ["GB", "United Kingdom"], ["CA", "Canada"], ["FR", "France"], ["DE", "Germany"],
+  ["JP", "Japan"], ["KR", "South Korea"], ["IN", "India"], ["AU", "Australia"], ["ES", "Spain"], ["IT", "Italy"], ["MX", "Mexico"],
+];
+const providerIn = (id, region) => {
+  const p = PROVIDER.get(id);
+  return p && (!p.regions || p.regions.includes(region));
+};
+// Hand-picked offers for movies the tests rely on: { region: { flatrate, free, ads, rent, buy } }.
+const OFFER_OVERRIDES = {
+  27205: { US: { flatrate: [8, 1899], rent: [2, 10], buy: [2, 10, 3] }, GB: { flatrate: [9], rent: [2] } },
+  843: { US: { flatrate: [258, 11], free: [191], buy: [2] }, GB: { flatrate: [11] } },
+  496243: { US: { flatrate: [15], rent: [2, 10] }, KR: { flatrate: [8] } },
+  1092: { US: { flatrate: [258], free: [191], ads: [73] }, GB: { free: [191] } },
+  155: { US: { flatrate: [1899], rent: [2, 10, 3] } },
+  129: { US: { flatrate: [1899] }, GB: { flatrate: [8] }, JP: { rent: [2] } },
+  // Nowhere to stream in the US; streaming in India.
+  19404: { IN: { flatrate: [8] } },
+};
+
 /** Generated cast/crew ids live in their own range so they never collide with PEOPLE. */
 const GENERIC_PERSON_BASE = 800000000;
 
@@ -408,6 +449,44 @@ for (const m of MOVIES) {
   m.company_ids = COMPANIES.filter(([, , , ids]) => ids.includes(m.id)).map(([id]) => id);
   m.origin_country = COUNTRY_OVERRIDES[m.id] || [COUNTRY_BY_LANGUAGE[m.original_language] || (m.id % 5 === 0 ? "GB" : "US")];
 }
+
+/** Offers for a movie in a region: { flatrate, free, ads, rent, buy } (provider ids), or null for none. */
+function computeOffers(m, region) {
+  const override = OFFER_OVERRIDES[m.id];
+  if (override) return override[region] || null;
+  const rand = rng(m.id * 31 + region.charCodeAt(0) * 7 + region.charCodeAt(1));
+  if (rand() < 0.25) return null;
+  const pick = (kind, chance, max) => {
+    const pool = PROVIDERS.filter(([id, , k]) => k === kind && providerIn(id, region)).map(([id]) => id);
+    const out = [];
+    for (const id of pool) if (out.length < max && rand() < chance) out.push(id);
+    return out;
+  };
+  const stores = pick("store", 0.7, 3);
+  const offers = { flatrate: pick("stream", 0.2, 2), free: pick("free", 0.15, 1), ads: pick("ads", 0.2, 2), rent: stores, buy: stores };
+  return Object.values(offers).some((list) => list.length) ? offers : null;
+}
+const OFFERS = new Map(MOVIES.map((m) => [m.id, new Map(WATCH_REGIONS.map(([code]) => [code, computeOffers(m, code)]))]));
+
+function providerEntry(id, region) {
+  const p = PROVIDER.get(id);
+  return { logo_path: `/v${id}.svg`, provider_id: id, provider_name: p.name, display_priority: p.priority };
+}
+
+/** The `results` object of /movie/:id/watch/providers: only regions with offers, only non-empty lists. */
+function watchResults(m) {
+  const results = {};
+  for (const [region, offers] of OFFERS.get(m.id) || []) {
+    if (!offers) continue;
+    const entry = { link: `https://www.themoviedb.org/movie/${m.id}/watch?locale=${region}` };
+    for (const kind of ["flatrate", "free", "ads", "rent", "buy"]) {
+      if (offers[kind] && offers[kind].length) entry[kind] = offers[kind].map((id) => providerEntry(id, region));
+    }
+    results[region] = entry;
+  }
+  return results;
+}
+
 const stats = { total: 0, byPath: {} };
 const rateLimited = new Set();
 let failAll = false;
@@ -569,6 +648,22 @@ function discover(q) {
     const ids = companies.split(/[,|]/).map(Number);
     list = list.filter((m) => (all ? ids.every((c) => m.company_ids.includes(c)) : ids.some((c) => m.company_ids.includes(c))));
   }
+  const watchProviders = q.get("with_watch_providers");
+  const monetization = q.get("with_watch_monetization_types");
+  if (watchProviders || monetization) {
+    // Like TMDB, the watch filters only apply together with watch_region.
+    const region = q.get("watch_region");
+    if (region) {
+      const ids = watchProviders ? watchProviders.split(/[,|]/).map(Number) : null;
+      const kinds = monetization ? monetization.split(/[,|]/) : ["flatrate", "free", "ads", "rent", "buy"];
+      list = list.filter((m) => {
+        const offers = OFFERS.get(m.id)?.get(region);
+        if (!offers) return false;
+        const offered = new Set(kinds.flatMap((k) => offers[k] || []));
+        return ids ? ids.some((id) => offered.has(id)) : offered.size > 0;
+      });
+    }
+  }
   for (const [param, kinds] of [["with_cast", ["cast"]], ["with_crew", ["crew"]], ["with_people", ["cast", "crew"]]]) {
     const value = q.get(param);
     if (!value) continue;
@@ -633,10 +728,20 @@ function details(m, append) {
   if (parts.has("release_dates")) {
     body.release_dates = { results: m.certification ? [{ iso_3166_1: "US", release_dates: [{ certification: m.certification, type: 3, release_date: `${m.release_date}T00:00:00.000Z` }] }] : [] };
   }
+  if (parts.has("watch/providers")) body["watch/providers"] = { results: watchResults(m) };
   return body;
 }
 
+function providerLogo(id) {
+  const p = PROVIDER.get(id);
+  const hue = (id * 67) % 360;
+  const initials = (p ? p.name : "TV").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).replace(/[<>&"]/g, "");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="92" height="92" viewBox="0 0 92 92"><rect width="92" height="92" rx="18" fill="hsl(${hue},60%,35%)"/><text x="50%" y="60%" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="34" font-weight="700" fill="#fff">${initials}</text></svg>`;
+}
+
 function svgImage(file, size) {
+  const logo = /^v(\d+)\.svg$/.exec(file);
+  if (logo) return providerLogo(Number(logo[1]));
   const match = /^([pbc])(\d+)\.svg$/.exec(file);
   const kind = match ? match[1] : "p";
   const id = match ? Number(match[2]) : 0;
@@ -736,6 +841,29 @@ function handler(req, res) {
     const found = COMPANY.get(Number(company[1]));
     return found ? send(res, 200, { ...found, logo_path: null, headquarters: "", description: "" }) : send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
   }
+  if (path === "/3/watch/providers/regions") {
+    return send(res, 200, { results: WATCH_REGIONS.map(([iso_3166_1, english_name]) => ({ iso_3166_1, english_name, native_name: english_name })) });
+  }
+  if (path === "/3/watch/providers/movie") {
+    const region = url.searchParams.get("watch_region");
+    const known = !region || WATCH_REGIONS.some(([code]) => code === region);
+    const results = known
+      ? PROVIDERS.filter(([id]) => !region || providerIn(id, region)).map(([id, name], index) => ({
+          display_priorities: Object.fromEntries(WATCH_REGIONS.filter(([code]) => providerIn(id, code)).map(([code]) => [code, index])),
+          display_priority: index,
+          logo_path: `/v${id}.svg`,
+          provider_name: name,
+          provider_id: id,
+        }))
+      : [];
+    return send(res, 200, { results });
+  }
+  const watch = /^\/3\/movie\/(\d+)\/watch\/providers$/.exec(path);
+  if (watch) {
+    const movie = BY_ID.get(Number(watch[1]));
+    if (!movie) return send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
+    return send(res, 200, { id: movie.id, results: watchResults(movie) });
+  }
   if (path === "/3/movie/popular") return send(res, 200, paginate(sortBy(MOVIES, "popularity.desc"), page));
   if (path === "/3/discover/movie") return send(res, 200, paginate(discover(url.searchParams), page));
   if (path === "/3/search/movie") {
@@ -763,7 +891,7 @@ function startMockTmdb(port = 0) {
   });
 }
 
-module.exports = { startMockTmdb, MOVIES, GENRES, PEOPLE, KEYWORDS, COMPANIES };
+module.exports = { startMockTmdb, MOVIES, GENRES, PEOPLE, KEYWORDS, COMPANIES, PROVIDERS, OFFERS };
 
 if (require.main === module) {
   const port = Number(process.argv[2] || process.env.MOCK_TMDB_PORT || 4010);

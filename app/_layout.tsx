@@ -12,6 +12,7 @@ import { LibraryProvider } from "@/src/context/LibraryContext";
 import { ReferenceDataProvider } from "@/src/context/ReferenceDataContext";
 import { SaveMovieProvider } from "@/src/context/SaveMovieContext";
 import { SocialProvider } from "@/src/context/SocialContext";
+import { StreamingProvider } from "@/src/context/StreamingContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
 import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
 
@@ -67,13 +68,15 @@ export default function RootLayout() {
         <FeedbackProvider>
           <ReferenceDataProvider>
             <AuthProvider>
-              <LibraryProvider>
-                <SocialProvider>
-                  <SaveMovieProvider>
-                    <ThemedStack />
-                  </SaveMovieProvider>
-                </SocialProvider>
-              </LibraryProvider>
+              <StreamingProvider>
+                <LibraryProvider>
+                  <SocialProvider>
+                    <SaveMovieProvider>
+                      <ThemedStack />
+                    </SaveMovieProvider>
+                  </SocialProvider>
+                </LibraryProvider>
+              </StreamingProvider>
             </AuthProvider>
           </ReferenceDataProvider>
         </FeedbackProvider>

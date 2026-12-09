@@ -20,6 +20,9 @@ import type {
   MovieDetails,
   MoviePage,
   PersonResult,
+  WatchAvailability,
+  WatchProvider,
+  WatchRegion,
 } from "@/src/types/movies";
 
 export class ApiError extends Error {
@@ -100,7 +103,7 @@ async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
 export async function apiGet<T>(
   path: string,
   params: Record<string, string | number | undefined> = {},
-  { signal, ttl = CLIENT_TTL }: { signal?: AbortSignal; ttl?: number } = {},
+  { signal, ttl = CLIENT_TTL, cacheIf }: { signal?: AbortSignal; ttl?: number; cacheIf?: (data: T) => boolean } = {},
 ): Promise<T> {
   const url = buildUrl(path, params);
   const cached = cache.get(url);
@@ -109,7 +112,7 @@ export async function apiGet<T>(
   if (!pending) {
     // The shared request is not tied to any single caller's AbortSignal.
     pending = request<T>(url).then((data) => {
-      cache.set(url, data, ttl);
+      if (!cacheIf || cacheIf(data)) cache.set(url, data, ttl);
       return data;
     });
     inflight.set(url, pending);
@@ -170,5 +173,28 @@ export const lookupApi = {
   },
   curated() {
     return apiGet<{ lenses: Lens[]; suggestions: FilterSuggestions }>("/api/lenses", {}, { ttl: DAY });
+  },
+};
+
+/** Most movies per availability request (the server's limit). */
+export const AVAILABILITY_BATCH = 50;
+
+/** Where to watch (JustWatch data via TMDB). */
+export const watchApi = {
+  regions() {
+    return apiGet<{ regions: WatchRegion[]; fallback: boolean }>("/api/watch/regions", {}, { ttl: DAY });
+  },
+  providers(region: string) {
+    return apiGet<{ region: string; providers: WatchProvider[] }>("/api/watch/providers", { region }, { ttl: DAY });
+  },
+  /** Offers for up to AVAILABILITY_BATCH movies; ids are sorted so equal sets share a cache entry. */
+  availability(ids: number[], region: string, signal?: AbortSignal) {
+    const list = Array.from(new Set(ids)).sort((a, b) => a - b).join(",");
+    return apiGet<{ region: string; availability: Record<string, WatchAvailability | null>; complete: boolean }>(
+      "/api/watch/availability",
+      { ids: list, region },
+      // Partial answers (some lookups failed upstream) aren't kept.
+      { signal, ttl: 30 * 60 * 1000, cacheIf: (data) => data.complete },
+    );
   },
 };

@@ -7,15 +7,19 @@ import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
+import { useStreaming } from "@/src/context/StreamingContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useCurated } from "@/src/hooks/useCurated";
 import { rememberLabel, useFilterLabels } from "@/src/hooks/useFilterLabels";
+import { useWatchProviders, useWatchRegions } from "@/src/hooks/useWatch";
 import { lookupApi } from "@/src/lib/api";
 import { titleCase } from "@/src/lib/text";
 import {
   CERTIFICATIONS,
+  DEFAULT_WATCH_REGION,
   defaultFilters,
   FILTER_LIMITS,
+  isProvidersFilter,
   maxYear,
   MIN_YEAR,
   PERSON_ROLES,
@@ -30,6 +34,7 @@ import {
 import { radius } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 import { LookupField } from "./LookupField";
+import { JustWatchCredit } from "./WhereToWatch";
 
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930];
 /** Shown first in the country list; the rest are one tap away. */
@@ -45,6 +50,45 @@ function Section({ title, children, hint }: { title: string; children: React.Rea
       {hint ? <AppText variant="muted">{hint}</AppText> : null}
       {children}
     </View>
+  );
+}
+
+/** Popular services offered next to the viewer's own. */
+const POPULAR_SERVICES = 12;
+
+/** Streaming services: the viewer's own first, then the country's most popular. */
+function StreamingSection({ draft, set }: { draft: MovieFilters; set: (patch: Partial<MovieFilters>) => void }) {
+  const streaming = useStreaming();
+  const region = draft.watchRegion ?? (streaming.ready ? streaming.region : DEFAULT_WATCH_REGION);
+  const regions = useWatchRegions();
+  const { providers, byId, error } = useWatchProviders(region);
+  const regionName = regions.find((r) => r.code === region)?.name ?? region;
+  const mine = isProvidersFilter(draft, streaming.services, streaming.region);
+  const ids = Array.from(new Set([...draft.providers, ...streaming.services, ...providers.slice(0, POPULAR_SERVICES).map((p) => p.id)]));
+  const toggle = (id: number) => {
+    const next = draft.providers.includes(id) ? draft.providers.filter((p) => p !== id) : [...draft.providers, id].slice(0, FILTER_LIMITS.providers);
+    set({ providers: next, watchRegion: next.length ? region : null });
+  };
+  return (
+    <Section title="Streaming" hint={`Only films you can stream in ${regionName}, with a subscription or free. Rentals don't count.`}>
+      <ChipRow>
+        {streaming.services.length ? (
+          <Chip
+            label="All my services"
+            icon="live-tv"
+            selected={mine}
+            onPress={() => set(mine ? { providers: [], watchRegion: null } : { providers: [...streaming.services], watchRegion: streaming.region })}
+            testID="streaming-mine"
+          />
+        ) : null}
+        {ids.map((id) => (
+          <Chip key={id} label={byId.get(id)?.name ?? `Service #${id}`} selected={draft.providers.includes(id)} onPress={() => toggle(id)} testID={`provider-${id}`} />
+        ))}
+      </ChipRow>
+      {error ? <AppText variant="caption">{error}</AppText> : null}
+      {!streaming.services.length ? <AppText variant="caption">Save the services you have in your profile to pick them all in one tap.</AppText> : null}
+      <JustWatchCredit />
+    </Section>
   );
 }
 
@@ -184,6 +228,8 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
           ))}
         </ChipRow>
       </Section>
+
+      <StreamingSection draft={draft} set={set} />
 
       <Section title="Who made it" hint="Directors, cast, writers, cinematographers, composers, editors. Every person must match.">
         {draft.people.map((person, index) => (

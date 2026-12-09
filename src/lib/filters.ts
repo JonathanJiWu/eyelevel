@@ -42,8 +42,20 @@ export interface MovieFilters {
   runtime: RuntimeBucket;
   /** US age rating (certification), e.g. "PG-13". */
   certification: string | null;
+  /**
+   * TMDB watch provider ids: streaming on any of these services, with a
+   * subscription or free (rentals and purchases don't count).
+   */
+  providers: number[];
+  /** ISO 3166-1 country the `providers` filter applies to (DEFAULT_WATCH_REGION when unset). */
+  watchRegion: string | null;
   sort: SortKey;
 }
+
+/** Country used for streaming availability when none is chosen. */
+export const DEFAULT_WATCH_REGION = "US";
+/** TMDB monetization types that count as "streaming on" a service. */
+export const STREAMING_MONETIZATION = "flatrate|free|ads";
 
 export const MIN_YEAR = 1874;
 export const maxYear = () => new Date().getUTCFullYear() + 5;
@@ -96,7 +108,7 @@ export const PERSON_ROLES: { key: PersonRole; label: string; credit: string }[] 
 ];
 
 /** Limits keep URLs and upstream queries reasonable. */
-export const FILTER_LIMITS = { genres: 10, excludeGenres: 10, keywords: 5, companies: 5, people: 3 } as const;
+export const FILTER_LIMITS = { genres: 10, excludeGenres: 10, keywords: 5, companies: 5, people: 3, providers: 20 } as const;
 
 export const DEFAULT_FILTERS: MovieFilters = Object.freeze({
   genres: [],
@@ -115,11 +127,13 @@ export const DEFAULT_FILTERS: MovieFilters = Object.freeze({
   people: [],
   runtime: "any",
   certification: null,
+  providers: [],
+  watchRegion: null,
   sort: "relevance",
 }) as MovieFilters;
 
 export function defaultFilters(): MovieFilters {
-  return { ...DEFAULT_FILTERS, genres: [], excludeGenres: [], keywords: [], companies: [], people: [] };
+  return { ...DEFAULT_FILTERS, genres: [], excludeGenres: [], keywords: [], companies: [], people: [], providers: [] };
 }
 
 /** Every URL parameter the filters use (for clearing them from a URL). */
@@ -140,6 +154,8 @@ export const FILTER_PARAM_NAMES = [
   "people",
   "runtime",
   "certification",
+  "providers",
+  "watchRegion",
   "sort",
 ] as const;
 
@@ -326,6 +342,19 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
     filters.certification = raw;
   });
   attempt(() => {
+    const raw = read(source, "providers");
+    if (!raw) return;
+    filters.providers = parseIds(raw, "providers", FILTER_LIMITS.providers);
+  });
+  attempt(() => {
+    const raw = read(source, "watchRegion");
+    if (!raw) return;
+    if (!/^[A-Za-z]{2}$/.test(raw)) throw new FilterValidationError('"watchRegion" must be a 2-letter ISO 3166-1 code.');
+    filters.watchRegion = raw.toUpperCase();
+  });
+  // The region only matters for the providers filter.
+  if (!filters.providers.length) filters.watchRegion = null;
+  attempt(() => {
     const raw = read(source, "sort");
     if (!raw) return;
     if (!SORT_KEYS.has(raw as SortKey)) throw new FilterValidationError('"sort" is not a supported sort order.');
@@ -353,6 +382,10 @@ export function filtersToParams(filters: MovieFilters): Record<string, string> {
   if (filters.people.length) params.people = filters.people.map((p) => `${p.id}-${p.role}`).join(",");
   if (filters.runtime !== "any") params.runtime = filters.runtime;
   if (filters.certification) params.certification = filters.certification;
+  if (filters.providers.length) {
+    params.providers = [...filters.providers].sort((a, b) => a - b).join(",");
+    if (filters.watchRegion) params.watchRegion = filters.watchRegion;
+  }
   if (filters.sort !== DEFAULT_FILTERS.sort) params.sort = filters.sort;
   return params;
 }
@@ -373,6 +406,7 @@ export function countActiveFilters(filters: MovieFilters): number {
   count += filters.people.length;
   if (filters.runtime !== "any") count++;
   if (filters.certification) count++;
+  if (filters.providers.length) count++;
   return count;
 }
 
@@ -444,6 +478,11 @@ export function toTmdbDiscoverParams(filters: MovieFilters, page: number): Recor
     params.certification_country = "US";
     params.certification = filters.certification;
   }
+  if (filters.providers.length) {
+    params.with_watch_providers = filters.providers.join("|");
+    params.watch_region = filters.watchRegion ?? DEFAULT_WATCH_REGION;
+    params.with_watch_monetization_types = STREAMING_MONETIZATION;
+  }
   return params;
 }
 
@@ -463,8 +502,35 @@ export function searchNeedsAggregation(filters: MovieFilters): boolean {
     filters.excludeGenres.length > 0 ||
     filters.votesMax !== null ||
     needsMovieFacts(filters) ||
+    needsWatchLookup(filters) ||
     filters.sort !== "relevance"
   );
+}
+
+/**
+ * Streaming availability isn't part of search results or filmographies
+ * either: outside of browsing, the providers filter needs each candidate's
+ * offers in the chosen country.
+ */
+export function needsWatchLookup(filters: MovieFilters): boolean {
+  return filters.providers.length > 0;
+}
+
+/** Whether the providers filter is exactly these services, in this country ("On my services"). */
+export function isProvidersFilter(filters: Pick<MovieFilters, "providers" | "watchRegion">, services: number[], region: string): boolean {
+  const mine = new Set(services);
+  if (!filters.providers.length || filters.providers.length !== mine.size) return false;
+  return (filters.watchRegion ?? DEFAULT_WATCH_REGION) === region && filters.providers.every((id) => mine.has(id));
+}
+
+/** Whether a movie streams (with a subscription or free) on one of the filter's services. Unknown offers never match. */
+export function matchesWatchProviders(
+  offers: { stream: { id: number }[]; free: { id: number }[] } | null,
+  filters: Pick<MovieFilters, "providers">,
+): boolean {
+  if (!filters.providers.length) return true;
+  if (!offers) return false;
+  return [...offers.stream, ...offers.free].some((p) => filters.providers.includes(p.id));
 }
 
 /**
