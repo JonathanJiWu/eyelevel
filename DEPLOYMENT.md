@@ -67,6 +67,18 @@ To **rotate** the key instead (optional): create a new browser key, restrict it 
 3. Set `EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` to the reCAPTCHA *site* key and redeploy (the build adds reCAPTCHA's origins to the Content-Security-Policy automatically).
 4. Watch **App Check → APIs** for a few days. When almost all requests are verified, press **Enforce** for Cloud Firestore and Authentication. Enforcement also blocks clients without App Check: the native apps (they have no attestation provider yet) and local development without a debug token (`EXPO_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN`, registered under *App Check → Manage debug tokens*).
 
+### 1.4 Make yourself an editor (Editor's Choice)
+
+Editor's Choice lists are written and published on the site, at `/editor`, by accounts listed in the `editors` collection. No one can add themselves from the app. The site owner adds editors in the Firebase console:
+
+1. Publish the current rules first (section 1.2). Older rules know nothing about Editor's Choice: the shelf stays empty and the editor's desk can't check access.
+2. Sign in to the live site with the account that should become an editor, and open `/editor`. The page shows **This account's ID**. Copy it.
+3. Firebase console → **Firestore Database → Data** → **Start collection** → Collection ID `editors`.
+4. **Document ID**: paste the account's ID. Add one field, for example `name` (string) with the editor's name, and **Save**.
+5. Back on `/editor`, the editor's desk opens by itself. Choose **Create draft** on *World War II in Cinema* or *The Coming-of-Age Canon*, or start a **New list**. Review it and **Publish**: the list appears at the top of Discover and in the Editor's Choice tab for everyone.
+
+To remove an editor, delete their document in `editors`. Their access ends at once; the lists they published stay up.
+
 ---
 
 ## 2. Deploy to Vercel (recommended)
@@ -128,9 +140,10 @@ Then check by hand what needs a person (and email):
 2. Create an account → you land on Discover signed in; reload — still signed in.
 3. Save a movie, create a list, rate a movie; sign out and back in — everything is still there.
 4. In your profile, pick your country and a few streaming services. A movie page lists them under *Where to watch*, and *On my services* on Discover shows only films on them. A "Missing or insufficient permissions" error when saving services means the Firestore rules are older than the app: publish them (section 1.2).
-5. Request a password reset — the email arrives.
-6. With a second account: send a friend request, accept it, open the friend's profile, compare watchlists.
-7. Open the browser console on a few pages: there must be no "Refused to load / connect" messages from the Content-Security-Policy. To try a policy change safely, deploy with `CSP_REPORT_ONLY=true` first.
+5. Editor's Choice: as an editor (section 1.4), publish a list from `/editor`. Signed out in a private window, it appears at the top of Discover and in the Editor's Choice tab, and its page opens.
+6. Request a password reset — the email arrives.
+7. With a second account: send a friend request, accept it, open the friend's profile, compare watchlists.
+8. Open the browser console on a few pages: there must be no "Refused to load / connect" messages from the Content-Security-Policy. To try a policy change safely, deploy with `CSP_REPORT_ONLY=true` first.
 
 ## 5. Redeploy / roll back
 

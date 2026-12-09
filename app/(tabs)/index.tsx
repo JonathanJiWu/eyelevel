@@ -2,6 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
+import { EditorialHero } from "@/src/components/editorial/EditorialHero";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { MovieCard } from "@/src/components/movies/MovieCard";
@@ -164,6 +165,7 @@ export default function DiscoverScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+      {!searching && !hasActiveCriteria(filters) ? <EditorialHero /> : null}
       {!searching ? (
         <LensRow
           lenses={lenses}

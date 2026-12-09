@@ -7,13 +7,13 @@ import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
 import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
 import { Poster } from "@/src/components/movies/Poster";
 import { RatingStars } from "@/src/components/movies/RatingStars";
+import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { ScrollScreen } from "@/src/components/ui/Layout";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import type { LibraryEntry } from "@/src/data/types";
-import type { WatchAvailability } from "@/src/types/movies";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
@@ -291,27 +291,6 @@ function ListContent() {
         }}
       />
     </View>
-  );
-}
-
-/** "On Netflix" for the viewer's services, otherwise where else it streams. */
-function StreamingBadge({ offers, services, testID }: { offers: WatchAvailability | null | undefined; services: number[]; testID?: string }) {
-  const { colors } = useTheme();
-  const mine = offersOn(offers, services);
-  if (mine.length) {
-    return (
-      <AppText variant="caption" color={colors.primary} numberOfLines={1} testID={testID}>
-        ▶ On {mine.map((p) => p.name).join(", ")}
-      </AppText>
-    );
-  }
-  const elsewhere = offers ? [...offers.stream, ...offers.free] : [];
-  if (!elsewhere.length) return null;
-  return (
-    <AppText variant="caption" numberOfLines={1} testID={testID}>
-      Streaming on {elsewhere[0].name}
-      {elsewhere.length > 1 ? ` +${elsewhere.length - 1}` : ""}
-    </AppText>
   );
 }
 

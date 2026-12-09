@@ -10,7 +10,7 @@ for (const vp of VIEWPORTS) {
   test(`layout fits a ${vp.name} screen (${vp.width}x${vp.height})`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
     const page = patchPage(await context.newPage());
-    for (const path of ["/", "/movie/27205", "/login", "/register", "/lists"]) {
+    for (const path of ["/", "/movie/27205", "/editors-choice", "/login", "/register", "/lists"]) {
       await page.goto(path);
       await page.waitForLoadState("load");
       await page.waitForTimeout(800);

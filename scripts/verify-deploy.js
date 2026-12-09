@@ -4,7 +4,7 @@
  *
  *   npm run verify:deploy -- https://your-domain.example
  *
- * Health and TMDB configuration, pages, movie data, cinephile filters,
+ * Health and TMDB configuration, pages (Editor's Choice included), movie data, cinephile filters,
  * where-to-watch availability, security headers, static asset caching, the 404 page, and whether the
  * client bundle carries the Firebase configuration. Exits with status 1 if a required check fails.
  */
@@ -110,8 +110,8 @@ function expect(condition, message) {
     return "CSP, nosniff, referrer policy" + (base.startsWith("https://") ? ", HSTS" : "");
   });
 
-  await check("Pages and routing (movie page, sign-in, 404)", async () => {
-    for (const path of ["/movie/27205", "/login", "/register"]) {
+  await check("Pages and routing (movie page, Editor's Choice, sign-in, 404)", async () => {
+    for (const path of ["/movie/27205", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register"]) {
       const response = await get(path);
       expect(response.status === 200, `${path} returned HTTP ${response.status}`);
     }

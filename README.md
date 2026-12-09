@@ -16,6 +16,8 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 - **Lenses**: one-tap programmes such as *Hidden gems*, *The canon*, *Neo-noir*, *Film noir*, *French New Wave*, *Studio Ghibli*, *A24*, *Silent era*, *New Hollywood*, *Korean cinema*, *Midnight movies*, *Under 90 minutes* and *Slow burn*.
 - **Movie pages**: poster, CinemaScope backdrop, score, runtime, age rating, genres, overview, trailer and recommendations, with full credits (director, writers, cinematographer, composer, editor and cast), themes and studios. Every name is a link: tap a cinematographer to see everything they shot.
 - **Where to watch**: every movie page shows where the film is streaming, free, for rent or for sale in your country, with your own services first. Pick your country and streaming services once (in your profile, or on the device when signed out) and turn on **On my services** to browse, search and filter only what you can watch tonight. Watchlists show which saved films are on your services and can hide the rest. Availability comes from JustWatch through TMDB.
+- **Editor's Choice**: curated watchlists with an order and a reason, featured at the top of Discover and in their own tab. Each list is divided into chapters, and every film carries an editor's note and when and where its story takes place. Viewers can save films and track how many they've seen. The first two lists ship as drafts: *World War II in Cinema*, a chronological history from the interwar years to the aftermath in 69 films, and *The Coming-of-Age Canon* in 34 films.
+- **Editor's desk** (`/editor`): editors write and publish Editor's Choice lists from the site. They can search TMDB to add films, write notes, arrange chapters and films, set the cover still, preview, publish, unpublish and order the shelf. Changes save automatically. The site owner decides who is an editor in the Firebase console.
 - **Watchlists**: create, rename, describe, delete and organize several lists; add a movie to more than one list; mark movies watched; rate them 1–5 stars; sort and filter inside a list; undo a removal; see your activity history.
 - **Friends**: find people by username or name; send, cancel, accept and decline requests; remove friends. Updates arrive live, with a badge for new requests.
 - **Watching together**: see which friends saved or watched a movie, browse friends' shared lists, compare with one friend (both want it, only you, only them, watched together, ratings) or with several friends at once (what *everyone* wants to watch), with a match score.
@@ -39,7 +41,7 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 ```
 Browser or native app
   ├─ Firebase Auth ........... sign-in, sessions, password reset
-  ├─ Cloud Firestore ......... profiles, streaming services, lists, saved movies, friendships (checked by firestore.rules)
+  ├─ Cloud Firestore ......... profiles, streaming services, lists, saved movies, friendships, Editor's Choice (checked by firestore.rules)
   └─ /api/* (the app server) . movie data: caching, retries, rate limiting, clean JSON
                                  └─ TMDB API (the key stays on the server)
 ```
@@ -68,6 +70,8 @@ Project layout:
 - `server/`: the Node server and the Content-Security-Policy builder; `api/index.js`: the Vercel function
 - `firestore.rules`, `firestore.indexes.json`: database access rules and indexes
 - `e2e/`, `tests/`: end-to-end, unit, API and security-rules tests
+
+**Editor's Choice.** An editor works on drafts in `editorsChoiceDrafts/{slug}`, which only editors can read. Publishing copies the draft to `editorsChoice/{slug}`, which anyone can read, signed in or not, in the same batch write. Editors are the accounts listed in `editors/{uid}`. No client can write that collection; the site owner adds documents to it in the Firebase console. The starter lists live in `src/editorial/starters.ts` and become drafts when an editor chooses them on the desk. Nothing is published automatically.
 
 **Privacy by design.** Friends never read each other's private data. Each user's app keeps one friends-readable *shared index* document that holds only what that user chose to share, and the security rules let friends read that document and nothing else.
 
@@ -134,9 +138,9 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 ## Testing
 
-- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, where to watch, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
+- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, where to watch, Editor's Choice list editing and the starter lists, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
-- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
+- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), Editor's Choice from the editor's desk to Discover (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
 GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
 

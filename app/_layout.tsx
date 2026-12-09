@@ -37,6 +37,9 @@ function ThemedStack() {
         <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />
         <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list" }} />
         <Stack.Screen name="compare" options={{ title: "Compare watchlists" }} />
+        <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice" }} />
+        <Stack.Screen name="editor/index" options={{ title: "Editor’s desk" }} />
+        <Stack.Screen name="editor/[slug]" options={{ title: "Edit list" }} />
         <Stack.Screen name="login" options={{ title: "Sign in" }} />
         <Stack.Screen name="register" options={{ title: "Create account" }} />
         <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />

@@ -22,6 +22,7 @@ import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme, type ThemeMode } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
+import { useEditorStatus } from "@/src/hooks/useEditorial";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
@@ -133,6 +134,7 @@ function ProfileContent() {
         </Notice>
       ) : null}
 
+      <EditorDeskCard />
       <PrivacyCard />
       <PreferencesCard />
       <StreamingSettingsCard />
@@ -155,6 +157,30 @@ function ProfileContent() {
       <ChangePasswordSheet visible={changingPassword} onClose={() => setChangingPassword(false)} />
       <DeleteAccountSheet visible={deleting} usesPassword={usesPassword} onClose={() => setDeleting(false)} />
     </View>
+  );
+}
+
+/** Only for editors: the way into the Editor's Choice portal. */
+function EditorDeskCard() {
+  const { status } = useEditorStatus();
+  const router = useRouter();
+  if (status !== "editor") return null;
+  return (
+    <Card testID="editor-desk-card">
+      <AppText variant="title" accessibilityRole="header">
+        Editor’s desk
+      </AppText>
+      <AppText variant="muted" style={{ marginTop: 4 }}>
+        You’re an editor. Curate Editor’s Choice lists and publish them for everyone.
+      </AppText>
+      <Button
+        title="Open the editor’s desk"
+        icon="edit-note"
+        onPress={() => router.push("/editor")}
+        style={{ alignSelf: "flex-start", marginTop: spacing.md }}
+        testID="open-editor-desk-profile"
+      />
+    </Card>
   );
 }
 

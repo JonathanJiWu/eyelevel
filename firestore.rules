@@ -12,6 +12,9 @@ rules_version = '2';
 //    be listed/searched.
 //  * Friend requests / friendships have strict invariants (no self requests,
 //    no duplicates, no unsolicited friendships).
+//  * Editor's Choice lists are public once published. Only editors, listed in
+//    editors/{uid} by the site owner (Firebase console; no client can write
+//    that collection), can see drafts or publish.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -281,6 +284,61 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn()
         && (resource == null ? uid() in friendshipId.split('_') : uid() in resource.data.members);
+    }
+
+    // ---------------------------------------------------------- editor's choice
+    function isEditor() {
+      return signedIn() && exists(/databases/$(database)/documents/editors/$(uid()));
+    }
+
+    // Managed in the Firebase console. Editors can check their own status.
+    match /editors/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Shared by drafts and their published copies. Chapters and films are
+    // lists of maps that rules can't iterate; the app cleans them on write
+    // and again on read, and only editors can write at all.
+    function validEditorialList(d, slug) {
+      return d.keys().hasOnly(['slug', 'title', 'kicker', 'dek', 'curator', 'sections', 'filmCount',
+                                'coverMovieId', 'rank', 'createdAt', 'updatedAt', 'publishedAt'])
+        && d.keys().hasAll(['slug', 'title', 'kicker', 'dek', 'curator', 'sections', 'filmCount',
+                             'coverMovieId', 'rank', 'createdAt', 'updatedAt', 'publishedAt'])
+        && slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && slug.size() >= 3 && slug.size() <= 60
+        && d.slug == slug
+        && str(d.title, 1, 80)
+        && str(d.kicker, 0, 40)
+        && str(d.dek, 0, 600)
+        && str(d.curator, 0, 60)
+        && d.sections is list && d.sections.size() >= 1 && d.sections.size() <= 24
+        && d.filmCount is int && d.filmCount >= 0 && d.filmCount <= 200
+        && (d.coverMovieId == null || (d.coverMovieId is int && d.coverMovieId > 0))
+        && d.rank is int && d.rank >= 0 && d.rank <= 9999
+        && d.createdAt is timestamp
+        && optTimestamp(d.publishedAt)
+        && d.updatedAt == request.time;
+    }
+
+    match /editorsChoiceDrafts/{slug} {
+      allow read, delete: if isEditor();
+      allow create: if isEditor()
+        && validEditorialList(request.resource.data, slug)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isEditor()
+        && validEditorialList(request.resource.data, slug)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // Published lists: anyone can read them, signed in or not.
+    match /editorsChoice/{slug} {
+      allow read: if true;
+      // A published list always has its draft (publishing writes both).
+      allow create, update: if isEditor()
+        && validEditorialList(request.resource.data, slug)
+        && request.resource.data.publishedAt is timestamp
+        && existsAfter(/databases/$(database)/documents/editorsChoiceDrafts/$(slug));
+      allow delete: if isEditor();
     }
   }
 }

@@ -1,10 +1,13 @@
 import { collection, doc, type DocumentData, type DocumentSnapshot, type Firestore, Timestamp } from "firebase/firestore";
+import { cleanContent, countFilms } from "@/src/lib/editorial";
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_PRIVACY,
+  EDITORIAL_LIMITS,
   LIMITS,
   type Activity,
   type ActivityType,
+  type EditorialList,
   type FriendRequest,
   type Friendship,
   type LibraryEntry,
@@ -30,6 +33,11 @@ export const refs = {
   friendRequest: (db: Firestore, id: string) => doc(db, "friendRequests", id),
   friendships: (db: Firestore) => collection(db, "friendships"),
   friendship: (db: Firestore, id: string) => doc(db, "friendships", id),
+  editor: (db: Firestore, uid: string) => doc(db, "editors", uid),
+  editorialDrafts: (db: Firestore) => collection(db, "editorsChoiceDrafts"),
+  editorialDraft: (db: Firestore, slug: string) => doc(db, "editorsChoiceDrafts", slug),
+  editorialPublished: (db: Firestore) => collection(db, "editorsChoice"),
+  editorialPublishedList: (db: Firestore, slug: string) => doc(db, "editorsChoice", slug),
 };
 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
@@ -178,6 +186,24 @@ export function toFriendRequest(snap: DocumentSnapshot<DocumentData>): FriendReq
   const d = snap.data();
   if (typeof d.from !== "string" || typeof d.to !== "string") return null;
   return { id: snap.id, from: d.from, to: d.to, createdAt: ts(d.createdAt) };
+}
+
+/** An Editor's Choice list (draft or published); the content is re-cleaned on read. */
+export function toEditorialList(snap: DocumentSnapshot<DocumentData>): EditorialList | null {
+  if (!snap.exists()) return null;
+  const d = snap.data();
+  const content = cleanContent(d);
+  const rank = intOrNull(d.rank);
+  return {
+    ...content,
+    title: content.title || "Untitled list",
+    slug: snap.id,
+    filmCount: countFilms(content),
+    rank: rank === null ? EDITORIAL_LIMITS.rank : Math.min(EDITORIAL_LIMITS.rank, Math.max(0, rank)),
+    createdAt: ts(d.createdAt),
+    updatedAt: ts(d.updatedAt),
+    publishedAt: ts(d.publishedAt),
+  };
 }
 
 export function toFriendship(snap: DocumentSnapshot<DocumentData>): Friendship | null {

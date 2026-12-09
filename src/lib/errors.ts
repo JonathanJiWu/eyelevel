@@ -40,7 +40,7 @@ export function errorCode(error: unknown): string | null {
 }
 
 /** Errors thrown by the app's own data layer carry user-facing messages. */
-const APP_ERRORS = new Set(["LibraryError", "FriendError", "UsernameTakenError", "ApiError"]);
+const APP_ERRORS = new Set(["LibraryError", "FriendError", "UsernameTakenError", "ApiError", "EditorialError"]);
 
 export function friendlyError(error: unknown, fallback = "Something went wrong. Please try again."): string {
   if (error instanceof Error && APP_ERRORS.has(error.name) && error.message) return error.message;

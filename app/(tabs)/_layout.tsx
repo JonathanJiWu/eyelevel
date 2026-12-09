@@ -7,6 +7,7 @@ import { TabHeader } from "@/src/components/AppChrome";
 import { TabBarButton } from "@/src/components/TabBarButton";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { useResponsive } from "@/src/hooks/useResponsive";
 import { fonts } from "@/src/theme/fonts";
 
 type IconName = React.ComponentProps<typeof MaterialIcons>["name"];
@@ -21,6 +22,7 @@ export default function TabLayout() {
   const { incoming } = useSocial();
   const pending = incoming.length;
   const insets = useSafeAreaInsets();
+  const { isPhone } = useResponsive();
   return (
     <Tabs
       screenOptions={{
@@ -50,6 +52,17 @@ export default function TabLayout() {
           title: "Discover",
           tabBarButtonTestID: "tab-discover",
           tabBarIcon: (props) => <TabIcon name="explore" {...props} />,
+        }}
+      />
+      <Tabs.Screen
+        name="editors-choice"
+        options={{
+          title: "Editor’s Choice",
+          // Five tabs leave little room on phones.
+          tabBarLabel: isPhone ? "Picks" : "Editor’s Choice",
+          tabBarButtonTestID: "tab-editors-choice",
+          tabBarAccessibilityLabel: "Editor’s Choice",
+          tabBarIcon: (props) => <TabIcon name="workspace-premium" {...props} />,
         }}
       />
       <Tabs.Screen

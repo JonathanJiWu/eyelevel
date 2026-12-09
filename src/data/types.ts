@@ -13,6 +13,12 @@
  *                                      optionally watched status and ratings)
  *   friendRequests/{fromUid}_{toUid}   pending requests (sender + recipient can read)
  *   friendships/{uidA}_{uidB}          accepted friendships, uidA < uidB (members can read)
+ *   editors/{uid}                      who may curate Editor's Choice (added by the site
+ *                                      owner in the Firebase console; each editor can
+ *                                      read only their own document)
+ *   editorsChoiceDrafts/{slug}         Editor's Choice lists being worked on (editors only)
+ *   editorsChoice/{slug}               published Editor's Choice lists (public, even to
+ *                                      signed-out visitors; written by editors)
  *
  * Firestore security rules (firestore.rules) enforce these boundaries on the
  * backend; the client code below never relies on hiding data in the UI.
@@ -178,6 +184,67 @@ export interface Friendship {
   requestedBy: string;
   createdAt: Timestamp | null;
 }
+
+/** A film in an Editor's Choice list: the movie plus the editor's annotations. */
+export interface EditorialFilm extends MovieSnapshot {
+  backdropPath: string | null;
+  /** When and where the story is set, e.g. "1937 · Nanjing". May be empty. */
+  depicts: string;
+  /** The editor's note on why the film is here. May be empty. */
+  note: string;
+}
+
+/** A chapter of an Editor's Choice list. A list with one untitled chapter shows no chapter headings. */
+export interface EditorialSection {
+  id: string;
+  title: string;
+  /** e.g. "1918–1939". */
+  period: string;
+  note: string;
+  films: EditorialFilm[];
+}
+
+/** What an editor writes; the same shape is stored in the draft and the published copy. */
+export interface EditorialContent {
+  title: string;
+  /** Short line above the title, e.g. "A chronological history". */
+  kicker: string;
+  /** The introduction. */
+  dek: string;
+  /** Byline. */
+  curator: string;
+  sections: EditorialSection[];
+  /** The film whose backdrop is the list's cover; null = the first film. */
+  coverMovieId: number | null;
+}
+
+export interface EditorialList extends EditorialContent {
+  /** Also the document id and the URL: /editors-choice/{slug}. */
+  slug: string;
+  filmCount: number;
+  /** Position on the Editor's Choice shelf (lowest first). */
+  rank: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+  /** Last time the list was published; null while it isn't. */
+  publishedAt: Timestamp | null;
+}
+
+export const EDITORIAL_LIMITS = {
+  slug: { min: 3, max: 60 },
+  title: 80,
+  kicker: 40,
+  dek: 600,
+  curator: 60,
+  sections: 24,
+  sectionTitle: 80,
+  period: 40,
+  sectionNote: 400,
+  films: 200,
+  depicts: 60,
+  filmNote: 400,
+  rank: 9999,
+} as const;
 
 export const DEFAULT_PRIVACY: PrivacySettings = { shareWatched: true, shareRatings: true };
 export const DEFAULT_PREFERENCES: Preferences = { favoriteGenres: [], preferredLanguage: null };
