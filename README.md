@@ -48,7 +48,7 @@ Server routes (all read-only, cached and rate limited):
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `country`, `yearFrom`, `votesMax`, `providers=8|337` with `watchRegion=US`…); paged, or by cursor when a filter needs per-film details |
+| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `country`, `yearFrom`, `votesMax`, `providers=8,337` with `watchRegion=US`…); paged, or by cursor when a filter needs per-film details |
 | `GET /api/movies/search?q=` | Text search, with the same filters |
 | `GET /api/movie/:id` | Full details, credits, themes, studios, trailer and recommendations |
 | `GET /api/people/search?q=` / `keywords/search` / `companies/search` | Name lookups for the *who made it*, theme and studio filters |
