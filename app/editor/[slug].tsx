@@ -657,7 +657,7 @@ const EditFilmRow = memo(function EditFilmRow({ film, number, isCover, first, la
         onPress={() => onOpen(film.movieId)}
         accessibilityRole="button"
         accessibilityLabel={`Edit notes for ${film.title}`}
-        style={({ hovered }: { hovered?: boolean }) => [styles.filmMain, hovered && { opacity: 0.85 }]}
+        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.filmMain, hovered && { opacity: 0.85 }]}
         testID={`edit-film-open-${film.movieId}`}
       >
         <View style={{ width: 40 }}>

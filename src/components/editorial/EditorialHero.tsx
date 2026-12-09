@@ -45,7 +45,7 @@ export function EditorialHero() {
           onPress={() => router.push("/editors-choice")}
           hitSlop={8}
           testID="editors-choice-all"
-          style={({ hovered }: { hovered?: boolean }) => [styles.allLink, hovered && { opacity: 0.75 }]}
+          style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.allLink, hovered && { opacity: 0.75 }]}
         >
           <AppText variant="label" color={colors.primary}>
             {lists.length > 1 ? `All ${lists.length} lists` : "Editor’s Choice"}
@@ -116,7 +116,7 @@ function Feature({ list }: { list: EditorialList }) {
       accessibilityRole="link"
       accessibilityLabel={`${list.title}. ${listMeta(list)}`}
       testID={`editorial-feature-${list.slug}`}
-      style={({ hovered }: { hovered?: boolean }) => [
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.feature,
         { backgroundColor: colors.surface, borderColor: hovered ? colors.primary : colors.border },
       ]}

@@ -285,7 +285,7 @@ const FilmRow = memo(function FilmRow({ film, number, watched, saved, saving, bu
         accessibilityRole="link"
         accessibilityLabel={`${number}. ${film.title}${film.year ? `, ${film.year}` : ""}`}
         onPress={() => onOpen(film.movieId)}
-        style={({ hovered }: { hovered?: boolean }) => [styles.rowMain, hovered && { opacity: 0.85 }]}
+        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.rowMain, hovered && { opacity: 0.85 }]}
       >
         <View style={{ width: posterWidth }}>
           <Poster path={film.posterPath} title={film.title} size="w185" />
