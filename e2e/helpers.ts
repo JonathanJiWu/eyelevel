@@ -89,6 +89,18 @@ export function trackErrors(page: Page) {
   return errors;
 }
 
+/** Collect Content-Security-Policy violations ("<directive> <blocked URI>") reported by the page, across navigations. */
+export async function trackCspViolations(page: Page) {
+  const violations: string[] = [];
+  await page.exposeFunction("__reportCspViolation", (v: string) => violations.push(v));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      (window as unknown as { __reportCspViolation: (v: string) => void }).__reportCspViolation(`${e.violatedDirective} ${e.blockedURI}`);
+    });
+  });
+  return violations;
+}
+
 export async function register(page: Page, user: TestUser, { redirect }: { redirect?: string } = {}) {
   await page.goto(redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : "/register");
   await page.getByTestId("register-name").fill(user.displayName);

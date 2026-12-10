@@ -10,6 +10,7 @@
  */
 import {
   EmailAuthProvider,
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
   linkWithCredential,
@@ -329,7 +330,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (Platform.OS !== "web") throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
       const { auth } = getFirebase();
       try {
-        const credential = await signInWithPopup(auth, authProvider(provider));
+        // Auth has no default popup resolver when every sign-in provider is
+        // off (see src/lib/firebaseAuth.ts), so popup calls pass one.
+        const credential = await signInWithPopup(auth, authProvider(provider), browserPopupRedirectResolver);
         return { linked: await connectPendingLink(credential.user) };
       } catch (error) {
         if (errorCode(error) === "auth/account-exists-with-different-credential") {
@@ -384,7 +387,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else if (Platform.OS === "web") {
       const [provider] = linkedProviders(current);
       if (!provider) throw new Error("Please sign out, sign in again, and retry.");
-      await reauthenticateWithPopup(current, authProvider(provider));
+      // Reached even after the account's provider has been turned off for sign-in.
+      await reauthenticateWithPopup(current, authProvider(provider), browserPopupRedirectResolver);
     }
     return current;
   }, []);
