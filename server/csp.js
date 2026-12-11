@@ -38,6 +38,13 @@ function originOf(url) {
 
 const list = (value) => (value || "").split(/\s+/).filter(Boolean);
 
+/** Sign-in providers from EXPO_PUBLIC_SIGN_IN_PROVIDERS, read like parseSignInProviders in src/config/env.ts. */
+function signInProviders(value) {
+  if (value === undefined || String(value).trim() === "") return ["google"];
+  const wanted = String(value).toLowerCase().split(/[\s,]+/);
+  return ["google", "github", "facebook"].filter((provider) => wanted.includes(provider));
+}
+
 function htmlFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -82,16 +89,18 @@ function buildDirectives(env, serverDir) {
     connect.push(authEmulator);
     connect.push(`http://${emulatorHost}:${env.EXPO_PUBLIC_FIRESTORE_EMULATOR_PORT || 8080}`);
   }
-  // Google sign-in is on unless switched off (src/config/env.ts reads the same flag).
-  if (env.EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN !== "false") {
-    // Firebase's popup sign-in loads Google's API loader and talks to the
-    // project's auth domain (the Auth emulator in tests) through a hidden iframe.
+  const providers = signInProviders(env.EXPO_PUBLIC_SIGN_IN_PROVIDERS);
+  if (providers.length) {
+    // Firebase's popup sign-in (Google, GitHub, Facebook) loads Google's API
+    // loader and talks to the project's auth domain (the Auth emulator in
+    // tests) through a hidden iframe. The providers' own pages open in the
+    // popup window, which this policy doesn't govern.
     script.push("https://apis.google.com");
     connect.push("https://www.googleapis.com");
     const authDomain = env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN;
     if (emulators) frame.push(authEmulator);
     else if (authDomain) frame.push(`https://${authDomain.replace(/^https?:\/\//, "").replace(/\/.*$/, "")}`);
-    frame.push("https://accounts.google.com");
+    if (providers.includes("google")) frame.push("https://accounts.google.com");
   }
   if (env.EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY) {
     // App Check with reCAPTCHA v3 / Enterprise.
@@ -154,7 +163,7 @@ function cspResponseHook(serverDir, env = process.env) {
   };
 }
 
-module.exports = { buildDirectives, serialize, loadPolicy, cspResponseHook, inlineScriptHashes };
+module.exports = { buildDirectives, serialize, loadPolicy, cspResponseHook, inlineScriptHashes, signInProviders };
 
 // CLI: node server/csp.js --write <distDir>
 if (require.main === module) {

@@ -10,9 +10,9 @@
  */
 import {
   EmailAuthProvider,
-  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
+  linkWithCredential,
   onAuthStateChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -23,13 +23,14 @@ import {
   signOut as firebaseSignOut,
   updatePassword,
   updateProfile as updateAuthProfile,
+  type OAuthCredential,
   type User,
 } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { isFirebaseConfigured } from "@/src/config/env";
+import { isFirebaseConfigured, type SignInProvider } from "@/src/config/env";
 import { deleteUserData } from "@/src/data/account";
 import { sendFriendRequest } from "@/src/data/friends";
 import {
@@ -44,9 +45,18 @@ import {
 } from "@/src/data/profile";
 import { refs, toProfile, toUserDoc } from "@/src/data/refs";
 import { DEFAULT_PREFERENCES, DEFAULT_PRIVACY, SCHEMA_VERSION, type Preferences, type PrivacySettings, type Profile, type UserDoc } from "@/src/data/types";
+import { authProvider, credentialFromError, linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { sanitizeText } from "@/src/lib/validation";
+
+export interface SignInResult {
+  /** A provider connected to the account by this sign-in (see `pendingLink`), if any. */
+  linked: SignInProvider | null;
+}
+
+/** How long a provider waits to be connected after its sign-in found an existing account. */
+const PENDING_LINK_MS = 10 * 60 * 1000;
 
 export interface SignUpInput {
   email: string;
@@ -67,9 +77,10 @@ interface AuthValue {
   /** Set when sign-up had to pick a different username than requested. */
   usernameNotice: string | null;
   clearUsernameNotice: () => void;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<SignInResult>;
   signUp: (input: SignUpInput) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  /** Google, GitHub or Facebook in a popup (web only); creates the account on first use. */
+  signInWithProvider: (provider: SignInProvider) => Promise<SignInResult>;
   signOut: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   resendVerification: () => Promise<void>;
@@ -115,6 +126,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [usernameNotice, setUsernameNotice] = useState<string | null>(null);
   const [setupAttempt, setSetupAttempt] = useState(0);
   const pending = useRef<PendingRegistration | null>(null);
+  // A provider sign-in whose email already has an account (made with a password
+  // or another provider) can't sign in by itself. Its credential waits here, in
+  // memory only, until this person signs in the way they did before; then it is
+  // connected to that account.
+  const pendingLink = useRef<{ email: string; provider: SignInProvider; credential: OAuthCredential; at: number } | null>(null);
   const setupInFlight = useRef(new Map<string, Promise<void>>());
   // While an account is being deleted its profile disappears; never "repair" it.
   const deleting = useRef(false);
@@ -263,10 +279,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, profile, userDoc, profileLoaded, userDocLoaded, ensureAccount, setupAttempt]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const { auth } = getFirebase();
-    await signInWithEmailAndPassword(auth, email.trim(), password);
+  /** Connects the waiting provider credential if this account has its email. */
+  const connectPendingLink = useCallback(async (current: User): Promise<SignInProvider | null> => {
+    const link = pendingLink.current;
+    if (!link || Date.now() - link.at > PENDING_LINK_MS) return null;
+    if (!current.email || current.email.toLowerCase() !== link.email.toLowerCase()) return null;
+    pendingLink.current = null;
+    try {
+      await linkWithCredential(current, link.credential);
+      return link.provider;
+    } catch {
+      // The sign-in itself worked; the provider can be connected by trying it again.
+      return null;
+    }
   }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<SignInResult> => {
+      const { auth } = getFirebase();
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+      return { linked: await connectPendingLink(credential.user) };
+    },
+    [connectPendingLink],
+  );
 
   const signUp = useCallback(
     async (input: SignUpInput) => {
@@ -289,14 +324,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [ensureAccount],
   );
 
-  const signInWithGoogle = useCallback(async () => {
-    if (Platform.OS !== "web") throw new Error("Google sign-in is available on the web app.");
-    const { auth } = getFirebase();
-    await signInWithPopup(auth, new GoogleAuthProvider());
-  }, []);
+  const signInWithProvider = useCallback(
+    async (provider: SignInProvider): Promise<SignInResult> => {
+      if (Platform.OS !== "web") throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
+      const { auth } = getFirebase();
+      try {
+        const credential = await signInWithPopup(auth, authProvider(provider));
+        return { linked: await connectPendingLink(credential.user) };
+      } catch (error) {
+        if (errorCode(error) === "auth/account-exists-with-different-credential") {
+          const credential = credentialFromError(provider, error);
+          const email = (error as { customData?: { email?: unknown } }).customData?.email;
+          pendingLink.current = credential && typeof email === "string" ? { email, provider, credential, at: Date.now() } : null;
+        }
+        throw error;
+      }
+    },
+    [connectPendingLink],
+  );
 
   const signOut = useCallback(async () => {
     const { auth } = getFirebase();
+    pendingLink.current = null;
     await firebaseSignOut(auth);
     clearProfileCache();
   }, []);
@@ -333,7 +382,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!password) throw new Error("Enter your current password.");
       await reauthenticateWithCredential(current, EmailAuthProvider.credential(current.email ?? "", password));
     } else if (Platform.OS === "web") {
-      await reauthenticateWithPopup(current, new GoogleAuthProvider());
+      const [provider] = linkedProviders(current);
+      if (!provider) throw new Error("Please sign out, sign in again, and retry.");
+      await reauthenticateWithPopup(current, authProvider(provider));
     }
     return current;
   }, []);
@@ -402,7 +453,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearUsernameNotice: () => setUsernameNotice(null),
       signIn,
       signUp,
-      signInWithGoogle,
+      signInWithProvider,
       signOut,
       sendPasswordReset,
       resendVerification,
@@ -427,7 +478,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       usernameNotice,
       signIn,
       signUp,
-      signInWithGoogle,
+      signInWithProvider,
       signOut,
       sendPasswordReset,
       resendVerification,

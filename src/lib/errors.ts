@@ -17,6 +17,8 @@ const AUTH_MESSAGES: Record<string, string> = {
   "auth/popup-blocked": "Your browser blocked the sign-in window. Allow pop-ups and try again.",
   "auth/cancelled-popup-request": "Sign-in was cancelled.",
   "auth/unauthorized-domain": "This domain isn't authorized for sign-in yet (add it in Firebase Auth settings).",
+  "auth/account-exists-with-different-credential":
+    "You already have an eyelevel account with this email. Sign in the way you did before, and we'll connect this sign-in option to it.",
   "auth/expired-action-code": "This link has expired. Request a new one.",
   "auth/invalid-action-code": "This link is invalid or was already used.",
 };

@@ -9,7 +9,7 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 
 ## Features
 
-- **Accounts**: sign up with email and password or continue with Google (web), stay signed in, reset a forgotten password by email, verify your email, change your password, or delete your account and all its data.
+- **Accounts**: sign up with email and password or continue with Google, GitHub or Facebook (web; GitHub and Facebook need a one-time setup, see [DEPLOYMENT.md](DEPLOYMENT.md#15-turn-on-github-and-facebook-sign-in)), stay signed in, reset a forgotten password by email, verify your email, change your password, or delete your account and all its data.
 - **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language.
 - **Discover**: popular movies, fast search that matches partial titles and tolerates typos (*"interstelar"* finds *Interstellar*), and infinite scroll. Filters work together with a search and live in the URL, so results survive a reload and can be shared.
 - **Filters for cinephiles**: browse a filmography by **who made it** (director, cinematographer, composer, writer, editor or cast), and combine up to three people to find the films they made together. Include *or exclude* genres. Pick **themes and movements** (neo-noir, French New Wave, surrealism, black and white…), **studios** (A24, Studio Ghibli, Janus Films…), **country of origin**, decades back to the silent era, TMDB score, vote counts (*under 1k votes* for true obscurities), original language, runtime, US age rating and sort order.

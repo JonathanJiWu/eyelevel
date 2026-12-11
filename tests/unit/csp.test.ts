@@ -5,11 +5,13 @@ import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { parseSignInProviders } from "@/src/config/env";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const csp = require("../../server/csp.js") as {
   buildDirectives: (env: Record<string, string>, serverDir: string) => Record<string, string[]>;
   serialize: (directives: Record<string, string[]>) => string;
+  signInProviders: (value: string | undefined) => string[];
   loadPolicy: (serverDir: string, env?: Record<string, string>) => string;
   cspResponseHook: (
     serverDir: string,
@@ -32,7 +34,7 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("buildDirectives", () => {
   it("allows only the app's own scripts, hashed inline scripts and the services it uses", () => {
-    const d = csp.buildDirectives({ EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN: "false" }, dir);
+    const d = csp.buildDirectives({ EXPO_PUBLIC_SIGN_IN_PROVIDERS: "none" }, dir);
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE)]);
     expect(d["script-src"].join(" ")).not.toMatch(/unsafe-(inline|eval)/);
     expect(d["img-src"]).toEqual(["'self'", "data:", "blob:", "https://image.tmdb.org"]);
@@ -47,12 +49,28 @@ describe("buildDirectives", () => {
     expect(d["frame-ancestors"]).toEqual(["'self'"]);
   });
 
-  it("allows Google sign-in unless it is switched off: Google's API loader, the auth domain and Google's sign-in page", () => {
-    const d = csp.buildDirectives({ EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: "example-project.firebaseapp.com" }, dir);
+  it("allows popup sign-in (Google by default): Google's API loader, the auth domain, and Google's sign-in page for Google", () => {
+    const authDomain = { EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: "example-project.firebaseapp.com" };
+    const d = csp.buildDirectives(authDomain, dir);
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE), "https://apis.google.com"]);
     expect(d["frame-src"]).toEqual(["https://example-project.firebaseapp.com", "https://accounts.google.com"]);
     expect(d["connect-src"]).toContain("https://www.googleapis.com");
-    expect(csp.buildDirectives({ EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN: "true" }, dir)["script-src"]).toContain("https://apis.google.com");
+    const others = csp.buildDirectives({ ...authDomain, EXPO_PUBLIC_SIGN_IN_PROVIDERS: "github,facebook" }, dir);
+    expect(others["script-src"]).toContain("https://apis.google.com");
+    expect(others["frame-src"]).toEqual(["https://example-project.firebaseapp.com"]);
+  });
+
+  it("reads the sign-in providers like the app does", () => {
+    expect(csp.signInProviders(undefined)).toEqual(["google"]);
+    expect(csp.signInProviders("facebook, GitHub google")).toEqual(["google", "github", "facebook"]);
+    expect(csp.signInProviders("github")).toEqual(["github"]);
+    expect(csp.signInProviders("none")).toEqual([]);
+    // A blank value (e.g. an empty Docker build argument) counts as unset.
+    expect(csp.signInProviders("")).toEqual(["google"]);
+    expect(csp.signInProviders("  ")).toEqual(["google"]);
+    for (const value of [undefined, "facebook, GitHub google", "github", "none", "", " ", "twitter,facebook"]) {
+      expect(csp.signInProviders(value)).toEqual(parseSignInProviders(value));
+    }
   });
 
   it("adds App Check, emulator and extra origins when configured; with emulators, Google sign-in frames the Auth emulator", () => {
@@ -110,7 +128,7 @@ describe("cspResponseHook", () => {
     fs.mkdirSync(path.join(dir, "_eyelevel"), { recursive: true });
     fs.writeFileSync(path.join(dir, "_eyelevel", "csp.json"), JSON.stringify({ policy: "default-src 'self'; img-src https://cdn.example" }));
     try {
-      expect(csp.loadPolicy(dir, { EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN: "true" })).toBe("default-src 'self'; img-src https://cdn.example");
+      expect(csp.loadPolicy(dir, { EXPO_PUBLIC_SIGN_IN_PROVIDERS: "google,github" })).toBe("default-src 'self'; img-src https://cdn.example");
     } finally {
       fs.rmSync(path.join(dir, "_eyelevel"), { recursive: true, force: true });
     }

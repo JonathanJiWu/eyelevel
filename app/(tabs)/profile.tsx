@@ -23,6 +23,7 @@ import { useSocial } from "@/src/context/SocialContext";
 import { useTheme, type ThemeMode } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { useEditorStatus } from "@/src/hooks/useEditorial";
+import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
@@ -56,6 +57,8 @@ function ProfileContent() {
   const [deleting, setDeleting] = useState(false);
   if (!profile || !user || !userDoc) return null;
   const usesPassword = user.providerData.some((p) => p.providerId === "password");
+  const providers = linkedProviders(user);
+  const signInMethods = [...(usesPassword ? ["your password"] : []), ...providers.map((p) => PROVIDER_LABELS[p])];
 
   const stats = [
     { label: "Lists", value: library.lists.length },
@@ -81,9 +84,11 @@ function ProfileContent() {
             <AppText variant="muted" testID="profile-username">
               @{profile.username}
             </AppText>
-            <AppText variant="caption" testID="profile-email">
-              {user.email} · only you can see your email
-            </AppText>
+            {user.email ? (
+              <AppText variant="caption" testID="profile-email">
+                {user.email} · only you can see your email
+              </AppText>
+            ) : null}
           </View>
         </View>
         {profile.bio ? <AppText style={{ marginTop: spacing.md }}>{profile.bio}</AppText> : null}
@@ -144,18 +149,31 @@ function ProfileContent() {
         <AppText variant="title" accessibilityRole="header">
           Account
         </AppText>
+        {signInMethods.length ? (
+          <AppText variant="muted" style={{ marginTop: spacing.xs }} testID="sign-in-methods">
+            You can sign in with {listOf(signInMethods)}.
+          </AppText>
+        ) : null}
         <View style={[styles.buttons, { marginTop: spacing.md }]}>
           {usesPassword ? <Button title="Change password" icon="lock-reset" variant="outline" onPress={() => setChangingPassword(true)} testID="change-password" /> : null}
           <Button title="Delete account" icon="delete-forever" variant="ghost" style={{}} onPress={() => setDeleting(true)} testID="delete-account" />
         </View>
         <AppText variant="caption" style={{ marginTop: spacing.sm }} color={colors.textMuted}>
-          Deleting your account permanently removes your profile, lists, ratings, friendships and activity.
+          Deleting your account permanently removes your profile, lists, ratings, friendships and activity.{" "}
+          <AppText variant="caption" color={colors.primary} accessibilityRole="link" onPress={() => router.push("/privacy")} testID="privacy-link">
+            How eyelevel handles your data
+          </AppText>
         </AppText>
       </Card>
 
       <EditProfileSheet visible={editing} onClose={() => setEditing(false)} />
       <ChangePasswordSheet visible={changingPassword} onClose={() => setChangingPassword(false)} />
-      <DeleteAccountSheet visible={deleting} usesPassword={usesPassword} onClose={() => setDeleting(false)} />
+      <DeleteAccountSheet
+        visible={deleting}
+        usesPassword={usesPassword}
+        confirmWith={usesPassword || !providers.length ? null : PROVIDER_LABELS[providers[0]]}
+        onClose={() => setDeleting(false)}
+      />
     </View>
   );
 }
@@ -547,11 +565,23 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   );
 }
 
-function DeleteAccountSheet({ visible, usesPassword, onClose }: { visible: boolean; usesPassword: boolean; onClose: () => void }) {
-  return visible ? <DeleteAccountForm usesPassword={usesPassword} onClose={onClose} /> : null;
+/** "a", "a or b", "a, b or c". */
+function listOf(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
 
-function DeleteAccountForm({ usesPassword, onClose }: { usesPassword: boolean; onClose: () => void }) {
+interface DeleteAccountProps {
+  usesPassword: boolean;
+  /** For accounts without a password: the provider that confirms the deletion in a popup. */
+  confirmWith: string | null;
+  onClose: () => void;
+}
+
+function DeleteAccountSheet({ visible, ...props }: DeleteAccountProps & { visible: boolean }) {
+  return visible ? <DeleteAccountForm {...props} /> : null;
+}
+
+function DeleteAccountForm({ usesPassword, confirmWith, onClose }: DeleteAccountProps) {
   const { deleteAccount } = useAuth();
   const { toast } = useFeedback();
   const router = useRouter();
@@ -594,6 +624,7 @@ function DeleteAccountForm({ usesPassword, onClose }: { usesPassword: boolean; o
     >
       <Notice tone="danger">This permanently deletes your profile, watchlists, ratings, friendships and activity. It can&apos;t be undone.</Notice>
       {usesPassword ? <TextField label="Password" value={password} onChangeText={setPassword} password testID="delete-password" /> : null}
+      {confirmWith ? <AppText variant="muted">You’ll confirm with {confirmWith} in a pop-up window.</AppText> : null}
       <TextField label='Type "DELETE" to confirm' value={confirmText} onChangeText={setConfirmText} autoCapitalize="characters" testID="delete-confirm-text" />
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </Sheet>

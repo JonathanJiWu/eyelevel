@@ -110,8 +110,8 @@ function expect(condition, message) {
     return "CSP, nosniff, referrer policy" + (base.startsWith("https://") ? ", HSTS" : "");
   });
 
-  await check("Pages and routing (movie page, Editor's Choice, sign-in, 404)", async () => {
-    for (const path of ["/movie/27205", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register"]) {
+  await check("Pages and routing (movie page, Editor's Choice, sign-in, privacy, 404)", async () => {
+    for (const path of ["/movie/27205", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register", "/privacy"]) {
       const response = await get(path);
       expect(response.status === 200, `${path} returned HTTP ${response.status}`);
     }

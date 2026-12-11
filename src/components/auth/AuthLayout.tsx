@@ -1,3 +1,4 @@
+import { Link } from "expo-router";
 import React from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
@@ -32,6 +33,9 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             </View>
             {children}
           </Card>
+          <Link href="/privacy" style={[styles.footer, { color: colors.textMuted }]} testID="auth-privacy-link">
+            Privacy
+          </Link>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -42,4 +46,5 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, justifyContent: "center", padding: spacing.lg },
   column: { width: "100%", maxWidth: 440, alignSelf: "center", gap: spacing.lg },
   brand: { fontFamily: fonts.displayItalic, fontSize: 40, lineHeight: 44, textAlign: "center", letterSpacing: -0.5 },
+  footer: { fontFamily: fonts.sans, fontSize: 13, textAlign: "center" },
 });

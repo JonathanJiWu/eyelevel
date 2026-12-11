@@ -1,0 +1,80 @@
+import { useRouter } from "expo-router";
+import React, { useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
+import { AppText } from "@/src/components/ui/AppText";
+import { Button } from "@/src/components/ui/Button";
+import { signInProviders, type SignInProvider } from "@/src/config/env";
+import { useAuth } from "@/src/context/AuthContext";
+import { useFeedback } from "@/src/context/FeedbackContext";
+import { useTheme } from "@/src/context/ThemeContext";
+import { connectedMessage, PROVIDER_LABELS } from "@/src/lib/authProviders";
+import { friendlyError } from "@/src/lib/errors";
+import { spacing } from "@/src/theme/colors";
+
+/**
+ * "Continue with Google / GitHub / Facebook" for the sign-in and sign-up pages
+ * (web only; which ones comes from EXPO_PUBLIC_SIGN_IN_PROVIDERS). Signing in
+ * creates the eyelevel account on first use, then returns to `redirect`. The
+ * page keeps its own form in step through `onBusyChange` and shows errors from
+ * `onError`.
+ */
+export function SocialSignIn({
+  redirect,
+  disabled,
+  onBusyChange,
+  onError,
+}: {
+  redirect: string;
+  disabled?: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onError: (message: string | null) => void;
+}) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { toast } = useFeedback();
+  const { configured, signInWithProvider } = useAuth();
+  const [busy, setBusy] = useState<SignInProvider | null>(null);
+  if (!signInProviders.length || Platform.OS !== "web") return null;
+
+  const start = async (provider: SignInProvider) => {
+    setBusy(provider);
+    onBusyChange(true);
+    onError(null);
+    try {
+      const { linked } = await signInWithProvider(provider);
+      if (linked) toast(connectedMessage(linked));
+      router.dismissTo(redirect as never);
+    } catch (e) {
+      onError(friendlyError(e, `${PROVIDER_LABELS[provider]} sign-in failed.`));
+      setBusy(null);
+      onBusyChange(false);
+    }
+  };
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View style={styles.divider} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+        <AppText variant="caption">or</AppText>
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+      </View>
+      {signInProviders.map((provider) => (
+        <Button
+          key={provider}
+          title={`Continue with ${PROVIDER_LABELS[provider]}`}
+          variant="outline"
+          onPress={() => start(provider)}
+          loading={busy === provider}
+          disabled={!configured || disabled || busy !== null}
+          fullWidth
+          testID={`${provider}-sign-in`}
+        />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  divider: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
+});

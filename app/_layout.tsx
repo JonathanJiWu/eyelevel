@@ -43,6 +43,7 @@ function ThemedStack() {
         <Stack.Screen name="login" options={{ title: "Sign in" }} />
         <Stack.Screen name="register" options={{ title: "Create account" }} />
         <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />
+        <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
         <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
       </Stack>
     </>

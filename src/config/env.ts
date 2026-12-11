@@ -38,11 +38,23 @@ export const tmdbImageBaseUrl = (process.env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || 
   "",
 );
 
+export type SignInProvider = "google" | "github" | "facebook";
+const KNOWN_PROVIDERS: readonly SignInProvider[] = ["google", "github", "facebook"];
+
 /**
- * "Continue with Google" on the web. On unless EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN
- * is "false"; the Content-Security-Policy (server/csp.js) reads the same flag.
+ * Sign-in options offered on the web besides email and password, from
+ * EXPO_PUBLIC_SIGN_IN_PROVIDERS: a comma-separated list of google, github and
+ * facebook (always shown in that order). Unset or blank means Google only;
+ * "none" means email and password only. Each one must also be enabled under
+ * Firebase Auth → Sign-in method. server/csp.js reads the same variable the same way.
  */
-export const googleSignInEnabled = process.env.EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN !== "false";
+export function parseSignInProviders(value: string | undefined): SignInProvider[] {
+  if (value === undefined || value.trim() === "") return ["google"];
+  const wanted = value.toLowerCase().split(/[\s,]+/);
+  return KNOWN_PROVIDERS.filter((provider) => wanted.includes(provider));
+}
+
+export const signInProviders = parseSignInProviders(process.env.EXPO_PUBLIC_SIGN_IN_PROVIDERS);
 
 /** reCAPTCHA v3 site key for Firebase App Check on web (optional). */
 export const appCheckSiteKey = process.env.EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY ?? "";

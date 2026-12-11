@@ -20,10 +20,10 @@ Any host that can run the Expo server output works. The repo ships ready-to-use 
 
 ### 1.1 Firebase console
 
-1. **Authentication → Sign-in method** → enable **Email/Password** and **Google**. The web app shows "Continue with Google" unless you set `EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN=false`.
+1. **Authentication → Sign-in method** → enable **Email/Password** and **Google**. The web app shows "Continue with Google" by default; GitHub and Facebook need the extra setup in [1.5](#15-turn-on-github-and-facebook-sign-in). `EXPO_PUBLIC_SIGN_IN_PROVIDERS` chooses which of the three the site offers.
 2. **Firestore Database** → create the database in **production mode** if it doesn't exist yet.
 3. **Project settings → General → Your apps** → add a **Web app** if there is none, and copy its config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`).
-4. **Authentication → Settings → Authorized domains** → add your production domain (e.g. `eyelevel.vercel.app`). Required for Google sign-in and for password-reset links that return to the app.
+4. **Authentication → Settings → Authorized domains** → add your production domain (e.g. `eyelevel.vercel.app`). Required for Google, GitHub and Facebook sign-in and for password-reset links that return to the app.
 5. Restrict the API key, and optionally turn on App Check: see [1.3](#13-restrict-the-firebase-api-key-and-enable-app-check).
 
 ### 1.2 Deploy Firestore security rules and indexes
@@ -51,7 +51,7 @@ The Firebase web config, API key included, ships in every browser bundle and is 
 1. Open <https://console.cloud.google.com/apis/credentials?project=eyelevel-2025> and select the key whose value equals `EXPO_PUBLIC_FIREBASE_API_KEY` (usually "Browser key (auto created by Firebase)").
 2. **Application restrictions → Websites**, add:
    - `https://<your-domain>/*` (each production domain)
-   - `https://eyelevel-2025.firebaseapp.com/*` (Firebase's sign-in handler, used by Google sign-in)
+   - `https://eyelevel-2025.firebaseapp.com/*` (Firebase's sign-in handler, used by Google, GitHub and Facebook sign-in)
    - optional: `https://*.vercel.app/*` for preview deployments, `http://localhost:8081/*` for local development
 3. **API restrictions → Restrict key**, select: *Identity Toolkit API*, *Token Service API* and *Cloud Firestore API*, plus *Firebase App Check API* if you use App Check.
 4. **Save.** Restrictions take up to ~5 minutes to apply. Then check sign-in, search and saving a movie on the live site.
@@ -78,6 +78,35 @@ Editor's Choice lists are written and published on the site, at `/editor`, by ac
 5. Back on `/editor`, the editor's desk opens by itself. Choose **Create draft** on *World War II in Cinema* or *The Coming-of-Age Canon*, or start a **New list**. Review it and **Publish**: the list appears at the top of Discover and in the Editor's Choice tab for everyone.
 
 To remove an editor, delete their document in `editors`. Their access ends at once; the lists they published stay up.
+
+### 1.5 Turn on GitHub and Facebook sign-in
+
+The sign-in and sign-up pages offer **Continue with GitHub** and **Continue with Facebook** once two things are true: the provider is enabled in Firebase, and it is listed in `EXPO_PUBLIC_SIGN_IN_PROVIDERS`. Do them in that order. A button for a provider Firebase doesn't know yet shows an error.
+
+Both sites ask for Firebase's callback URL. You can copy it from the Firebase console when you add the provider (**Authentication → Sign-in method → Add new provider**); for this project it is:
+
+```text
+https://eyelevel-2025.firebaseapp.com/__/auth/handler
+```
+
+**GitHub**
+
+1. Open <https://github.com/settings/applications/new> (GitHub → Settings → Developer settings → OAuth Apps → New OAuth App).
+2. **Application name** `eyelevel`, **Homepage URL** your site (e.g. `https://eyelevel-pi.vercel.app`), **Authorization callback URL** the Firebase callback URL above. **Register application.**
+3. Copy the **Client ID**, then **Generate a new client secret** and copy it. Keep the secret out of the repository and chat; it goes only into Firebase.
+4. Firebase console → **Authentication → Sign-in method → Add new provider → GitHub** → **Enable**, paste the Client ID and Client secret → **Save**.
+
+**Facebook**
+
+1. Open <https://developers.facebook.com/apps> → **Create app**. Choose the use case for **Facebook Login** (authenticate users and request their data), and name the app `eyelevel`.
+2. **App settings → Basic**: copy the **App ID** and **App secret**. Set **Privacy Policy URL** and **User data deletion → Data deletion instructions URL** to `https://<your-domain>/privacy` (the site's privacy page explains how to delete an account), add a contact email, an app icon and a category, and **Save changes**.
+3. In the Facebook Login settings (under **Use cases → Customize**, or **Facebook Login → Settings**), add the Firebase callback URL to **Valid OAuth Redirect URIs** and save. Check that the **email** permission is included next to **public_profile**.
+4. Firebase console → **Authentication → Sign-in method → Add new provider → Facebook** → **Enable**, paste the App ID and App secret → **Save**.
+5. Back in the Meta dashboard, publish the app (switch it from **Development** to **Live**). Until then, only people with a role on the app can sign in with Facebook.
+
+**Then** set `EXPO_PUBLIC_SIGN_IN_PROVIDERS` to `google,github,facebook` in Vercel (**Settings → Environment Variables**, Production) and redeploy. The app and its Content-Security-Policy both read it at build time.
+
+**Accounts that share an email address.** Keep **Authentication → Settings → User account linking** on *Link accounts that use the same email* (the default). Someone who signs in with GitHub or Facebook using an email that already has an eyelevel account is asked to sign in the way they did before; the app then connects GitHub or Facebook to that account, and either works from then on.
 
 ---
 
@@ -166,7 +195,7 @@ Then check by hand what needs a person (and email):
 | `CSP_EXTRA_CONNECT_SRC`, `CSP_EXTRA_IMG_SRC`, `CSP_EXTRA_SCRIPT_SRC`, `CSP_EXTRA_FRAME_SRC` | build time | no | Extra allowed origins (space-separated) |
 | `PORT`, `EXPO_DIST_DIR`, `TRUST_PROXY_HOPS` | `server/index.js` | no | Node server settings |
 | `EXPO_PUBLIC_FIREBASE_*` (6 values) | build time | yes | Firebase web config |
-| `EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN` | build time | no | `false` hides "Continue with Google" (web); shown by default |
+| `EXPO_PUBLIC_SIGN_IN_PROVIDERS` | build time | no | Sign-in options on the web besides email: comma-separated `google`, `github`, `facebook`. Default `google`; `none` for email only. Each must be enabled in Firebase ([1.5](#15-turn-on-github-and-facebook-sign-in)) |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` | build time | no | Firebase App Check on the web (reCAPTCHA v3 site key) |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN` | build time | no | App Check debug token (local development only) |
 | `EXPO_PUBLIC_API_BASE_URL` | build time (native only) | for iOS/Android | Deployed site URL serving `/api` |
