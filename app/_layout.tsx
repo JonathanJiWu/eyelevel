@@ -18,8 +18,9 @@ import { StreamingProvider } from "@/src/context/StreamingContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
 import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
 
-// On phones, the movie and list pages' headers slide away while scrolling
-// down, like the tabs' (on the web; the native apps keep their platform header).
+// On phones, the header of every page opened from the tabs slides away while
+// scrolling down, like the tabs' (on the web; the native apps keep their
+// platform header).
 const AUTO_HIDE_HEADER = Platform.OS === "web" ? { header: (props: NativeStackHeaderProps) => <AutoHideStackHeader {...props} /> } : {};
 
 function ThemedStack() {
@@ -36,15 +37,16 @@ function ThemedStack() {
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.background },
             headerRight: () => <HeaderActions />,
+            ...AUTO_HIDE_HEADER,
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "eyelevel" }} />
-          <Stack.Screen name="movie/[id]" options={{ title: "Movie", ...AUTO_HIDE_HEADER }} />
-          <Stack.Screen name="list/[id]" options={{ title: "Watchlist", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="movie/[id]" options={{ title: "Movie" }} />
+          <Stack.Screen name="list/[id]" options={{ title: "Watchlist" }} />
           <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />
-          <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list" }} />
           <Stack.Screen name="compare" options={{ title: "Compare watchlists" }} />
-          <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice" }} />
           <Stack.Screen name="editor/index" options={{ title: "Editor’s desk" }} />
           <Stack.Screen name="editor/[slug]" options={{ title: "Edit list" }} />
           <Stack.Screen name="login" options={{ title: "Sign in" }} />

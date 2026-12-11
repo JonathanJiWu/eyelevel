@@ -56,6 +56,20 @@ test.describe("editor's choice", () => {
       await expect(page.getByTestId("editor-status")).toHaveText("Published");
       await expect(page.getByTestId("view-live")).toBeVisible();
       await page.screenshot({ path: "test-results/editorial-editor.png" });
+
+      // On a phone, the header and the toolbar slide away while editing further down.
+      await page.setViewportSize({ width: 390, height: 760 });
+      const body = visible(page.getByTestId("editor-body"));
+      const header = visible(page.getByTestId("theme-toggle"));
+      const saved = page.getByTestId("save-state");
+      await expect(saved).toBeInViewport();
+      await wheel(page, body, 900);
+      await expect(header).not.toBeInViewport();
+      await expect(saved).not.toBeInViewport();
+      await wheel(page, body, -120);
+      await expect(header).toBeInViewport();
+      await expect(saved).toBeInViewport();
+      await page.setViewportSize({ width: 1280, height: 860 });
     });
 
     await test.step("build a new list: search TMDB, write notes, name the chapter, preview", async () => {

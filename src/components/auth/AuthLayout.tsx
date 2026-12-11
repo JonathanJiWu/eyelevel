@@ -1,6 +1,7 @@
 import { Link } from "expo-router";
 import React from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { AppText } from "@/src/components/ui/AppText";
 import { Card } from "@/src/components/ui/Layout";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -17,9 +18,15 @@ export function safeRedirect(value: unknown): string {
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   const { colors } = useTheme();
+  const hideBarsOnScroll = useHideBarsOnScroll();
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        onScroll={hideBarsOnScroll}
+        scrollEventThrottle={hideBarsOnScroll ? BARS_SCROLL_THROTTLE : undefined}
+      >
         <View style={styles.column}>
           <AppText style={[styles.brand, { color: colors.textStrong }]}>
             eye<AppText style={[styles.brand, { color: colors.primary }]}>level</AppText>

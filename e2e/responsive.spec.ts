@@ -124,7 +124,7 @@ test("bigger screens keep their top bars while scrolling", async ({ browser }) =
   await context.close();
 });
 
-test("on phones, movie and list pages hide their header while scrolling down too", async ({ browser }) => {
+test("on phones, pages opened from the tabs hide their header while scrolling down too", async ({ browser }) => {
   test.setTimeout(120_000);
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = patchPage(await context.newPage());
@@ -165,6 +165,32 @@ test("on phones, movie and list pages hide their header while scrolling down too
     await wheel(page, list, -100);
     await expect(header).toBeInViewport();
   });
+
+  await test.step("the privacy page", async () => {
+    await page.goto("/privacy");
+    const privacy = visible(page.getByTestId("privacy-screen"));
+    await expect(privacy).toBeVisible();
+    await expect(header).toBeInViewport();
+    await wheel(page, privacy, 400);
+    await expect(header).not.toBeInViewport();
+    await wheel(page, privacy, -100);
+    await expect(header).toBeInViewport();
+  });
   expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("on a short phone screen, the sign-up form's header slides away too", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 400 } });
+  const page = patchPage(await context.newPage());
+  await page.goto("/register");
+  await expect(page.getByTestId("register-name")).toBeVisible();
+  const header = visible(page.getByTestId("theme-toggle"));
+  await expect(header).toBeInViewport();
+  await page.mouse.move(195, 250);
+  await page.mouse.wheel(0, 150);
+  await expect(header).not.toBeInViewport();
+  await page.mouse.wheel(0, -60);
+  await expect(header).toBeInViewport();
   await context.close();
 });

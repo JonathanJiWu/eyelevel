@@ -6,6 +6,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { EditorGate } from "@/src/components/editorial/EditorGate";
 import { EditorialListView } from "@/src/components/editorial/EditorialListView";
 import { ChapterSheet, FilmSearchSheet, FilmSheet } from "@/src/components/editorial/EditorSheets";
@@ -311,6 +312,8 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
 
   // ---- Rendering -----------------------------------------------------------
 
+  // On phones the toolbar slides away with the header while the form scrolls down.
+  const hideBarsOnScroll = useHideBarsOnScroll();
   const sections = doc.local.sections;
   const order = useMemo(() => allFilms({ sections }), [sections]);
   const numbers = useMemo(() => new Map(order.map((f, i) => [f.movieId, i + 1])), [order]);
@@ -340,7 +343,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }} testID="list-editor">
       <Stack.Screen options={{ title: clean.title || "Edit list" }} />
-      <View style={[styles.toolbar, { borderBottomColor: colors.border, backgroundColor: colors.background }]}>
+      <AutoHideBar style={[styles.toolbar, { borderBottomColor: colors.border, backgroundColor: colors.background }]}>
         <Container style={styles.toolbarInner}>
           <View style={styles.toolbarStatus}>
             {status ? <StatusPill status={status} testID="editor-status" /> : null}
@@ -381,7 +384,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
             )}
           </View>
         </Container>
-      </View>
+      </AutoHideBar>
 
       {saveState === "error" && saveError ? (
         <Container style={{ paddingTop: spacing.md }}>
@@ -396,7 +399,14 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
           banner={<Notice icon="visibility">{status === "published" ? "Preview of the published list." : "Preview: this is how the list will look once it’s published."}</Notice>}
         />
       ) : (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: spacing.lg, paddingBottom: 80 }} keyboardShouldPersistTaps="handled" testID="editor-body">
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingVertical: spacing.lg, paddingBottom: 80 }}
+          keyboardShouldPersistTaps="handled"
+          onScroll={hideBarsOnScroll}
+          scrollEventThrottle={BARS_SCROLL_THROTTLE}
+          testID="editor-body"
+        >
           <Container style={{ gap: spacing.xl }}>
             <Pressable onPress={() => router.dismissTo("/editor")} accessibilityRole="link" style={{ alignSelf: "flex-start" }}>
               <AppText variant="label" color={colors.primary}>
