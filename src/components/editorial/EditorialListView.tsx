@@ -7,6 +7,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { Poster } from "@/src/components/movies/Poster";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
 import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
@@ -47,6 +48,7 @@ export function EditorialListView({ list, preview, banner }: { list: EditorialLi
   const [onlyMine, setOnlyMine] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  const hideBarsOnScroll = useHideBarsOnScroll();
   const bodyTop = useRef(0);
   const chapterTops = useRef<Record<string, number>>({});
 
@@ -94,7 +96,14 @@ export function EditorialListView({ list, preview, banner }: { list: EditorialLi
   const published = list.publishedAt ? list.publishedAt.toDate().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : null;
 
   return (
-    <ScrollView ref={scroll} style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 56 }} testID="editorial-list">
+    <ScrollView
+      ref={scroll}
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ paddingBottom: 56 }}
+      onScroll={hideBarsOnScroll}
+      scrollEventThrottle={BARS_SCROLL_THROTTLE}
+      testID="editorial-list"
+    >
       <ListCover list={list} size="w1280" fadeTo={colors.background} style={{ height: coverHeight }} />
       <Container style={{ marginTop: -Math.min(140, coverHeight * 0.45), gap: spacing.lg }}>
         {banner}

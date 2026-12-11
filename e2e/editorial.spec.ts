@@ -1,4 +1,4 @@
-import { expect, newPage, newUserPage, patchPage, test, toast, trackErrors, visible } from "./helpers";
+import { expect, newPage, newUserPage, patchPage, test, toast, trackErrors, visible, wheel } from "./helpers";
 
 const FIRESTORE = process.env.E2E_FIRESTORE_EMULATOR ?? "http://127.0.0.1:8180";
 const PROJECT = process.env.E2E_PROJECT ?? "demo-eyelevel";
@@ -183,6 +183,14 @@ test.describe("editor's choice", () => {
         await small.waitForTimeout(800);
         expect(await overflow(small), `horizontal overflow on ${path}`).toBeLessThanOrEqual(1);
       }
+      // The list page's header slides away while scrolling down and comes back on the way up.
+      const list = visible(small.getByTestId("editorial-list"));
+      const header = visible(small.getByTestId("theme-toggle"));
+      await expect(header).toBeInViewport();
+      await wheel(small, list, 900);
+      await expect(header).not.toBeInViewport();
+      await wheel(small, list, -120);
+      await expect(header).toBeInViewport();
       await small.goto("/");
       await expect(visible(small.getByTestId("tab-editors-choice"))).toContainText("Picks");
       await expect(small.getByTestId(`editorial-feature-${COLD_WAR}`)).toBeVisible();

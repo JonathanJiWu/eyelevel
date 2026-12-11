@@ -54,7 +54,7 @@ function sortEntries(entries: LibraryEntry[], sort: SortKey): LibraryEntry[] {
 
 export default function ListScreen() {
   return (
-    <ScrollScreen>
+    <ScrollScreen testID="list-scroll">
       <RequireAccount title="Sign in to see this list" message="Watchlists are private to your account.">
         <ListContent />
       </RequireAccount>

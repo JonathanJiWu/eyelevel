@@ -1,4 +1,6 @@
 import { usePathname, useRouter } from "expo-router";
+import type { NativeStackHeaderProps } from "expo-router/native-stack";
+import { getHeaderTitle, Header } from "expo-router/react-navigation";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,6 +45,27 @@ export function TabHeader() {
         </View>
       </AutoHideBar>
     </View>
+  );
+}
+
+/**
+ * The standard header of a page opened from the tabs (back button, title and
+ * HeaderActions, as the stack's options set them), in a bar that slides away
+ * on phones while the page scrolls down.
+ */
+export function AutoHideStackHeader({ back, options, route }: NativeStackHeaderProps) {
+  return (
+    <AutoHideBar>
+      <Header
+        back={back}
+        title={getHeaderTitle(options, route.name)}
+        headerRight={options.headerRight}
+        headerStyle={options.headerStyle}
+        headerTintColor={options.headerTintColor}
+        headerTitleStyle={options.headerTitleStyle}
+        headerShadowVisible={options.headerShadowVisible}
+      />
+    </AutoHideBar>
   );
 }
 

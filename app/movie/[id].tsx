@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
 import { RatingStars } from "@/src/components/movies/RatingStars";
@@ -74,6 +75,7 @@ export default function MovieScreen() {
   const [error, setError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<"watched" | "rating" | null>(null);
+  const hideBarsOnScroll = useHideBarsOnScroll();
 
   useEffect(() => {
     if (!valid || typeof window === "undefined") return;
@@ -183,7 +185,13 @@ export default function MovieScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 48 }} testID="movie-detail">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={{ paddingBottom: 48 }}
+      onScroll={hideBarsOnScroll}
+      scrollEventThrottle={BARS_SCROLL_THROTTLE}
+      testID="movie-detail"
+    >
       <Stack.Screen options={{ title: movie.title }} />
       {backdrop ? (
         <View style={[styles.backdropWrap, { height: backdropHeight }]}>

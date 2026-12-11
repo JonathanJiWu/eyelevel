@@ -1,11 +1,13 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
-import { HeaderActions } from "@/src/components/AppChrome";
+import { AutoHideStackHeader, HeaderActions } from "@/src/components/AppChrome";
+import { AutoHideBarsProvider } from "@/src/components/AutoHideBars";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { FeedbackProvider } from "@/src/context/FeedbackContext";
 import { LibraryProvider } from "@/src/context/LibraryContext";
@@ -16,36 +18,42 @@ import { StreamingProvider } from "@/src/context/StreamingContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
 import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
 
+// On phones, the movie and list pages' headers slide away while scrolling
+// down, like the tabs' (on the web; the native apps keep their platform header).
+const AUTO_HIDE_HEADER = Platform.OS === "web" ? { header: (props: NativeStackHeaderProps) => <AutoHideStackHeader {...props} /> } : {};
+
 function ThemedStack() {
   const { colors, isDark } = useTheme();
   return (
     <>
       <StatusBar style={isDark ? "light" : "dark"} />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.textStrong,
-          headerTitleStyle: { fontFamily: fonts.display, fontSize: 23 },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: colors.background },
-          headerRight: () => <HeaderActions />,
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "eyelevel" }} />
-        <Stack.Screen name="movie/[id]" options={{ title: "Movie" }} />
-        <Stack.Screen name="list/[id]" options={{ title: "Watchlist" }} />
-        <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />
-        <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list" }} />
-        <Stack.Screen name="compare" options={{ title: "Compare watchlists" }} />
-        <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice" }} />
-        <Stack.Screen name="editor/index" options={{ title: "Editor’s desk" }} />
-        <Stack.Screen name="editor/[slug]" options={{ title: "Edit list" }} />
-        <Stack.Screen name="login" options={{ title: "Sign in" }} />
-        <Stack.Screen name="register" options={{ title: "Create account" }} />
-        <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />
-        <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
-        <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
-      </Stack>
+      <AutoHideBarsProvider>
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.textStrong,
+            headerTitleStyle: { fontFamily: fonts.display, fontSize: 23 },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: colors.background },
+            headerRight: () => <HeaderActions />,
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "eyelevel" }} />
+          <Stack.Screen name="movie/[id]" options={{ title: "Movie", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="list/[id]" options={{ title: "Watchlist", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />
+          <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="compare" options={{ title: "Compare watchlists" }} />
+          <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice", ...AUTO_HIDE_HEADER }} />
+          <Stack.Screen name="editor/index" options={{ title: "Editor’s desk" }} />
+          <Stack.Screen name="editor/[slug]" options={{ title: "Edit list" }} />
+          <Stack.Screen name="login" options={{ title: "Sign in" }} />
+          <Stack.Screen name="register" options={{ title: "Create account" }} />
+          <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />
+          <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
+          <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
+        </Stack>
+      </AutoHideBarsProvider>
     </>
   );
 }

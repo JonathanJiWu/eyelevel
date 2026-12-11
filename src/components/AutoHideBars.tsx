@@ -2,9 +2,10 @@
  * Top bars that get out of the way on phones: they slide up while a screen
  * scrolls down and come back as soon as it scrolls up or reaches the top.
  *
- * The tab layout provides the state. The tab header and Discover's search bar
- * wrap themselves in <AutoHideBar>, and scrolling screens report their
- * position through useHideBarsOnScroll(). Bigger screens keep their bars.
+ * The root layout provides the state. The tab header, the header of the movie
+ * and list pages and Discover's search bar wrap themselves in <AutoHideBar>,
+ * and scrolling screens report their position through useHideBarsOnScroll().
+ * Bigger screens keep their bars.
  */
 import { usePathname } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";

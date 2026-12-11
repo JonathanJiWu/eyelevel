@@ -55,6 +55,12 @@ export async function newPage(browser: Browser) {
  */
 export const visible = (locator: Locator) => locator.filter({ visible: true });
 
+/** Scrolls `scroller` (the element under the mouse) by `dy` pixels, like a mouse wheel or a swipe. */
+export async function wheel(page: Page, scroller: Locator, dy: number) {
+  await scroller.hover();
+  await page.mouse.wheel(0, dy);
+}
+
 export const AUTH_EMULATOR = process.env.E2E_AUTH_EMULATOR ?? "http://127.0.0.1:9199";
 export const TMDB = process.env.E2E_TMDB ?? "http://127.0.0.1:4010";
 export const PROJECT = process.env.E2E_PROJECT ?? "demo-eyelevel";

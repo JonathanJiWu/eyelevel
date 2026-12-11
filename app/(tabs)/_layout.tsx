@@ -4,7 +4,6 @@ import React from "react";
 import type { ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabHeader } from "@/src/components/AppChrome";
-import { AutoHideBarsProvider } from "@/src/components/AutoHideBars";
 import { TabBarButton } from "@/src/components/TabBarButton";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -25,76 +24,74 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const { isPhone } = useResponsive();
   return (
-    <AutoHideBarsProvider>
-      <Tabs
-        screenOptions={{
-          header: () => <TabHeader />,
-          sceneStyle: { backgroundColor: colors.background },
-          tabBarStyle: {
-            backgroundColor: colors.tabBar,
-            borderTopColor: colors.border,
-            height: 64 + insets.bottom,
-            paddingTop: 4,
-            paddingBottom: 4 + insets.bottom,
-          },
-          tabBarActiveTintColor: colors.tabActive,
-          tabBarInactiveTintColor: colors.tabInactive,
-          tabBarLabelStyle: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 16, letterSpacing: 1.2, textTransform: "uppercase" },
-          // A fixed label position keeps server-rendered HTML identical to the
-          // first client render (the default depends on window width).
-          tabBarLabelPosition: "below-icon",
-          // Tab links point at the tab itself, without the current query string,
-          // so statically rendered HTML and the browser agree on the href.
-          tabBarButton: (props) => <TabBarButton {...props} />,
+    <Tabs
+      screenOptions={{
+        header: () => <TabHeader />,
+        sceneStyle: { backgroundColor: colors.background },
+        tabBarStyle: {
+          backgroundColor: colors.tabBar,
+          borderTopColor: colors.border,
+          height: 64 + insets.bottom,
+          paddingTop: 4,
+          paddingBottom: 4 + insets.bottom,
+        },
+        tabBarActiveTintColor: colors.tabActive,
+        tabBarInactiveTintColor: colors.tabInactive,
+        tabBarLabelStyle: { fontFamily: fonts.mono, fontSize: 11, lineHeight: 16, letterSpacing: 1.2, textTransform: "uppercase" },
+        // A fixed label position keeps server-rendered HTML identical to the
+        // first client render (the default depends on window width).
+        tabBarLabelPosition: "below-icon",
+        // Tab links point at the tab itself, without the current query string,
+        // so statically rendered HTML and the browser agree on the href.
+        tabBarButton: (props) => <TabBarButton {...props} />,
+      }}
+    >
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: "Discover",
+          tabBarButtonTestID: "tab-discover",
+          tabBarIcon: (props) => <TabIcon name="explore" {...props} />,
         }}
-      >
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: "Discover",
-            tabBarButtonTestID: "tab-discover",
-            tabBarIcon: (props) => <TabIcon name="explore" {...props} />,
-          }}
-        />
-        <Tabs.Screen
-          name="editors-choice"
-          options={{
-            title: "Editor’s Choice",
-            // Five tabs leave little room on phones.
-            tabBarLabel: isPhone ? "Picks" : "Editor’s Choice",
-            tabBarButtonTestID: "tab-editors-choice",
-            tabBarAccessibilityLabel: "Editor’s Choice",
-            tabBarIcon: (props) => <TabIcon name="workspace-premium" {...props} />,
-          }}
-        />
-        <Tabs.Screen
-          name="lists"
-          options={{
-            title: "My Lists",
-            tabBarButtonTestID: "tab-lists",
-            tabBarIcon: (props) => <TabIcon name="movie" {...props} />,
-          }}
-        />
-        <Tabs.Screen
-          name="friends"
-          options={{
-            title: "Friends",
-            tabBarButtonTestID: "tab-friends",
-            tabBarIcon: (props) => <TabIcon name="group" {...props} />,
-            tabBarBadge: pending > 0 ? pending : undefined,
-            tabBarBadgeStyle: { backgroundColor: colors.danger, color: "#FFFFFF", fontFamily: fonts.sansSemiBold },
-            tabBarAccessibilityLabel: pending > 0 ? `Friends, ${pending} pending friend request${pending === 1 ? "" : "s"}` : "Friends",
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: "Profile",
-            tabBarButtonTestID: "tab-profile",
-            tabBarIcon: (props) => <TabIcon name="person" {...props} />,
-          }}
-        />
-      </Tabs>
-    </AutoHideBarsProvider>
+      />
+      <Tabs.Screen
+        name="editors-choice"
+        options={{
+          title: "Editor’s Choice",
+          // Five tabs leave little room on phones.
+          tabBarLabel: isPhone ? "Picks" : "Editor’s Choice",
+          tabBarButtonTestID: "tab-editors-choice",
+          tabBarAccessibilityLabel: "Editor’s Choice",
+          tabBarIcon: (props) => <TabIcon name="workspace-premium" {...props} />,
+        }}
+      />
+      <Tabs.Screen
+        name="lists"
+        options={{
+          title: "My Lists",
+          tabBarButtonTestID: "tab-lists",
+          tabBarIcon: (props) => <TabIcon name="movie" {...props} />,
+        }}
+      />
+      <Tabs.Screen
+        name="friends"
+        options={{
+          title: "Friends",
+          tabBarButtonTestID: "tab-friends",
+          tabBarIcon: (props) => <TabIcon name="group" {...props} />,
+          tabBarBadge: pending > 0 ? pending : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.danger, color: "#FFFFFF", fontFamily: fonts.sansSemiBold },
+          tabBarAccessibilityLabel: pending > 0 ? `Friends, ${pending} pending friend request${pending === 1 ? "" : "s"}` : "Friends",
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: "Profile",
+          tabBarButtonTestID: "tab-profile",
+          tabBarIcon: (props) => <TabIcon name="person" {...props} />,
+        }}
+      />
+    </Tabs>
   );
 }
