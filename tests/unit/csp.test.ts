@@ -32,7 +32,7 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("buildDirectives", () => {
   it("allows only the app's own scripts, hashed inline scripts and the services it uses", () => {
-    const d = csp.buildDirectives({}, dir);
+    const d = csp.buildDirectives({ EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN: "false" }, dir);
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE)]);
     expect(d["script-src"].join(" ")).not.toMatch(/unsafe-(inline|eval)/);
     expect(d["img-src"]).toEqual(["'self'", "data:", "blob:", "https://image.tmdb.org"]);
@@ -47,10 +47,17 @@ describe("buildDirectives", () => {
     expect(d["frame-ancestors"]).toEqual(["'self'"]);
   });
 
-  it("adds Google sign-in, App Check, emulator and extra origins only when configured", () => {
+  it("allows Google sign-in unless it is switched off: Google's API loader, the auth domain and Google's sign-in page", () => {
+    const d = csp.buildDirectives({ EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: "example-project.firebaseapp.com" }, dir);
+    expect(d["script-src"]).toEqual(["'self'", sha(INLINE), "https://apis.google.com"]);
+    expect(d["frame-src"]).toEqual(["https://example-project.firebaseapp.com", "https://accounts.google.com"]);
+    expect(d["connect-src"]).toContain("https://www.googleapis.com");
+    expect(csp.buildDirectives({ EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN: "true" }, dir)["script-src"]).toContain("https://apis.google.com");
+  });
+
+  it("adds App Check, emulator and extra origins when configured; with emulators, Google sign-in frames the Auth emulator", () => {
     const d = csp.buildDirectives(
       {
-        EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN: "true",
         EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: "example-project.firebaseapp.com",
         EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY: "site-key",
         EXPO_PUBLIC_USE_FIREBASE_EMULATORS: "true",
@@ -62,7 +69,8 @@ describe("buildDirectives", () => {
       dir,
     );
     expect(d["script-src"]).toEqual(expect.arrayContaining(["https://apis.google.com", "https://www.google.com/recaptcha/"]));
-    expect(d["frame-src"]).toEqual(expect.arrayContaining(["https://example-project.firebaseapp.com", "https://www.google.com/recaptcha/"]));
+    expect(d["frame-src"]).toEqual(expect.arrayContaining(["http://127.0.0.1:9199", "https://www.google.com/recaptcha/"]));
+    expect(d["frame-src"]).not.toContain("https://example-project.firebaseapp.com");
     expect(d["connect-src"]).toEqual(
       expect.arrayContaining([
         "http://127.0.0.1:9199",

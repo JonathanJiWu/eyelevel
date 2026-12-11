@@ -20,7 +20,7 @@ Any host that can run the Expo server output works. The repo ships ready-to-use 
 
 ### 1.1 Firebase console
 
-1. **Authentication → Sign-in method** → enable **Email/Password**. (Optional: enable **Google** and set `EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN=true`.)
+1. **Authentication → Sign-in method** → enable **Email/Password** and **Google**. The web app shows "Continue with Google" unless you set `EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN=false`.
 2. **Firestore Database** → create the database in **production mode** if it doesn't exist yet.
 3. **Project settings → General → Your apps** → add a **Web app** if there is none, and copy its config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`).
 4. **Authentication → Settings → Authorized domains** → add your production domain (e.g. `eyelevel.vercel.app`). Required for Google sign-in and for password-reset links that return to the app.
@@ -166,7 +166,7 @@ Then check by hand what needs a person (and email):
 | `CSP_EXTRA_CONNECT_SRC`, `CSP_EXTRA_IMG_SRC`, `CSP_EXTRA_SCRIPT_SRC`, `CSP_EXTRA_FRAME_SRC` | build time | no | Extra allowed origins (space-separated) |
 | `PORT`, `EXPO_DIST_DIR`, `TRUST_PROXY_HOPS` | `server/index.js` | no | Node server settings |
 | `EXPO_PUBLIC_FIREBASE_*` (6 values) | build time | yes | Firebase web config |
-| `EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN` | build time | no | Show "Continue with Google" (web) |
+| `EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN` | build time | no | `false` hides "Continue with Google" (web); shown by default |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` | build time | no | Firebase App Check on the web (reCAPTCHA v3 site key) |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN` | build time | no | App Check debug token (local development only) |
 | `EXPO_PUBLIC_API_BASE_URL` | build time (native only) | for iOS/Android | Deployed site URL serving `/api` |

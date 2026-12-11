@@ -38,7 +38,11 @@ export const tmdbImageBaseUrl = (process.env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || 
   "",
 );
 
-export const googleSignInEnabled = process.env.EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true";
+/**
+ * "Continue with Google" on the web. On unless EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN
+ * is "false"; the Content-Security-Policy (server/csp.js) reads the same flag.
+ */
+export const googleSignInEnabled = process.env.EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN !== "false";
 
 /** reCAPTCHA v3 site key for Firebase App Check on web (optional). */
 export const appCheckSiteKey = process.env.EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY ?? "";

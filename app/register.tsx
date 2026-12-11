@@ -1,6 +1,7 @@
 import { Link, Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { AuthLayout, safeRedirect } from "@/src/components/auth/AuthLayout";
+import { ContinueWithGoogle } from "@/src/components/auth/ContinueWithGoogle";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { LoadingState, Notice } from "@/src/components/ui/States";
@@ -34,6 +35,7 @@ export default function RegisterScreen() {
   const [errors, setErrors] = useState<Partial<Record<Field, string | null>>>({});
   const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken">("idle");
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const debouncedUsername = useDebouncedValue(username.trim(), 400);
 
   // Suggest a username from the display name until the user edits it.
@@ -57,7 +59,7 @@ export default function RegisterScreen() {
   }, [debouncedUsername]);
 
   if (initializing) return <LoadingState />;
-  if (user && !busy) return <Redirect href={redirect as never} />;
+  if (user && !busy && !googleBusy) return <Redirect href={redirect as never} />;
 
   const submit = async () => {
     const next: Partial<Record<Field, string | null>> = {
@@ -119,7 +121,8 @@ export default function RegisterScreen() {
       />
       <TextField label="Confirm password" value={confirm} onChangeText={setConfirm} password autoComplete="new-password" error={errors.confirm} testID="register-confirm" onSubmitEditing={submit} />
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
-      <Button title="Create account" onPress={submit} loading={busy} disabled={!configured} fullWidth size="lg" testID="register-submit" />
+      <Button title="Create account" onPress={submit} loading={busy} disabled={!configured || googleBusy} fullWidth size="lg" testID="register-submit" />
+      <ContinueWithGoogle redirect={redirect} disabled={busy} onBusyChange={setGoogleBusy} onError={(form) => setErrors(form ? { form } : {})} />
       <AppText center variant="muted">
         Already have an account?{" "}
         <Link href={{ pathname: "/login", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="login-link">

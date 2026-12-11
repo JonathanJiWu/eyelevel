@@ -74,19 +74,23 @@ function buildDirectives(env, serverDir) {
   ];
   const img = ["'self'", "data:", "blob:", originOf(env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || "https://image.tmdb.org/t/p")];
   const frame = [];
+  const emulators = env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === "true";
+  const emulatorHost = env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || "127.0.0.1";
+  const authEmulator = `http://${emulatorHost}:${env.EXPO_PUBLIC_AUTH_EMULATOR_PORT || 9099}`;
 
-  if (env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === "true") {
-    const host = env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || "127.0.0.1";
-    connect.push(`http://${host}:${env.EXPO_PUBLIC_AUTH_EMULATOR_PORT || 9099}`);
-    connect.push(`http://${host}:${env.EXPO_PUBLIC_FIRESTORE_EMULATOR_PORT || 8080}`);
+  if (emulators) {
+    connect.push(authEmulator);
+    connect.push(`http://${emulatorHost}:${env.EXPO_PUBLIC_FIRESTORE_EMULATOR_PORT || 8080}`);
   }
-  if (env.EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN === "true") {
+  // Google sign-in is on unless switched off (src/config/env.ts reads the same flag).
+  if (env.EXPO_PUBLIC_ENABLE_GOOGLE_SIGN_IN !== "false") {
     // Firebase's popup sign-in loads Google's API loader and talks to the
-    // project's auth domain through a hidden iframe.
+    // project's auth domain (the Auth emulator in tests) through a hidden iframe.
     script.push("https://apis.google.com");
     connect.push("https://www.googleapis.com");
     const authDomain = env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN;
-    if (authDomain) frame.push(`https://${authDomain.replace(/^https?:\/\//, "").replace(/\/.*$/, "")}`);
+    if (emulators) frame.push(authEmulator);
+    else if (authDomain) frame.push(`https://${authDomain.replace(/^https?:\/\//, "").replace(/\/.*$/, "")}`);
     frame.push("https://accounts.google.com");
   }
   if (env.EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY) {

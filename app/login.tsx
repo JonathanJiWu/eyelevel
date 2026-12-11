@@ -1,12 +1,12 @@
 import { Link, Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { AuthLayout, safeRedirect } from "@/src/components/auth/AuthLayout";
+import { ContinueWithGoogle } from "@/src/components/auth/ContinueWithGoogle";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { LoadingState, Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
-import { googleSignInEnabled } from "@/src/config/env";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { friendlyError } from "@/src/lib/errors";
@@ -18,7 +18,7 @@ export default function LoginScreen() {
   const redirect = safeRedirect(params.redirect);
   const router = useRouter();
   const { colors } = useTheme();
-  const { configured, initializing, user, signIn, signInWithGoogle } = useAuth();
+  const { configured, initializing, user, signIn } = useAuth();
   const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string | null; password?: string | null; form?: string | null }>({});
@@ -37,18 +37,6 @@ export default function LoginScreen() {
       router.dismissTo(redirect as never);
     } catch (e) {
       setErrors({ form: friendlyError(e, "Sign-in failed. Please try again.") });
-      setBusy(null);
-    }
-  };
-
-  const google = async () => {
-    setBusy("google");
-    setErrors({});
-    try {
-      await signInWithGoogle();
-      router.dismissTo(redirect as never);
-    } catch (e) {
-      setErrors({ form: friendlyError(e, "Google sign-in failed.") });
       setBusy(null);
     }
   };
@@ -85,9 +73,12 @@ export default function LoginScreen() {
       </View>
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
       <Button title="Sign in" onPress={submit} loading={busy === "password"} disabled={!configured || busy !== null} fullWidth size="lg" testID="login-submit" />
-      {googleSignInEnabled && Platform.OS === "web" ? (
-        <Button title="Continue with Google" icon="login" variant="outline" onPress={google} loading={busy === "google"} disabled={!configured || busy !== null} fullWidth />
-      ) : null}
+      <ContinueWithGoogle
+        redirect={redirect}
+        disabled={busy === "password"}
+        onBusyChange={(google) => setBusy(google ? "google" : null)}
+        onError={(form) => setErrors(form ? { form } : {})}
+      />
       <AppText center variant="muted">
         New to eyelevel?{" "}
         <Link href={{ pathname: "/register", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="register-link">

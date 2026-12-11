@@ -1,4 +1,12 @@
+import type { Page } from "@playwright/test";
 import { expect, newPage, oobCodes, register, signIn, signOut, test, trackErrors, uniqueUser, visible } from "./helpers";
+
+/** Runs `open` (by default: clicks "Continue with Google") and returns the Auth emulator's Google sign-in window. */
+async function googleWindow(page: Page, open = () => page.getByTestId("google-sign-in").click()) {
+  const [popup] = await Promise.all([page.waitForEvent("popup"), open()]);
+  await popup.waitForLoadState("domcontentloaded");
+  return popup;
+}
 
 test.describe("authentication", () => {
   test("registration validates input, then creates a persistent session", async ({ page }) => {
@@ -147,5 +155,50 @@ test.describe("authentication", () => {
     await page.goto("/register");
     await page.getByTestId("register-username").fill(user.username);
     await expect(page.getByText(`@${user.username} is available`)).toBeVisible();
+  });
+
+  test("Google sign-in creates the account on first use, signs back in, and confirms deletion with Google", async ({ page }) => {
+    const errors = trackErrors(page);
+    const stamp = Date.now().toString(36);
+    const email = `gina_${stamp}@example.com`;
+    const name = `Gina ${stamp.slice(-4)}`;
+
+    await page.goto("/register");
+    await expect(page.getByTestId("google-sign-in")).toBeVisible();
+
+    // First sign-in: add a new Google account in the emulator's sign-in window.
+    await page.goto("/login");
+    let popup = await googleWindow(page);
+    await popup.locator("#add-account-button").click();
+    await popup.locator("#email-input").fill(email);
+    await popup.locator("#display-name-input").fill(name);
+    await popup.locator("#sign-in").click();
+    await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+
+    // The eyelevel profile is set up from the Google account; there's no password to change.
+    await page.goto("/profile");
+    await expect(page.getByTestId("profile-name")).toHaveText(name);
+    await expect(page.getByTestId("profile-username")).toHaveText(/^@gina_/i);
+    await expect(page.getByTestId("profile-email")).toContainText(email);
+    await expect(page.getByTestId("change-password")).toHaveCount(0);
+
+    // Signing back in with the same Google account returns to the same profile.
+    await signOut(page);
+    await page.goto("/login");
+    popup = await googleWindow(page);
+    await popup.getByText(email).click();
+    await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
+    await page.goto("/profile");
+    await expect(page.getByTestId("profile-name")).toHaveText(name);
+
+    // Deleting the account is confirmed with Google instead of a password.
+    await page.getByTestId("delete-account").click();
+    await expect(page.getByTestId("delete-password")).toHaveCount(0);
+    await page.getByTestId("delete-confirm-text").fill("DELETE");
+    popup = await googleWindow(page, () => page.getByTestId("confirm-delete-account").click());
+    await popup.getByText(email).click();
+    await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
+    expect(errors).toEqual([]);
   });
 });
