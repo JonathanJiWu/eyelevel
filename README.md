@@ -1,27 +1,50 @@
+<div align="center">
+
 # eyelevel
+
+**Discover films, keep watchlists, and see what your friends want to watch.**
+
+<a href="https://eyelevel-pi.vercel.app"><img src="https://img.shields.io/badge/Open_eyelevel-eyelevel--pi.vercel.app-E3A53C?style=for-the-badge&labelColor=1A1307" height="40" alt="Open eyelevel at eyelevel-pi.vercel.app"></a>
+
+Free in any browser, on a phone or a computer. Browse and search without an account; sign up to keep watchlists, rate films and compare with friends.
+
+<a href="https://eyelevel-pi.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.jpg"><img src="docs/screenshots/discover-light.jpg" width="560" alt="eyelevel's Discover page on a computer: a search bar, a row of lenses such as Hidden gems, The canon, Neo-noir and Film noir, and a grid of films now showing"></picture></a>
+<a href="https://eyelevel-pi.vercel.app/movie/27205"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/movie-dark.jpg"><img src="docs/screenshots/movie-light.jpg" width="206" alt="A movie page on a phone: Inception's backdrop, poster, tagline, year, rating, runtime and TMDB score"></picture></a>
 
 [![CI](https://github.com/JonathanJiWu/eyelevel/actions/workflows/ci.yml/badge.svg)](https://github.com/JonathanJiWu/eyelevel/actions/workflows/ci.yml)
 [![Android build](https://github.com/JonathanJiWu/eyelevel/actions/workflows/android.yml/badge.svg)](https://github.com/JonathanJiWu/eyelevel/actions/workflows/android.yml)
 
-Discover movies, build watchlists, and see what your friends want to watch.
+</div>
+
+## What you can do
+
+Open **[eyelevel-pi.vercel.app](https://eyelevel-pi.vercel.app)** and:
+
+- **Find something to watch.** Search by title, even with typos. Try a lens such as *Hidden gems* or *French New Wave*, or filter by director, cinematographer, decade, country, theme or studio.
+- **See where it's streaming.** Every film shows where to stream, rent or buy it in your country. Turn on **On my services** to see only what you can watch tonight.
+- **Follow Editor's Choice.** Curated, ordered watchlists with a note on every film, in their own tab. The first two, *World War II in Cinema* and *The Coming-of-Age Canon*, are on their way.
+- **Keep watchlists.** Make as many lists as you like, mark films watched and rate them.
+- **Watch with friends.** Add friends, browse the lists they share and find the films you both want to see.
+
+## About
 
 eyelevel is a React Native app built with Expo Router. The same code runs as a website and as iOS and Android apps. Accounts and data live in Firebase; movie data comes from TMDB through the app's own server, so the TMDB key never reaches a browser.
 
 ## Features
 
-- **Accounts**: sign up with email and password or continue with Google, GitHub or Facebook (web; GitHub and Facebook need a one-time setup, see [DEPLOYMENT.md](DEPLOYMENT.md#15-turn-on-github-and-facebook-sign-in)), stay signed in, reset a forgotten password by email, verify your email, change your password, or delete your account and all its data.
-- **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language.
 - **Discover**: popular movies, fast search that matches partial titles and tolerates typos (*"interstelar"* finds *Interstellar*), and infinite scroll. Filters work together with a search and live in the URL, so results survive a reload and can be shared.
 - **Filters for cinephiles**: browse a filmography by **who made it** (director, cinematographer, composer, writer, editor or cast), and combine up to three people to find the films they made together. Include *or exclude* genres. Pick **themes and movements** (neo-noir, French New Wave, surrealism, black and white…), **studios** (A24, Studio Ghibli, Janus Films…), **country of origin**, decades back to the silent era, TMDB score, vote counts (*under 1k votes* for true obscurities), original language, runtime, US age rating and sort order.
 - **Lenses**: one-tap programmes such as *Hidden gems*, *The canon*, *Neo-noir*, *Film noir*, *French New Wave*, *Studio Ghibli*, *A24*, *Silent era*, *New Hollywood*, *Korean cinema*, *Midnight movies*, *Under 90 minutes* and *Slow burn*.
 - **Movie pages**: poster, CinemaScope backdrop, score, runtime, age rating, genres, overview, trailer and recommendations, with full credits (director, writers, cinematographer, composer, editor and cast), themes and studios. Every name is a link: tap a cinematographer to see everything they shot.
 - **Where to watch**: every movie page shows where the film is streaming, free, for rent or for sale in your country, with your own services first. Pick your country and streaming services once (in your profile, or on the device when signed out) and turn on **On my services** to browse, search and filter only what you can watch tonight. Watchlists show which saved films are on your services and can hide the rest. Availability comes from JustWatch through TMDB.
-- **Editor's Choice**: curated watchlists with an order and a reason, featured at the top of Discover and in their own tab. Each list is divided into chapters, and every film carries an editor's note and when and where its story takes place. Viewers can save films and track how many they've seen. The first two lists ship as drafts: *World War II in Cinema*, a chronological history from the interwar years to the aftermath in 69 films, and *The Coming-of-Age Canon* in 34 films.
+- **Editor's Choice**: curated watchlists with an order and a reason, featured at the top of Discover and in their own tab. Each list is divided into chapters, and every film carries an editor's note and when and where its story takes place. Viewers can save films and track how many they've seen. The first two lists ship as drafts and appear once an editor publishes them: *World War II in Cinema*, a chronological history from the interwar years to the aftermath in 69 films, and *The Coming-of-Age Canon* in 34 films.
 - **Editor's desk** (`/editor`): editors write and publish Editor's Choice lists from the site. They can search TMDB to add films, write notes, arrange chapters and films, set the cover still, preview, publish, unpublish and order the shelf. Changes save automatically. The site owner decides who is an editor in the Firebase console.
 - **Watchlists**: create, rename, describe, delete and organize several lists; add a movie to more than one list; mark movies watched; rate them 1–5 stars; sort and filter inside a list; undo a removal; see your activity history.
 - **Friends**: find people by username or name; send, cancel, accept and decline requests; remove friends. Updates arrive live, with a badge for new requests.
 - **Watching together**: see which friends saved or watched a movie, browse friends' shared lists, compare with one friend (both want it, only you, only them, watched together, ratings) or with several friends at once (what *everyone* wants to watch), with a match score.
-- **Privacy**: each list is *Private* or *Friends*. You choose whether friends see your watched history and ratings, and whether people can find you or send you requests. Your email is never shown to anyone.
+- **Accounts**: sign up with email and password or continue with Google; GitHub and Facebook sign-in are built in and appear once they are set up (see [DEPLOYMENT.md](DEPLOYMENT.md#15-turn-on-github-and-facebook-sign-in)). A GitHub or Facebook account whose email already has an eyelevel account is connected to it after one usual sign-in. Stay signed in, reset a forgotten password by email, verify your email, change your password, or delete your account and all its data.
+- **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language.
+- **Privacy**: each list is *Private* or *Friends*. You choose whether friends see your watched history and ratings, and whether people can find you or send you requests. Your email is never shown to anyone. A plain-language [privacy page](https://eyelevel-pi.vercel.app/privacy) explains what is stored, who can see it and how to delete it.
 - **An indie-cinema look**: Instrument Serif titles, typewriter metadata, a warm projection-booth dark theme and a matinee-paper light theme, and a faint film grain.
 - Layouts for phone, tablet and desktop, accessible labels, and loading, empty and error states throughout.
 
@@ -66,7 +89,7 @@ Project layout:
 - `src/context/`: app state for auth, watchlists, friends, theme, toasts and dialogs
 - `src/data/`: the Firestore data model (`types.ts`), atomic writes, migration of old accounts
 - `src/server/`: TMDB client, search and filtering, rate limiting, HTTP helpers (server only)
-- `src/lib/`: filters, search ranking, comparisons, validation, API client
+- `src/lib/`: filters, search ranking, comparisons, validation, sign-in providers, API client
 - `server/`: the Node server and the Content-Security-Policy builder; `api/index.js`: the Vercel function
 - `firestore.rules`, `firestore.indexes.json`: database access rules and indexes
 - `e2e/`, `tests/`: end-to-end, unit, API and security-rules tests
@@ -130,6 +153,7 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 | `npm run build:web` | Production build in `dist/`, including its Content-Security-Policy |
 | `npm run serve` | Serve the production build with `server/index.js` |
 | `npm run verify:deploy -- <url>` | Check a deployed site end to end |
+| `node scripts/readme-screenshots.js [url]` | Retake the screenshots at the top of this README from a deployed site |
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
 | `npm test` | Unit and API tests |
 | `npm run test:rules` | Firestore security rules and data layer tests (starts the Firestore emulator) |
@@ -140,13 +164,15 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 - **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, where to watch, Editor's Choice list editing and the starter lists, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
-- **End-to-end tests** (`e2e/`): sign-up and sign-in, password reset, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), Editor's Choice from the editor's desk to Discover (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
+- **End-to-end tests** (`e2e/`): sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), Editor's Choice from the editor's desk to Discover (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
 GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
 
 ## Deployment
 
-The quickest route is Vercel, which builds from this repository and redeploys on every push:
+The live site, <https://eyelevel-pi.vercel.app>, is deployed by Vercel from `master`.
+
+To deploy your own copy, the quickest route is Vercel, which builds from this repository and redeploys on every push:
 
 1. Publish the Firestore rules and indexes: `npm run deploy:firestore -- --project eyelevel-2025`. Publish them again whenever `firestore.rules` changes, before the new app goes live: an app that writes a field the published rules don't allow yet (such as `streaming`) gets a permission error.
 2. Import the repository at <https://vercel.com/new>. The build settings come from `vercel.json`.
