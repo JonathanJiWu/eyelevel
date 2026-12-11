@@ -2,6 +2,7 @@ import { usePathname, useRouter } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AutoHideBar } from "@/src/components/AutoHideBars";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button, IconButton, type IconName } from "@/src/components/ui/Button";
@@ -27,21 +28,20 @@ export function Wordmark() {
  * Header for the tab screens. Rendered by us (instead of react-navigation's
  * Header) because that one sizes itself from a window measurement taken at
  * module load, which differs between static rendering and the browser and
- * breaks hydration.
+ * breaks hydration. On phones it slides away while scrolling down.
  */
 export function TabHeader() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View
-      style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}
-      {...({ role: "banner" } as object)}
-    >
-      <View style={styles.tabHeader}>
-        <Wordmark />
-        <View style={{ flex: 1 }} />
-        <HeaderActions />
-      </View>
+    <View style={{ paddingTop: insets.top, backgroundColor: colors.background }} {...({ role: "banner" } as object)}>
+      <AutoHideBar style={{ backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+        <View style={styles.tabHeader}>
+          <Wordmark />
+          <View style={{ flex: 1 }} />
+          <HeaderActions />
+        </View>
+      </AutoHideBar>
     </View>
   );
 }

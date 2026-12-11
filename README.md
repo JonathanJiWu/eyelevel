@@ -46,7 +46,7 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 - **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language.
 - **Privacy**: each list is *Private* or *Friends*. You choose whether friends see your watched history and ratings, and whether people can find you or send you requests. Your email is never shown to anyone. A plain-language [privacy page](https://eyelevel-pi.vercel.app/privacy) explains what is stored, who can see it and how to delete it.
 - **An indie-cinema look**: Instrument Serif titles, typewriter metadata, a warm projection-booth dark theme and a matinee-paper light theme, and a faint film grain.
-- Layouts for phone, tablet and desktop, accessible labels, and loading, empty and error states throughout.
+- Layouts for phone, tablet and desktop (on phones, the top bars slide away while you scroll down and come back when you scroll up), accessible labels, and loading, empty and error states throughout.
 
 ## Tech stack
 
@@ -164,7 +164,7 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 - **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios and lenses, where to watch, Editor's Choice list editing and the starter lists, search ranking, validation, rate limiting, the Content-Security-Policy, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
-- **End-to-end tests** (`e2e/`): sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), Editor's Choice from the editor's desk to Discover (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes, and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
+- **End-to-end tests** (`e2e/`): sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses, filmographies and credit links, where to watch and streaming services (signed out and signed in), Editor's Choice from the editor's desk to Discover (signed out and signed in), infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes (including the top bars hiding while scrolling on phones), and a check that the app never violates its Content-Security-Policy. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
 GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
 

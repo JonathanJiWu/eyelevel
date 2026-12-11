@@ -1,4 +1,5 @@
-import { expect, patchPage, test } from "./helpers";
+import type { Locator, Page } from "@playwright/test";
+import { expect, patchPage, test, trackErrors, visible } from "./helpers";
 
 const VIEWPORTS = [
   { name: "phone", width: 375, height: 812 },
@@ -37,3 +38,95 @@ for (const vp of VIEWPORTS) {
     await context.close();
   });
 }
+
+/** Scrolls the element under the mouse, like a person with a wheel or a swipe. */
+async function scroll(page: Page, scroller: Locator, dy: number) {
+  await scroller.hover();
+  await page.mouse.wheel(0, dy);
+}
+
+test("on phones the top bars slide away while scrolling down and come back on the way up", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = patchPage(await context.newPage());
+  const errors = trackErrors(page);
+  await page.goto("/");
+  const grid = page.getByTestId("movie-grid");
+  await expect(grid.getByTestId(/^movie-card-/).first()).toBeVisible();
+  const search = page.getByTestId("search-input");
+  const header = visible(page.getByTestId("theme-toggle"));
+  await expect(search).toBeInViewport();
+  await expect(header).toBeInViewport();
+
+  await test.step("scrolling down hides the header and the search bar, not the tabs", async () => {
+    await scroll(page, grid, 900);
+    await expect(header).not.toBeInViewport();
+    await expect(search).not.toBeInViewport();
+    await expect(page.getByTestId("tab-discover")).toBeInViewport();
+    await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
+    // Once they have finished sliding, nothing of them is left at the top.
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => document.elementFromPoint(195, 1)?.closest("[data-testid=movie-grid]") != null)).toBe(true);
+    await page.screenshot({ path: "test-results/responsive-phone-bars-hidden.png" });
+  });
+
+  await test.step("a little scrolling up brings them back, and down hides them again", async () => {
+    await scroll(page, grid, -120);
+    await expect(header).toBeInViewport();
+    await expect(search).toBeInViewport();
+    await scroll(page, grid, 600);
+    await expect(header).not.toBeInViewport();
+  });
+
+  await test.step("focusing the search brings it back, and it stays while searching", async () => {
+    await search.focus();
+    await expect(search).toBeInViewport();
+    await scroll(page, grid, 600);
+    await page.waitForTimeout(600);
+    await expect(search).toBeInViewport();
+    await search.blur();
+    // (The screen notices the blur a moment later, so a tap on a suggestion still counts.)
+    await page.waitForTimeout(300);
+    await scroll(page, grid, 600);
+    await expect(search).not.toBeInViewport();
+  });
+
+  await test.step("back at the top, they are in view", async () => {
+    await scroll(page, grid, -100_000);
+    await expect(header).toBeInViewport();
+    await expect(search).toBeInViewport();
+  });
+
+  await test.step("other tabs start with their bars in view and hide them the same way", async () => {
+    await scroll(page, grid, 900);
+    await expect(header).not.toBeInViewport();
+    // A shorter screen, so the profile page has room to scroll.
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.getByTestId("tab-profile").click();
+    const profile = page.getByTestId("profile-screen");
+    await expect(profile).toBeVisible();
+    // Visited tabs stay mounted underneath, each with its own header: take
+    // the one on the profile screen.
+    const profileHeader = profile.locator("xpath=ancestor::div[.//header][1]").getByTestId("theme-toggle");
+    await expect(profileHeader).toBeInViewport();
+    await scroll(page, profile, 200);
+    await expect(profileHeader).not.toBeInViewport();
+    await scroll(page, profile, -60);
+    await expect(profileHeader).toBeInViewport();
+  });
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("bigger screens keep their top bars while scrolling", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = patchPage(await context.newPage());
+  await page.goto("/");
+  const grid = page.getByTestId("movie-grid");
+  await expect(grid.getByTestId(/^movie-card-/).first()).toBeVisible();
+  await scroll(page, grid, 900);
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId("search-input")).toBeInViewport();
+  await expect(visible(page.getByTestId("theme-toggle"))).toBeInViewport();
+  await context.close();
+});

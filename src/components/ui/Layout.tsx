@@ -1,5 +1,6 @@
 import React from "react";
 import { RefreshControl, ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from "react-native";
+import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { useTheme } from "@/src/context/ThemeContext";
 import { MAX_CONTENT_WIDTH, radius, spacing } from "@/src/theme/colors";
 import { AppText } from "./AppText";
@@ -25,9 +26,12 @@ export function ScrollScreen({
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const onScroll = useHideBarsOnScroll();
   return (
     <ScrollView
       testID={testID}
+      onScroll={onScroll}
+      scrollEventThrottle={onScroll ? BARS_SCROLL_THROTTLE : undefined}
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={[{ paddingVertical: spacing.lg, flexGrow: 1 }, contentStyle]}
       keyboardShouldPersistTaps="handled"

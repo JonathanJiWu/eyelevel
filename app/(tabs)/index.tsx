@@ -2,6 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
+import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { EditorialHero } from "@/src/components/editorial/EditorialHero";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
@@ -70,6 +71,9 @@ export default function DiscoverScreen() {
   const inputRef = useRef<TextInputInstance>(null);
   const searching = query.trim().length >= MIN_QUERY_LENGTH;
   const feed = useMovieFeed(query, filters);
+  // On phones the header and this search bar slide away while scrolling down
+  // (not while typing a search).
+  const hideBarsOnScroll = useHideBarsOnScroll(focused || filtersOpen);
 
   // Debounce typing (no request per keystroke).
   useEffect(() => {
@@ -258,7 +262,7 @@ export default function DiscoverScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={[styles.searchArea, { borderBottomColor: colors.border }]}>
+      <AutoHideBar containerStyle={{ zIndex: 10 }} style={[styles.searchArea, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
         <Container>
           <View style={styles.searchRow}>
             <View style={{ flex: 1 }}>
@@ -313,7 +317,7 @@ export default function DiscoverScreen() {
             </View>
           ) : null}
         </Container>
-      </View>
+      </AutoHideBar>
       <FlatList
         key={`grid-${numColumns}`}
         testID="movie-grid"
@@ -338,11 +342,17 @@ export default function DiscoverScreen() {
         // FlatList's onEndReached can miss on web; also check the distance to
         // the end on every scroll (loadMore ignores duplicate calls).
         onScroll={(e) => {
+          hideBarsOnScroll?.(e);
           const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
           if (contentSize.height - (contentOffset.y + layoutMeasurement.height) < layoutMeasurement.height * 0.6) feed.loadMore();
         }}
-        scrollEventThrottle={100}
-        onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}
+        scrollEventThrottle={BARS_SCROLL_THROTTLE}
+        // Only big changes matter for filling the screen. Ignoring small ones
+        // (such as the top bars sliding away) avoids re-rendering on every frame.
+        onLayout={(e) => {
+          const height = e.nativeEvent.layout.height;
+          setListHeight((previous) => (previous > 0 && Math.abs(height - previous) < 250 ? previous : height));
+        }}
         onContentSizeChange={(_w, h) => setContent({ height: h, count: feed.movies.length })}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={numColumns * 4}
@@ -436,7 +446,7 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
 }
 
 const styles = StyleSheet.create({
-  searchArea: { paddingTop: spacing.md, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 10 },
+  searchArea: { paddingTop: spacing.md, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: 4 },
   suggestions: {
     position: "absolute",
