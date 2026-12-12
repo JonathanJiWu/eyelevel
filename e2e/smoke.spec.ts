@@ -1,4 +1,5 @@
-import { expect, test, trackErrors, visible } from "./helpers";
+import { devices } from "@playwright/test";
+import { expect, patchPage, test, trackCspViolations, trackErrors, visible } from "./helpers";
 
 test("home page renders popular movies without console errors", async ({ page }) => {
   const errors = trackErrors(page);
@@ -11,13 +12,7 @@ test("home page renders popular movies without console errors", async ({ page })
 });
 
 test("pages are served with a Content-Security-Policy that the app never violates", async ({ page, request }) => {
-  const violations: string[] = [];
-  await page.exposeFunction("__reportCspViolation", (v: string) => violations.push(v));
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (e) => {
-      (window as unknown as { __reportCspViolation: (v: string) => void }).__reportCspViolation(`${e.violatedDirective} ${e.blockedURI}`);
-    });
-  });
+  const violations = await trackCspViolations(page);
 
   const response = await page.goto("/");
   const policy = response?.headers()["content-security-policy"] ?? "";
@@ -42,3 +37,26 @@ test("pages are served with a Content-Security-Policy that the app never violate
   const api = await request.get("/api/health");
   expect(api.headers()["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'none'");
 });
+
+// On phones (and in Safari) Firebase Auth prepares popup sign-in as soon as it
+// starts, loading Google's API script and a hidden frame from the auth domain.
+// The policy has to allow both while a popup sign-in provider is on, as in this
+// build. With none on, the app doesn't load them (tests/unit/firebaseAuth.test.ts).
+for (const device of ["iPhone 13", "Pixel 7"]) {
+  test(`pages load on a phone (${device}) without CSP violations`, async ({ browser }) => {
+    const context = await browser.newContext({ ...devices[device] });
+    const page = patchPage(await context.newPage());
+    const errors = trackErrors(page);
+    const violations = await trackCspViolations(page);
+
+    await page.goto("/");
+    // The header's sign-in button appears once Firebase Auth has initialized.
+    await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
+    await page.goto("/login");
+    await expect(page.getByTestId("login-submit")).toBeVisible();
+
+    expect(violations).toEqual([]);
+    expect(errors.filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
+    await context.close();
+  });
+}
