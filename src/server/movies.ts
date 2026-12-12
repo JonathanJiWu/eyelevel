@@ -150,6 +150,8 @@ async function mergedDiscover(queries: DiscoverQuery[], sort: MovieFilters["sort
       stream.buffer.push(...toMovieSummaries(raw.results));
     });
     stream.fetched = to;
+    // Nothing on pages TMDB counted: it has no more for this query.
+    if (!stream.buffer.length) stream.totalPages = stream.fetched;
   };
 
   const seen = new Set<number>();

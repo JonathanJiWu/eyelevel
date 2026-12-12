@@ -345,6 +345,16 @@ describe("toTmdbDiscoverQueries", () => {
     expect(single({ ...defaultFilters(), sort: "rating", votesMin: 10000 })["vote_count.gte"]).toBe(10000);
   });
 
+  it("leaves undated entries out of oldest-first lists", () => {
+    expect(single({ ...defaultFilters(), sort: "oldest" })["primary_release_date.gte"]).toBe("1874-01-01");
+    expect(single({ ...defaultFilters(), sort: "oldest", yearFrom: 1950 })["primary_release_date.gte"]).toBe("1950-01-01");
+    expect(single({ ...defaultFilters(), sort: "oldest", decades: ["silent"] })).toMatchObject({
+      "primary_release_date.gte": "1874-01-01",
+      "primary_release_date.lte": "1929-12-31",
+    });
+    expect(single({ ...defaultFilters(), sort: "popularity" })["primary_release_date.gte"]).toBeUndefined();
+  });
+
   it("caps 'newest' at today so unreleased placeholder entries are excluded", () => {
     const params = single({ ...defaultFilters(), sort: "newest" });
     expect(params.sort_by).toBe("primary_release_date.desc");

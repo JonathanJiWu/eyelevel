@@ -632,7 +632,10 @@ export function toTmdbDiscoverQueries(filters: MovieFilters): DiscoverQuery[] {
   const today = isoToday();
   const years = yearRanges(filters).map(({ from, to }) => {
     const range: DiscoverQuery = {};
-    if (from !== null) range["primary_release_date.gte"] = `${from}-01-01`;
+    // Undated entries have no place in a date order: "Oldest" starts at the
+    // first films ever made, and "Newest" ends today.
+    const gte = from ?? (filters.sort === "oldest" ? MIN_YEAR : null);
+    if (gte !== null) range["primary_release_date.gte"] = `${gte}-01-01`;
     let lte = to !== null ? `${to}-12-31` : null;
     if (filters.sort === "newest" && (!lte || lte > today)) lte = today;
     if (lte) range["primary_release_date.lte"] = lte;
