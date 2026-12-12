@@ -105,7 +105,7 @@ test.describe("authentication", () => {
     await register(one.page, first);
     await one.context.close();
 
-    const { page } = await newPage(browser);
+    const { context, page } = await newPage(browser);
     await page.goto("/register");
     await page.getByTestId("register-name").fill("Someone Else");
     await page.getByTestId("register-username").fill(first.username);
@@ -119,6 +119,7 @@ test.describe("authentication", () => {
     await expect(page.getByText(`@${second.username} is available`)).toBeVisible();
     await page.getByTestId("register-submit").click();
     await expect(page.getByText(/An account with this email already exists/)).toBeVisible();
+    await context.close();
   });
 
   test("password reset sends a reset email without revealing account existence", async ({ browser, page }) => {

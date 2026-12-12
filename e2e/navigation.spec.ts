@@ -123,6 +123,19 @@ test("a movie's year, age rating, language, country and genres open Discover fil
   expect(errors).toEqual([]);
 });
 
+test("Discover doesn't jump while Editor's Choice loads, so clicks land where they're aimed", async ({ page }) => {
+  await page.goto("/");
+  const first = visible(page.getByTestId(/^movie-card-\d+$/)).first();
+  await expect(first).toBeVisible();
+  const { y } = (await first.boundingBox())!;
+  // Nothing is published here and this device has never seen the shelf, so no
+  // space is held for it while it loads...
+  expect(await page.getByTestId("editors-choice-loading").count()).toBe(0);
+  // ...and the films stay put once it has answered (within a second or two).
+  await page.waitForTimeout(2_500);
+  expect((await first.boundingBox())!.y).toBe(y);
+});
+
 test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens in place", async ({ page, context }) => {
   await page.goto("/");
   const card = visible(page.getByTestId(/^movie-card-\d+$/)).first();

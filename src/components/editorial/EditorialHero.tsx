@@ -16,6 +16,7 @@ import type { EditorialList } from "@/src/data/types";
 import { usePublishedLists } from "@/src/hooks/useEditorial";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { useTabNavigation } from "@/src/lib/navigation";
+import { shelfHadLists } from "@/src/lib/shelfHint";
 import { radius, spacing } from "@/src/theme/colors";
 import { EditorialCard } from "./EditorialCard";
 import { ListCover, listMeta, SeenProgress, useSeenCount } from "./parts";
@@ -26,9 +27,12 @@ export function EditorialHero() {
   const { hydrated, colors } = useTheme();
   const { showTab } = useTabNavigation();
   if (!ready) {
-    // Reserve the space while the shelf loads (not in the static HTML, which
-    // can't know whether there is anything to show).
-    return hydrated ? <Skeleton height={isPhone ? 420 : 320} style={{ marginTop: spacing.sm, borderRadius: radius.lg }} /> : null;
+    // Hold the space while the shelf loads only if it had lists the last time
+    // this device saw it, so the films below don't jump when it turns out to be
+    // empty. Never in the static HTML, which can't know.
+    return hydrated && shelfHadLists() ? (
+      <Skeleton height={isPhone ? 420 : 320} style={{ marginTop: spacing.sm, borderRadius: radius.lg }} testID="editors-choice-loading" />
+    ) : null;
   }
   if (!lists.length) return null;
   const [lead, ...rest] = lists;

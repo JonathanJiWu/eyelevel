@@ -100,9 +100,9 @@ export function Notice({ tone = "info", children, icon }: { tone?: "info" | "war
   );
 }
 
-export function Skeleton({ width, height, style }: { width?: number | `${number}%`; height: number; style?: StyleProp<ViewStyle> }) {
+export function Skeleton({ width, height, style, testID }: { width?: number | `${number}%`; height: number; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { colors } = useTheme();
-  return <View style={[{ width: width ?? "100%", height, borderRadius: radius.sm, backgroundColor: colors.skeleton }, style]} />;
+  return <View style={[{ width: width ?? "100%", height, borderRadius: radius.sm, backgroundColor: colors.skeleton }, style]} testID={testID} />;
 }
 
 const styles = StyleSheet.create({

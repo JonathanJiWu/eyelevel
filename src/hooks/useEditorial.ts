@@ -14,6 +14,7 @@ import {
 import type { EditorialList } from "@/src/data/types";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { rememberShelf } from "@/src/lib/shelfHint";
 
 interface Shelf {
   ready: boolean;
@@ -37,16 +38,20 @@ export function usePublishedLists(): Shelf {
       getFirebase().db,
       (lists) => {
         lastShelf = lists;
+        rememberShelf(lists.length > 0);
         setState({ ready: true, lists, error: null });
       },
-      (e) =>
+      (e) => {
         // Until the database rules that include Editor's Choice are published,
         // reading the shelf is refused: show it as empty, not as broken.
+        const refused = errorCode(e) === "permission-denied";
+        if (refused) rememberShelf(false);
         setState(
-          errorCode(e) === "permission-denied"
+          refused
             ? { ready: true, lists: [], error: null }
             : { ready: true, lists: lastShelf ?? [], error: friendlyError(e, "Couldn't load Editor's Choice.") },
-        ),
+        );
+      },
     );
   }, []);
   return state;
