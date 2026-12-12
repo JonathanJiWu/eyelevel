@@ -16,12 +16,15 @@ import { lookupApi } from "@/src/lib/api";
 import { titleCase } from "@/src/lib/text";
 import {
   CERTIFICATIONS,
+  DECADE_OPTIONS,
   DEFAULT_WATCH_REGION,
   defaultFilters,
+  discoverLimitMessage,
   FILTER_LIMITS,
   isProvidersFilter,
   maxYear,
   MIN_YEAR,
+  normalizeFilters,
   PERSON_ROLES,
   RATING_OPTIONS,
   RUNTIME_OPTIONS,
@@ -36,9 +39,19 @@ import { fonts } from "@/src/theme/fonts";
 import { LookupField } from "./LookupField";
 import { JustWatchCredit } from "./WhereToWatch";
 
-const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930];
+/** Era chips, newest first, the silent era last. */
+const ERAS = [...DECADE_OPTIONS].reverse();
 /** Shown first in the country list; the rest are one tap away. */
 const FEATURED_COUNTRIES = ["US", "GB", "FR", "IT", "JP", "KR", "DE", "ES", "HK", "CN", "TW", "IN", "IR", "SE", "DK", "MX", "BR", "AR"];
+/** Languages shown before "Show all languages". */
+const FEATURED_LANGUAGES = 12;
+/** Other words people search languages by (TMDB names Chinese as Mandarin and Cantonese). */
+const LANGUAGE_ALIASES: Record<string, string[]> = { zh: ["chinese"], cn: ["chinese"], fa: ["farsi"] };
+
+/** `list` with `value` added (up to `max` values) or removed. */
+function toggled<T>(list: T[], value: T, max = Number.POSITIVE_INFINITY): T[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value].slice(0, max);
+}
 
 function Section({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) {
   const { colors } = useTheme();
@@ -159,20 +172,25 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
     set({ companies: draft.companies.includes(id) ? draft.companies.filter((c) => c !== id) : [...draft.companies, id].slice(0, FILTER_LIMITS.companies) });
   };
 
+  // Collapsed lists still show every chosen value.
   const shownLanguages = useMemo(() => {
     const q = languageQuery.trim().toLowerCase();
-    const list = q ? languages.filter((l) => l.name.toLowerCase().includes(q) || l.code === q) : languages;
-    return showAllLanguages || q ? list : list.slice(0, 12);
-  }, [languages, showAllLanguages, languageQuery]);
+    if (q) return languages.filter((l) => l.name.toLowerCase().includes(q) || l.code === q || LANGUAGE_ALIASES[l.code]?.some((a) => a.includes(q)));
+    if (showAllLanguages) return languages;
+    const featured = languages.slice(0, FEATURED_LANGUAGES);
+    return [...featured, ...languages.filter((l) => draft.languages.includes(l.code) && !featured.includes(l))];
+  }, [languages, showAllLanguages, languageQuery, draft.languages]);
 
   const shownCountries = useMemo(() => {
     const q = countryQuery.trim().toLowerCase();
     if (q) return countries.filter((c) => c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q);
     if (showAllCountries) return countries;
     const featured = FEATURED_COUNTRIES.map((code) => countries.find((c) => c.code === code)).filter((c): c is (typeof countries)[number] => !!c);
-    const selected = draft.country && !FEATURED_COUNTRIES.includes(draft.country) ? countries.filter((c) => c.code === draft.country) : [];
-    return [...selected, ...featured];
-  }, [countries, showAllCountries, countryQuery, draft.country]);
+    const chosen = countries.filter((c) => draft.countries.includes(c.code) && !FEATURED_COUNTRIES.includes(c.code));
+    return [...chosen, ...featured];
+  }, [countries, showAllCountries, countryQuery, draft.countries]);
+
+  const tooBroad = discoverLimitMessage(draft);
 
   const extraThemes = draft.keywords.filter((id) => !suggestions.themes.some((t) => t.id === id));
   const extraStudios = draft.companies.filter((id) => !suggestions.studios.some((s) => s.id === id));
@@ -190,7 +208,8 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
       setYearError("“From” must be before “To”.");
       return;
     }
-    onApply({ ...draft, yearFrom: from, yearTo: to });
+    if (tooBroad) return;
+    onApply(normalizeFilters({ ...draft, yearFrom: from, yearTo: to }));
     onClose();
   };
 
@@ -201,9 +220,19 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
     setYearError(null);
   };
 
+  /** Typing a range replaces the decade chips. */
   const setYears = (from: string, to: string) => {
     setYearFrom(from);
     setYearTo(to);
+    setYearError(null);
+    if (draft.decades.length) set({ decades: [] });
+  };
+
+  /** Decade chips replace a typed range. */
+  const toggleDecade = (key: string) => {
+    set({ decades: toggled(draft.decades, key) });
+    setYearFrom("");
+    setYearTo("");
     setYearError(null);
   };
 
@@ -215,10 +244,13 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
       testID="filter-sheet"
       maxWidth={680}
       footer={
-        <>
-          <Button title="Reset" variant="outline" onPress={reset} testID="filters-reset" />
-          <Button title="Show results" onPress={apply} testID="filters-apply" />
-        </>
+        <View style={styles.footer}>
+          {tooBroad ? <Notice tone="danger">{tooBroad}</Notice> : null}
+          <View style={styles.footerButtons}>
+            <Button title="Reset" variant="outline" onPress={reset} testID="filters-reset" />
+            <Button title="Show results" onPress={apply} disabled={!!tooBroad} testID="filters-apply" />
+          </View>
+        </View>
       }
     >
       <Section title="Sort by">
@@ -328,18 +360,17 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         ) : null}
       </Section>
 
-      <Section title="Era">
+      <Section title="Era" hint="Choose any number of decades, or type a range of years.">
         <ChipRow>
-          {DECADES.map((d) => (
+          {ERAS.map((era) => (
             <Chip
-              key={d}
-              label={`${d}s`}
-              selected={yearFrom === String(d) && yearTo === String(d + 9)}
-              onPress={() => setYears(String(d), String(d + 9))}
-              testID={`decade-${d}`}
+              key={era.key}
+              label={era.label}
+              selected={draft.decades.includes(era.key)}
+              onPress={() => toggleDecade(era.key)}
+              testID={`decade-${era.from ?? "silent"}`}
             />
           ))}
-          <Chip label="Silent era" selected={yearFrom === "" && yearTo === "1929"} onPress={() => setYears("", "1929")} testID="decade-silent" />
         </ChipRow>
         <View style={styles.yearRow}>
           <View style={{ flex: 1 }}>
@@ -387,14 +418,20 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         />
       </Section>
 
-      <Section title="Country of origin">
+      <Section title="Country of origin" hint="Choose any number. Films from any of them match.">
         {showAllCountries ? (
           <TextField placeholder="Search countries" value={countryQuery} onChangeText={setCountryQuery} icon="search" accessibilityLabel="Search countries" />
         ) : null}
         <ChipRow>
-          <Chip label="Anywhere" selected={draft.country === null} onPress={() => set({ country: null })} testID="country-any" />
+          <Chip label="Anywhere" selected={!draft.countries.length} onPress={() => set({ countries: [] })} testID="country-any" />
           {shownCountries.map((c) => (
-            <Chip key={c.code} label={c.name} selected={draft.country === c.code} onPress={() => set({ country: c.code })} testID={`country-${c.code}`} />
+            <Chip
+              key={c.code}
+              label={c.name}
+              selected={draft.countries.includes(c.code)}
+              onPress={() => set({ countries: toggled(draft.countries, c.code, FILTER_LIMITS.countries) })}
+              testID={`country-${c.code}`}
+            />
           ))}
         </ChipRow>
         {countries.length > FEATURED_COUNTRIES.length ? (
@@ -408,17 +445,23 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         ) : null}
       </Section>
 
-      <Section title="Original language">
+      <Section title="Original language" hint="Choose any number. Films in any of them match.">
         {showAllLanguages ? (
           <TextField placeholder="Search languages" value={languageQuery} onChangeText={setLanguageQuery} icon="search" accessibilityLabel="Search languages" />
         ) : null}
         <ChipRow>
-          <Chip label="Any" selected={draft.language === null} onPress={() => set({ language: null })} testID="language-any" />
+          <Chip label="Any" selected={!draft.languages.length} onPress={() => set({ languages: [] })} testID="language-any" />
           {shownLanguages.map((l) => (
-            <Chip key={l.code} label={l.name} selected={draft.language === l.code} onPress={() => set({ language: l.code })} testID={`language-${l.code}`} />
+            <Chip
+              key={l.code}
+              label={l.name}
+              selected={draft.languages.includes(l.code)}
+              onPress={() => set({ languages: toggled(draft.languages, l.code, FILTER_LIMITS.languages) })}
+              testID={`language-${l.code}`}
+            />
           ))}
         </ChipRow>
-        {languages.length > 12 ? (
+        {languages.length > FEATURED_LANGUAGES ? (
           <Button
             title={showAllLanguages ? "Show fewer languages" : `Show all ${languages.length} languages`}
             variant="ghost"
@@ -456,19 +499,36 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         </ChipRow>
       </Section>
 
-      <Section title="Runtime">
+      <Section title="Runtime" hint="Choose one or more.">
         <ChipRow>
+          <Chip label="Any length" selected={!draft.runtimes.length} onPress={() => set({ runtimes: [] })} testID="runtime-any" />
           {RUNTIME_OPTIONS.map((r) => (
-            <Chip key={r.key} label={r.label} selected={draft.runtime === r.key} onPress={() => set({ runtime: r.key })} testID={`runtime-${r.key}`} />
+            <Chip
+              key={r.key}
+              label={r.label}
+              selected={draft.runtimes.includes(r.key)}
+              onPress={() => {
+                // Every length is the same as any length.
+                const runtimes = toggled(draft.runtimes, r.key);
+                set({ runtimes: runtimes.length === RUNTIME_OPTIONS.length ? [] : runtimes });
+              }}
+              testID={`runtime-${r.key}`}
+            />
           ))}
         </ChipRow>
       </Section>
 
-      <Section title="Age rating (US)">
+      <Section title="Age rating (US)" hint="Choose one or more.">
         <ChipRow>
-          <Chip label="Any" selected={draft.certification === null} onPress={() => set({ certification: null })} testID="cert-any" />
+          <Chip label="Any" selected={!draft.certifications.length} onPress={() => set({ certifications: [] })} testID="cert-any" />
           {CERTIFICATIONS.map((c) => (
-            <Chip key={c} label={c} selected={draft.certification === c} onPress={() => set({ certification: c })} testID={`cert-${c}`} />
+            <Chip
+              key={c}
+              label={c}
+              selected={draft.certifications.includes(c)}
+              onPress={() => set({ certifications: toggled<string>(draft.certifications, c) })}
+              testID={`cert-${c}`}
+            />
           ))}
         </ChipRow>
       </Section>
@@ -477,6 +537,8 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
 }
 
 const styles = StyleSheet.create({
+  footer: { flex: 1, gap: 10 },
+  footerButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
   section: { gap: 9, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   yearRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   personRow: { gap: 8, paddingBottom: 6 },

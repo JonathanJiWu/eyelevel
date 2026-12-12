@@ -20,7 +20,7 @@ Free in any browser, on a phone or a computer. Browse and search without an acco
 
 Open **[eyelevel-pi.vercel.app](https://eyelevel-pi.vercel.app)** and:
 
-- **Find something to watch.** Search by title, even with typos. Try a lens such as *Hidden gems* or *French New Wave*, or filter by director, cinematographer, decade, country, theme or studio.
+- **Find something to watch.** Search by title, even with typos. Try a lens such as *Hidden gems* or *French New Wave*, or filter by director, cinematographer, decade, country, theme or studio. Pick as many languages, countries, decades or age ratings as you like: *comedies in English, Japanese or Mandarin* is one search.
 - **See where it's streaming.** Every film shows where to stream, rent or buy it in your country. Turn on **On my services** to see only what you can watch tonight.
 - **Follow Editor's Choice.** Curated, ordered watchlists with a note on every film, in their own tab. The first two, *World War II in Cinema* and *The Coming-of-Age Canon*, are on their way.
 - **Keep watchlists.** Make as many lists as you like, mark films watched and rate them.
@@ -33,7 +33,7 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 ## Features
 
 - **Discover**: popular movies, fast search that matches partial titles and tolerates typos (*"interstelar"* finds *Interstellar*), and infinite scroll. Filters work together with a search and live in the URL, so results survive a reload and can be shared.
-- **Filters for cinephiles**: browse a filmography by **who made it** (director, cinematographer, composer, writer, editor or cast), and combine up to three people to find the films they made together. Include *or exclude* genres. Pick **themes and movements** (neo-noir, French New Wave, surrealism, black and white…), **studios** (A24, Studio Ghibli, Janus Films…), **country of origin**, decades back to the silent era, TMDB score, vote counts (*under 1k votes* for true obscurities), original language, runtime, US age rating and sort order.
+- **Filters for cinephiles**: browse a filmography by **who made it** (director, cinematographer, composer, writer, editor or cast), and combine up to three people to find the films they made together. Include *or exclude* genres. Pick **themes and movements** (neo-noir, French New Wave, surrealism, black and white…), **studios** (A24, Studio Ghibli, Janus Films…), **country of origin**, decades back to the silent era, TMDB score, vote counts (*under 1k votes* for true obscurities), original language, runtime, US age rating and sort order. Languages, countries, decades, runtimes and age ratings take several choices each: a film matches if it fits any of them, and different filters narrow each other (comedies × English, Japanese or Mandarin).
 - **Lenses**: one-tap programmes such as *Hidden gems*, *The canon*, *Neo-noir*, *Film noir*, *French New Wave*, *Studio Ghibli*, *A24*, *Silent era*, *New Hollywood*, *Korean cinema*, *Midnight movies*, *Under 90 minutes* and *Slow burn*.
 - **Movie pages**: poster, CinemaScope backdrop, score, runtime, age rating, genres, overview, trailer and recommendations, with full credits (director, writers, cinematographer, composer, editor and cast), themes and studios. Every name is a link: tap a cinematographer to see everything they shot.
 - **Where to watch**: every movie page shows where the film is streaming, free, for rent or for sale in your country, with your own services first. Pick your country and streaming services once (in your profile, or on the device when signed out) and turn on **On my services** to browse, search and filter only what you can watch tonight. Watchlists show which saved films are on your services and can hide the rest. Availability comes from JustWatch through TMDB.
@@ -73,7 +73,7 @@ Server routes (all read-only, cached and rate limited):
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `country`, `yearFrom`, `votesMax`, `providers=8,337` with `watchRegion=US`…); paged, or by cursor when a filter needs per-film details |
+| `GET /api/movies/discover` | Browse with filters, using the same parameters as the page URL (`people=525-director`, `exclude=878`, `keywords`, `companies`, `language=en,ja,zh`, `country=JP,KR`, `decades=1970s,1990s`, `certification=G,R`, `runtime=short,long`, `yearFrom`, `votesMax`, `providers=8,337` with `watchRegion=US`…); paged, or by cursor when a filter needs per-film details or several TMDB queries merged in order |
 | `GET /api/movies/search?q=` | Text search, with the same filters |
 | `GET /api/movie/:id` | Full details, credits, themes, studios, trailer and recommendations |
 | `GET /api/people/search?q=` / `keywords/search` / `companies/search` | Name lookups for the *who made it*, theme and studio filters |

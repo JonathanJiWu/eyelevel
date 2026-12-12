@@ -88,6 +88,18 @@ test.describe("cinephile filters", () => {
     await expect(card(page, "Parasite")).toBeVisible();
     await expect(card(page, "Oldboy")).toBeVisible();
 
+    // A second country adds its films (TMDB takes one country per query; the server merges them).
+    await page.getByTestId("open-filters").click();
+    await sheet.getByTestId("country-JP").click();
+    await sheet.getByTestId("filters-apply").click();
+    await expect(page).toHaveURL(/country=JP(,|%2C)KR/);
+    await expect(page.getByRole("heading", { name: "Made in Japan or South Korea" })).toBeVisible();
+    await expect(card(page, "Parasite")).toBeVisible();
+    await expect(card(page, "Spirited Away")).toBeVisible();
+    await expect(card(page, "Amélie")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove filter Made in Japan" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove filter Made in South Korea" })).toBeVisible();
+
     await page.getByTestId("open-filters").click();
     await sheet.getByTestId("country-any").click();
     await sheet.getByTestId("studio-search").fill("ghibli");

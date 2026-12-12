@@ -1,17 +1,31 @@
 import {
   countActiveFilters,
   defaultFilters,
+  discoverLimitMessage,
   FilterValidationError,
   filtersToParams,
   hasActiveCriteria,
   matchesMovieFacts,
+  matchesYears,
+  MAX_DISCOVER_QUERIES,
   needsMovieFacts,
+  normalizeFilters,
   parseFilters,
   personFilterLabel,
   sameFilters,
   searchNeedsAggregation,
-  toTmdbDiscoverParams,
+  toTmdbDiscoverQueries,
+  yearRanges,
+  type DiscoverQuery,
+  type MovieFilters,
 } from "@/src/lib/filters";
+
+/** The TMDB query for filters that need just one. */
+function single(filters: MovieFilters): DiscoverQuery {
+  const queries = toTmdbDiscoverQueries(filters);
+  expect(queries).toHaveLength(1);
+  return queries[0];
+}
 
 describe("parseFilters / filtersToParams", () => {
   it("round-trips every filter through URL params", () => {
@@ -23,9 +37,9 @@ describe("parseFilters / filtersToParams", () => {
       yearTo: 1999,
       ratingMin: 7,
       votesMin: 1000,
-      language: "en",
-      runtime: "medium" as const,
-      certification: "PG-13",
+      languages: ["zh", "en", "ja"],
+      runtimes: ["long" as const, "short" as const],
+      certifications: ["R", "PG"],
       sort: "rating" as const,
     };
     const params = filtersToParams(filters);
@@ -36,9 +50,9 @@ describe("parseFilters / filtersToParams", () => {
       yearTo: "1999",
       ratingMin: "7",
       votesMin: "1000",
-      language: "en",
-      runtime: "medium",
-      certification: "PG-13",
+      language: "en,ja,zh",
+      runtime: "short,long",
+      certification: "PG,R",
       sort: "rating",
     });
     const parsed = parseFilters(new URLSearchParams(params), { strict: true });
@@ -58,8 +72,13 @@ describe("parseFilters / filtersToParams", () => {
       { ratingMin: "11" },
       { votesMin: "-1" },
       { language: "eng" },
+      { language: "en,eng" },
+      { language: "en,fr,de,it,es,pt,ja,ko,zh,cn,hi" },
       { runtime: "huge" },
+      { runtime: "short,huge" },
       { certification: "X" },
+      { certification: "PG,X" },
+      { decades: "1925s" },
       { sort: "random" },
       { genreMode: "some" },
     ];
@@ -81,6 +100,20 @@ describe("parseFilters / filtersToParams", () => {
     expect(parseFilters({ genres: ["28,28,12"] }).genres).toEqual([28, 12]);
   });
 
+  it("reads several values per list filter, and the single values of older links", () => {
+    const parsed = parseFilters({ language: "ja|en,ja", country: "kr,JP", certification: "R,G", runtime: "long,short", decades: "1990s,silent" }, { strict: true });
+    expect(parsed.languages).toEqual(["en", "ja"]);
+    expect(parsed.countries).toEqual(["JP", "KR"]);
+    expect(parsed.certifications).toEqual(["G", "R"]);
+    expect(parsed.runtimes).toEqual(["short", "long"]);
+    expect(parsed.decades).toEqual(["silent", "1990s"]);
+    const old = parseFilters({ language: "fr", country: "IT", certification: "PG-13", runtime: "medium" }, { strict: true });
+    expect([old.languages, old.countries, old.certifications, old.runtimes]).toEqual([["fr"], ["IT"], ["PG-13"], ["medium"]]);
+    // "any" (older links) and every length at once mean no length filter.
+    expect(parseFilters({ runtime: "any" }, { strict: true }).runtimes).toEqual([]);
+    expect(parseFilters({ runtime: "short,medium,long" }, { strict: true }).runtimes).toEqual([]);
+  });
+
   it("round-trips the cinephile filters", () => {
     const filters = {
       ...defaultFilters(),
@@ -88,7 +121,8 @@ describe("parseFilters / filtersToParams", () => {
       excludeGenres: [27, 16],
       votesMin: 50,
       votesMax: 1000,
-      country: "JP",
+      countries: ["KR", "JP"],
+      decades: ["2000s", "1960s"],
       keywords: [207268, 9807],
       keywordMode: "all" as const,
       companies: [41077, 10342],
@@ -101,9 +135,10 @@ describe("parseFilters / filtersToParams", () => {
     expect(params).toEqual({
       genres: "18",
       exclude: "16,27",
+      decades: "1960s,2000s",
       votesMin: "50",
       votesMax: "1000",
-      country: "JP",
+      country: "JP,KR",
       keywords: "9807,207268",
       keywordMode: "all",
       companies: "10342,41077",
@@ -117,6 +152,7 @@ describe("parseFilters / filtersToParams", () => {
   it("validates the cinephile filters", () => {
     const bad: Record<string, string>[] = [
       { country: "JPN" },
+      { country: "JP,JPN" },
       { keywords: "1,2,3,4,5,6" },
       { companies: "x" },
       { people: "525-auteur" },
@@ -131,7 +167,7 @@ describe("parseFilters / filtersToParams", () => {
     }
     // Lenient parsing normalizes and drops what it can't use.
     const lenient = parseFilters({ country: "jp", people: "525,525-director,525", genres: "18", exclude: "18,27", votesMin: "5000", votesMax: "1000" });
-    expect(lenient.country).toBe("JP");
+    expect(lenient.countries).toEqual(["JP"]);
     expect(lenient.people).toEqual([
       { id: 525, role: "any" },
       { id: 525, role: "director" },
@@ -142,14 +178,38 @@ describe("parseFilters / filtersToParams", () => {
 });
 
 describe("filter state helpers", () => {
+  it("puts list filters in URL order, whatever order they were picked in", () => {
+    const picked = {
+      ...defaultFilters(),
+      decades: ["1990s", "silent", "1970s"],
+      languages: ["zh", "en", "ja"],
+      countries: ["KR", "JP"],
+      runtimes: ["long", "short"],
+      certifications: ["R", "G"],
+    } as MovieFilters;
+    const normal = normalizeFilters(picked);
+    expect(normal).toMatchObject({
+      decades: ["silent", "1970s", "1990s"],
+      languages: ["en", "ja", "zh"],
+      countries: ["JP", "KR"],
+      runtimes: ["short", "long"],
+      certifications: ["G", "R"],
+    });
+    expect(sameFilters(normal, picked)).toBe(true);
+    expect(normal).toEqual(parseFilters(filtersToParams(picked)));
+    expect(normalizeFilters({ ...picked, runtimes: ["long", "medium", "short"] }).runtimes).toEqual([]);
+  });
+
   it("counts active criteria (sort excluded)", () => {
     expect(countActiveFilters(defaultFilters())).toBe(0);
-    expect(countActiveFilters({ ...defaultFilters(), genres: [1, 2], yearFrom: 2000, yearTo: 2001, language: "fr" })).toBe(3);
+    expect(countActiveFilters({ ...defaultFilters(), genres: [1, 2], yearFrom: 2000, yearTo: 2001, languages: ["fr", "it"] })).toBe(3);
+    // Decades and a typed range are one era criterion; several values of a filter count once.
+    expect(countActiveFilters({ ...defaultFilters(), decades: ["1970s", "1990s"], yearFrom: 1975, certifications: ["G", "PG"], runtimes: ["short"] })).toBe(3);
     expect(
       countActiveFilters({
         ...defaultFilters(),
         excludeGenres: [27],
-        country: "JP",
+        countries: ["JP", "KR"],
         keywords: [1, 2],
         companies: [3],
         votesMax: 1000,
@@ -168,11 +228,13 @@ describe("filter state helpers", () => {
     expect(searchNeedsAggregation({ ...defaultFilters(), genres: [18] })).toBe(true);
     expect(searchNeedsAggregation({ ...defaultFilters(), sort: "title" })).toBe(true);
     // Runtime and age rating also apply to text search (checked per movie).
-    expect(searchNeedsAggregation({ ...defaultFilters(), runtime: "short" })).toBe(true);
-    expect(searchNeedsAggregation({ ...defaultFilters(), certification: "R" })).toBe(true);
-    expect(needsMovieFacts({ ...defaultFilters(), genres: [18], sort: "rating" })).toBe(false);
-    expect(needsMovieFacts({ ...defaultFilters(), runtime: "long" })).toBe(true);
-    expect(needsMovieFacts({ ...defaultFilters(), certification: "PG" })).toBe(true);
+    expect(searchNeedsAggregation({ ...defaultFilters(), runtimes: ["short"] })).toBe(true);
+    expect(searchNeedsAggregation({ ...defaultFilters(), certifications: ["R"] })).toBe(true);
+    expect(searchNeedsAggregation({ ...defaultFilters(), languages: ["ja", "zh"] })).toBe(true);
+    expect(searchNeedsAggregation({ ...defaultFilters(), decades: ["1970s"] })).toBe(true);
+    expect(needsMovieFacts({ ...defaultFilters(), genres: [18], languages: ["fr"], decades: ["1960s"], sort: "rating" })).toBe(false);
+    expect(needsMovieFacts({ ...defaultFilters(), runtimes: ["long"] })).toBe(true);
+    expect(needsMovieFacts({ ...defaultFilters(), certifications: ["PG"] })).toBe(true);
   });
 
   it("matches themes, studios and country of origin from movie details", () => {
@@ -180,14 +242,15 @@ describe("filter state helpers", () => {
     const facts = { runtime: 120, certification: "R", keywordIds: [1, 2], companyIds: [41077], countries: ["US", "GB"] };
     expect(needsMovieFacts(f({ keywords: [1] }))).toBe(true);
     expect(needsMovieFacts(f({ companies: [1] }))).toBe(true);
-    expect(needsMovieFacts(f({ country: "US" }))).toBe(true);
+    expect(needsMovieFacts(f({ countries: ["US"] }))).toBe(true);
     expect(matchesMovieFacts(facts, f({ keywords: [1, 9] }))).toBe(true);
     expect(matchesMovieFacts(facts, f({ keywords: [1, 9], keywordMode: "all" }))).toBe(false);
     expect(matchesMovieFacts(facts, f({ keywords: [1, 2], keywordMode: "all" }))).toBe(true);
     expect(matchesMovieFacts(facts, f({ companies: [10342, 41077] }))).toBe(true);
     expect(matchesMovieFacts(facts, f({ companies: [10342] }))).toBe(false);
-    expect(matchesMovieFacts(facts, f({ country: "GB" }))).toBe(true);
-    expect(matchesMovieFacts(facts, f({ country: "FR" }))).toBe(false);
+    expect(matchesMovieFacts(facts, f({ countries: ["GB"] }))).toBe(true);
+    expect(matchesMovieFacts(facts, f({ countries: ["FR"] }))).toBe(false);
+    expect(matchesMovieFacts(facts, f({ countries: ["FR", "GB"] }))).toBe(true);
     expect(matchesMovieFacts({ runtime: 100, certification: null }, f({ keywords: [1] }))).toBe(false);
   });
 
@@ -200,31 +263,43 @@ describe("filter state helpers", () => {
   it("matches runtime buckets and age ratings; unknown values never match", () => {
     const f = (patch: Partial<ReturnType<typeof defaultFilters>>) => ({ ...defaultFilters(), ...patch });
     const movie = (runtime: number | null, certification: string | null = null) => ({ runtime, certification });
-    expect(matchesMovieFacts(movie(89), f({ runtime: "short" }))).toBe(true);
-    expect(matchesMovieFacts(movie(90), f({ runtime: "short" }))).toBe(false);
-    expect(matchesMovieFacts(movie(90), f({ runtime: "medium" }))).toBe(true);
-    expect(matchesMovieFacts(movie(150), f({ runtime: "medium" }))).toBe(true);
-    expect(matchesMovieFacts(movie(151), f({ runtime: "medium" }))).toBe(false);
-    expect(matchesMovieFacts(movie(151), f({ runtime: "long" }))).toBe(true);
-    expect(matchesMovieFacts(movie(null), f({ runtime: "long" }))).toBe(false);
+    expect(matchesMovieFacts(movie(89), f({ runtimes: ["short"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(90), f({ runtimes: ["short"] }))).toBe(false);
+    expect(matchesMovieFacts(movie(90), f({ runtimes: ["medium"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(150), f({ runtimes: ["medium"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(151), f({ runtimes: ["medium"] }))).toBe(false);
+    expect(matchesMovieFacts(movie(151), f({ runtimes: ["long"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(null), f({ runtimes: ["long"] }))).toBe(false);
     expect(matchesMovieFacts(movie(null), f({}))).toBe(true);
-    expect(matchesMovieFacts(movie(120, "PG-13"), f({ certification: "PG-13" }))).toBe(true);
-    expect(matchesMovieFacts(movie(120, "PG"), f({ certification: "PG-13" }))).toBe(false);
-    expect(matchesMovieFacts(movie(120, null), f({ certification: "R" }))).toBe(false);
-    expect(matchesMovieFacts(movie(160, "R"), f({ runtime: "long", certification: "R" }))).toBe(true);
-    expect(matchesMovieFacts(movie(100, "R"), f({ runtime: "long", certification: "R" }))).toBe(false);
+    expect(matchesMovieFacts(movie(120, "PG-13"), f({ certifications: ["PG-13"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(120, "PG"), f({ certifications: ["PG-13"] }))).toBe(false);
+    expect(matchesMovieFacts(movie(120, null), f({ certifications: ["R"] }))).toBe(false);
+    expect(matchesMovieFacts(movie(160, "R"), f({ runtimes: ["long"], certifications: ["R"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(100, "R"), f({ runtimes: ["long"], certifications: ["R"] }))).toBe(false);
+    // Several values: any of them.
+    expect(matchesMovieFacts(movie(89), f({ runtimes: ["short", "long"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(120), f({ runtimes: ["short", "long"] }))).toBe(false);
+    expect(matchesMovieFacts(movie(170), f({ runtimes: ["short", "long"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(120, "PG"), f({ certifications: ["PG", "PG-13"] }))).toBe(true);
+    expect(matchesMovieFacts(movie(120, "R"), f({ certifications: ["PG", "PG-13"] }))).toBe(false);
   });
 });
 
-describe("toTmdbDiscoverParams", () => {
+describe("toTmdbDiscoverQueries", () => {
   it("maps combined filters to TMDB discover parameters", () => {
-    const params = toTmdbDiscoverParams(
-      { ...defaultFilters(), genres: [28, 12], genreMode: "any", yearFrom: 1990, yearTo: 1999, ratingMin: 7, language: "ja", runtime: "long", certification: "PG" },
-      3,
-    );
+    const params = single({
+      ...defaultFilters(),
+      genres: [28, 12],
+      genreMode: "any",
+      yearFrom: 1990,
+      yearTo: 1999,
+      ratingMin: 7,
+      languages: ["ja"],
+      runtimes: ["long"],
+      certifications: ["PG"],
+    });
     expect(params).toMatchObject({
       include_adult: false,
-      page: 3,
       sort_by: "popularity.desc",
       with_genres: "28|12",
       "primary_release_date.gte": "1990-01-01",
@@ -240,10 +315,7 @@ describe("toTmdbDiscoverParams", () => {
   });
 
   it("maps the cinephile filters to TMDB discover parameters", () => {
-    const params = toTmdbDiscoverParams(
-      { ...defaultFilters(), excludeGenres: [27, 16], country: "FR", keywords: [1, 2], companies: [41077, 10342], votesMax: 1000 },
-      1,
-    );
+    const params = single({ ...defaultFilters(), excludeGenres: [27, 16], countries: ["FR"], keywords: [1, 2], companies: [41077, 10342], votesMax: 1000 });
     expect(params).toMatchObject({
       without_genres: "27,16",
       with_origin_country: "FR",
@@ -251,33 +323,102 @@ describe("toTmdbDiscoverParams", () => {
       with_companies: "41077|10342",
       "vote_count.lte": 1000,
     });
-    expect(toTmdbDiscoverParams({ ...defaultFilters(), keywords: [1, 2], keywordMode: "all" }, 1).with_keywords).toBe("1,2");
+    expect(single({ ...defaultFilters(), keywords: [1, 2], keywordMode: "all" }).with_keywords).toBe("1,2");
   });
 
   it("keeps automatic vote floors below a lesser-known cap and honors an explicit range", () => {
-    const capped = toTmdbDiscoverParams({ ...defaultFilters(), sort: "rating", votesMax: 100 }, 1);
+    const capped = single({ ...defaultFilters(), sort: "rating", votesMax: 100 });
     expect(capped["vote_count.gte"]).toBe(50);
     expect(capped["vote_count.lte"]).toBe(100);
-    const range = toTmdbDiscoverParams({ ...defaultFilters(), sort: "rating", ratingMin: 7.2, votesMin: 50, votesMax: 1500 }, 1);
+    const range = single({ ...defaultFilters(), sort: "rating", ratingMin: 7.2, votesMin: 50, votesMax: 1500 });
     expect(range["vote_count.gte"]).toBe(50);
     expect(range["vote_count.lte"]).toBe(1500);
   });
 
   it("uses AND for 'match all genres'", () => {
-    expect(toTmdbDiscoverParams({ ...defaultFilters(), genres: [28, 12], genreMode: "all" }, 1).with_genres).toBe("28,12");
+    expect(single({ ...defaultFilters(), genres: [28, 12], genreMode: "all" }).with_genres).toBe("28,12");
   });
 
   it("adds vote floors so rating/oldest sorts aren't dominated by obscure titles", () => {
-    expect(toTmdbDiscoverParams({ ...defaultFilters(), sort: "rating" }, 1)["vote_count.gte"]).toBe(200);
-    expect(toTmdbDiscoverParams({ ...defaultFilters(), sort: "oldest" }, 1)["vote_count.gte"]).toBe(10);
-    expect(toTmdbDiscoverParams({ ...defaultFilters(), sort: "rating", votesMin: 10000 }, 1)["vote_count.gte"]).toBe(10000);
+    expect(single({ ...defaultFilters(), sort: "rating" })["vote_count.gte"]).toBe(200);
+    expect(single({ ...defaultFilters(), sort: "oldest" })["vote_count.gte"]).toBe(10);
+    expect(single({ ...defaultFilters(), sort: "rating", votesMin: 10000 })["vote_count.gte"]).toBe(10000);
   });
 
   it("caps 'newest' at today so unreleased placeholder entries are excluded", () => {
-    const params = toTmdbDiscoverParams({ ...defaultFilters(), sort: "newest" }, 1);
+    const params = single({ ...defaultFilters(), sort: "newest" });
     expect(params.sort_by).toBe("primary_release_date.desc");
     expect(params["primary_release_date.lte"]).toBe(new Date().toISOString().slice(0, 10));
-    const past = toTmdbDiscoverParams({ ...defaultFilters(), sort: "newest", yearTo: 1980 }, 1);
+    const past = single({ ...defaultFilters(), sort: "newest", yearTo: 1980 });
     expect(past["primary_release_date.lte"]).toBe("1980-12-31");
+  });
+
+  it("asks for any of several languages in one query", () => {
+    expect(single({ ...defaultFilters(), languages: ["zh", "en", "ja"] }).with_original_language).toBe("en|ja|zh");
+  });
+
+  it("keeps adjacent decades and lengths in one range, and splits separate ones", () => {
+    const adjacent = single({ ...defaultFilters(), decades: ["1980s", "1970s"] });
+    expect(adjacent).toMatchObject({ "primary_release_date.gte": "1970-01-01", "primary_release_date.lte": "1989-12-31" });
+    const separate = toTmdbDiscoverQueries({ ...defaultFilters(), decades: ["silent", "1970s", "1990s"] });
+    expect(separate.map((q) => [q["primary_release_date.gte"], q["primary_release_date.lte"]])).toEqual([
+      [undefined, "1929-12-31"],
+      ["1970-01-01", "1979-12-31"],
+      ["1990-01-01", "1999-12-31"],
+    ]);
+    expect(single({ ...defaultFilters(), runtimes: ["short", "medium"] })).toMatchObject({ "with_runtime.lte": 150 });
+    expect(single({ ...defaultFilters(), runtimes: ["short", "medium"] })).not.toHaveProperty("with_runtime.gte");
+    const lengths = toTmdbDiscoverQueries({ ...defaultFilters(), runtimes: ["long", "short"] });
+    expect(lengths.map((q) => [q["with_runtime.gte"], q["with_runtime.lte"]])).toEqual([
+      [undefined, 89],
+      [151, undefined],
+    ]);
+  });
+
+  it("asks for one age rating and one country per query, combining every choice", () => {
+    const ratings = toTmdbDiscoverQueries({ ...defaultFilters(), certifications: ["R", "G"] });
+    expect(ratings.map((q) => [q.certification_country, q.certification])).toEqual([
+      ["US", "G"],
+      ["US", "R"],
+    ]);
+    const queries = toTmdbDiscoverQueries({ ...defaultFilters(), genres: [35], countries: ["KR", "JP"], decades: ["1960s", "2000s"] });
+    expect(queries).toHaveLength(4);
+    for (const q of queries) expect(q.with_genres).toBe("35");
+    expect(queries.map((q) => `${q.with_origin_country} ${q["primary_release_date.gte"]}`).sort()).toEqual([
+      "JP 1960-01-01",
+      "JP 2000-01-01",
+      "KR 1960-01-01",
+      "KR 2000-01-01",
+    ]);
+  });
+
+  it("narrows decades to a typed range, and finds nothing when they don't overlap", () => {
+    expect(yearRanges({ decades: ["1970s", "1990s"], yearFrom: 1975, yearTo: null })).toEqual([
+      { from: 1975, to: 1979 },
+      { from: 1990, to: 1999 },
+    ]);
+    expect(toTmdbDiscoverQueries({ ...defaultFilters(), decades: ["1970s"], yearFrom: 2000 })).toEqual([]);
+    const newest = toTmdbDiscoverQueries({ ...defaultFilters(), decades: ["1990s", "2020s"], sort: "newest" });
+    const today = new Date().toISOString().slice(0, 10);
+    expect(newest.map((q) => q["primary_release_date.lte"])).toEqual(["1999-12-31", today < "2029-12-31" ? today : "2029-12-31"]);
+  });
+
+  it("matches release years against decades and a typed range", () => {
+    const f = { decades: ["silent", "1990s"], yearFrom: null, yearTo: null };
+    expect(matchesYears(1915, f)).toBe(true);
+    expect(matchesYears(1929, f)).toBe(true);
+    expect(matchesYears(1930, f)).toBe(false);
+    expect(matchesYears(1994, f)).toBe(true);
+    expect(matchesYears(null, f)).toBe(false);
+    expect(matchesYears(null, { decades: [], yearFrom: null, yearTo: null })).toBe(true);
+    expect(matchesYears(1992, { decades: ["1990s"], yearFrom: 1995, yearTo: null })).toBe(false);
+  });
+
+  it("refuses browsing combinations that need too many queries (but not filmographies)", () => {
+    expect(discoverLimitMessage({ ...defaultFilters(), countries: ["US", "FR"], certifications: ["G", "R"] })).toBeNull();
+    const broad = { ...defaultFilters(), countries: ["US", "GB", "FR", "IT", "JP"], certifications: ["G", "PG", "R"], decades: ["1950s", "1970s"] };
+    expect(toTmdbDiscoverQueries(broad).length).toBeGreaterThan(MAX_DISCOVER_QUERIES);
+    expect(discoverLimitMessage(broad)).toMatch(/too broad/);
+    expect(discoverLimitMessage({ ...broad, people: [{ id: 525, role: "director" as const }] })).toBeNull();
   });
 });

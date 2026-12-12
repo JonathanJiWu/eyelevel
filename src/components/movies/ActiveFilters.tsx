@@ -8,7 +8,7 @@ import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useProvidersLabel } from "@/src/hooks/useWatch";
 import { titleCase } from "@/src/lib/text";
 import {
-  countActiveFilters,
+  DECADE_OPTIONS,
   DEFAULT_FILTERS,
   defaultFilters,
   isProvidersFilter,
@@ -56,6 +56,9 @@ export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; on
   for (const id of filters.companies) {
     chips.push({ key: `c${id}`, label: labels.company(id) ?? `Studio #${id}`, clear: { companies: filters.companies.filter((c) => c !== id) } });
   }
+  for (const decade of DECADE_OPTIONS.filter((o) => filters.decades.includes(o.key))) {
+    chips.push({ key: `d${decade.key}`, label: decade.label, clear: { decades: filters.decades.filter((d) => d !== decade.key) } });
+  }
   if (filters.yearFrom !== null || filters.yearTo !== null) {
     const label =
       filters.yearFrom !== null && filters.yearTo !== null
@@ -67,8 +70,12 @@ export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; on
           : `Until ${filters.yearTo}`;
     chips.push({ key: "year", label, clear: { yearFrom: null, yearTo: null } });
   }
-  if (filters.country) chips.push({ key: "country", label: `Made in ${countryName(filters.country)}`, clear: { country: null } });
-  if (filters.language) chips.push({ key: "lang", label: languageName(filters.language) ?? filters.language, clear: { language: null } });
+  for (const code of filters.countries) {
+    chips.push({ key: `country-${code}`, label: `Made in ${countryName(code)}`, clear: { countries: filters.countries.filter((c) => c !== code) } });
+  }
+  for (const code of filters.languages) {
+    chips.push({ key: `lang-${code}`, label: languageName(code) ?? code, clear: { languages: filters.languages.filter((l) => l !== code) } });
+  }
   if (filters.ratingMin !== null) chips.push({ key: "rating", label: `Score ${filters.ratingMin}+`, clear: { ratingMin: null } });
   if (filters.votesMin !== null) {
     chips.push({ key: "votes", label: VOTES_OPTIONS.find((v) => v.value === filters.votesMin)?.label ?? `${filters.votesMin}+ votes`, clear: { votesMin: null } });
@@ -76,8 +83,12 @@ export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; on
   if (filters.votesMax !== null) {
     chips.push({ key: "votesMax", label: VOTES_MAX_OPTIONS.find((v) => v.value === filters.votesMax)?.label ?? `Under ${filters.votesMax} votes`, clear: { votesMax: null } });
   }
-  if (filters.runtime !== "any") chips.push({ key: "runtime", label: RUNTIME_OPTIONS.find((r) => r.key === filters.runtime)?.label ?? "", clear: { runtime: "any" } });
-  if (filters.certification) chips.push({ key: "cert", label: `Rated ${filters.certification}`, clear: { certification: null } });
+  for (const runtime of RUNTIME_OPTIONS.filter((o) => filters.runtimes.includes(o.key))) {
+    chips.push({ key: `runtime-${runtime.key}`, label: runtime.label, clear: { runtimes: filters.runtimes.filter((r) => r !== runtime.key) } });
+  }
+  for (const rating of filters.certifications) {
+    chips.push({ key: `cert-${rating}`, label: `Rated ${rating}`, clear: { certifications: filters.certifications.filter((c) => c !== rating) } });
+  }
   // The toggle stands for the viewer's own services; any other set gets a chip.
   if (providersLabel && !(showToggle && onMine)) chips.push({ key: "providers", label: providersLabel, clear: { providers: [], watchRegion: null } });
 
@@ -106,7 +117,7 @@ export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; on
           onRemove={() => onChange({ ...filters, ...chip.clear })}
         />
       ))}
-      {countActiveFilters(filters) + (filters.sort !== DEFAULT_FILTERS.sort ? 1 : 0) > 1 ? (
+      {chips.length + (showToggle && onMine ? 1 : 0) > 1 ? (
         <Button title="Clear all" variant="ghost" size="sm" onPress={() => onChange(defaultFilters())} testID="filters-clear-all" />
       ) : null}
     </ScrollView>

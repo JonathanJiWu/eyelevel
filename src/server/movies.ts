@@ -4,12 +4,16 @@
 import { LruCache } from "@/src/lib/cache";
 import {
   DEFAULT_WATCH_REGION,
+  discoverLimitMessage,
+  FilterValidationError,
   matchesMovieFacts,
   matchesWatchProviders,
+  matchesYears,
   needsMovieFacts,
   needsWatchLookup,
   searchNeedsAggregation,
-  toTmdbDiscoverParams,
+  toTmdbDiscoverQueries,
+  type DiscoverQuery,
   type MovieFilters,
   type PersonFilter,
 } from "@/src/lib/filters";
@@ -37,6 +41,12 @@ export const FACT_LOOKUP_BUDGET = 60;
 const FACT_CONCURRENCY = 10;
 /** Highest `start` cursor accepted: the scan window plus room for fuzzy extras. */
 export const MAX_SEARCH_START = SEARCH_SCAN_PAGES * PAGE_SIZE + 100;
+/** How far results merged from several TMDB discover queries go. */
+export const MERGED_DISCOVER_LIMIT = 1000;
+/** Highest `start` cursor accepted by discover (filmographies and merged queries). */
+export const MAX_DISCOVER_START = Math.max(MAX_SEARCH_START, MERGED_DISCOVER_LIMIT);
+/** Upstream pages fetched at once while merging discover queries. */
+const MERGE_CONCURRENCY = 8;
 
 interface RawPage {
   page?: number;
@@ -54,11 +64,22 @@ function pageInfo(raw: RawPage) {
 /**
  * Browse with filters (TMDB discover). With people filters the candidates are
  * their filmographies instead (discover can't tell a director from a
- * producer), paged by cursor like filtered search.
+ * producer), paged by cursor like filtered search. Filters that TMDB can't
+ * combine in one query (several countries, age ratings, or separate decades
+ * or lengths) run as several queries, merged and paged by cursor too.
  */
 export async function discoverMovies(filters: MovieFilters, page: number, start: number | null = null): Promise<MoviePage> {
   if (filters.people.length) return peopleMovies(filters, null, page, start ?? (page - 1) * PAGE_SIZE);
-  const raw = await tmdbGet<RawPage>("/discover/movie", toTmdbDiscoverParams(filters, page), TTL.list);
+  const tooMany = discoverLimitMessage(filters);
+  if (tooMany) throw new FilterValidationError(tooMany);
+  const queries = toTmdbDiscoverQueries(filters);
+  if (!queries.length) return { page, totalPages: 0, totalResults: 0, results: [], mode: "discover", truncated: false, fuzzy: false };
+  if (queries.length > 1) {
+    // Decades and lengths split into ranges that don't overlap; countries and age ratings can.
+    const overlapping = filters.countries.length > 1 || filters.certifications.length > 1;
+    return mergedDiscover(queries, filters.sort, page, start ?? (page - 1) * PAGE_SIZE, overlapping);
+  }
+  const raw = await tmdbGet<RawPage>("/discover/movie", { ...queries[0], page }, TTL.list);
   const { totalPages, totalResults } = pageInfo(raw);
   return {
     page,
@@ -68,6 +89,99 @@ export async function discoverMovies(filters: MovieFilters, page: number, start:
     mode: "discover",
     truncated: Number(raw.total_pages) > MAX_UPSTREAM_PAGE,
     fuzzy: false,
+  };
+}
+
+/** Runs async tasks with at most `max` at a time. */
+function limiter(max: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active < max) active++;
+    else await new Promise<void>((resolve) => waiting.push(resolve)); // a finishing task hands over its slot
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
+/** One TMDB discover query, read page by page while merging. */
+interface DiscoverStream {
+  query: DiscoverQuery;
+  /** Fetched films not merged yet, in TMDB's order. */
+  buffer: MovieSummary[];
+  fetched: number;
+  /** Known once the first page is in. */
+  totalPages: number;
+  totalResults: number;
+  truncated: boolean;
+}
+
+/**
+ * Several discover queries merged into one list in the sort order, without
+ * duplicates (a film can match two queries, e.g. a co-production of two
+ * chosen countries). Paged by cursor: `start` is a position in the merged
+ * list, which is rebuilt from the top on each request (TMDB pages are cached).
+ * `overlapping`: whether a film can match more than one query, which makes
+ * the summed total an estimate.
+ */
+async function mergedDiscover(queries: DiscoverQuery[], sort: MovieFilters["sort"], page: number, start: number, overlapping: boolean): Promise<MoviePage> {
+  const order = movieOrder(sort);
+  const end = Math.min(start + PAGE_SIZE, MERGED_DISCOVER_LIMIT);
+  const limit = limiter(MERGE_CONCURRENCY);
+  const streams: DiscoverStream[] = queries.map((query) => ({ query, buffer: [], fetched: 0, totalPages: 1, totalResults: 0, truncated: false }));
+
+  /** Fetch a stream's next pages: as many as the rest of this request could need, a few at a time. */
+  const refill = async (stream: DiscoverStream, needed: number) => {
+    const from = stream.fetched + 1;
+    const to = Math.min(stream.totalPages, stream.fetched + Math.min(SCAN_BATCH, Math.max(1, Math.ceil(needed / PAGE_SIZE))));
+    const pages = await Promise.all(
+      Array.from({ length: to - from + 1 }, (_, i) => limit(() => tmdbGet<RawPage>("/discover/movie", { ...stream.query, page: from + i }, TTL.list))),
+    );
+    pages.forEach((raw, i) => {
+      if (from + i === 1) {
+        Object.assign(stream, pageInfo(raw));
+        stream.truncated = Number(raw.total_pages) > MAX_UPSTREAM_PAGE;
+      }
+      stream.buffer.push(...toMovieSummaries(raw.results));
+    });
+    stream.fetched = to;
+  };
+
+  const seen = new Set<number>();
+  const results: MovieSummary[] = [];
+  let position = 0;
+  while (position < end) {
+    // Streams that ran dry fetch more first, so every head is compared.
+    const dry = streams.filter((s) => !s.buffer.length && s.fetched < s.totalPages);
+    if (dry.length) await Promise.all(dry.map((s) => refill(s, end - position)));
+    let best: DiscoverStream | null = null;
+    for (const s of streams) if (s.buffer.length && (!best || order(s.buffer[0], best.buffer[0]) < 0)) best = s;
+    if (!best) break;
+    const movie = best.buffer.shift()!;
+    if (seen.has(movie.id)) continue;
+    seen.add(movie.id);
+    if (position >= start) results.push(movie);
+    position++;
+  }
+
+  const exhausted = streams.every((s) => !s.buffer.length && s.fetched >= s.totalPages);
+  // TMDB's counts add up, less any film found twice; exact once everything is merged.
+  const total = exhausted ? position : streams.reduce((sum, s) => sum + s.totalResults, 0);
+  return {
+    page,
+    totalPages: Math.max(page, Math.ceil(Math.min(total, MERGED_DISCOVER_LIMIT) / PAGE_SIZE)),
+    totalResults: total,
+    results,
+    mode: "discover",
+    truncated: streams.some((s) => s.truncated) || total > MERGED_DISCOVER_LIMIT,
+    fuzzy: false,
+    estimatedTotal: !exhausted && overlapping,
+    nextStart: exhausted || position >= MERGED_DISCOVER_LIMIT ? null : position,
   };
 }
 
@@ -83,37 +197,35 @@ function applyFilters(movies: MovieSummary[], filters: MovieFilters): MovieSumma
       if (filters.genreMode === "all" ? matches < filters.genres.length : matches === 0) return false;
     }
     if (filters.excludeGenres.length && filters.excludeGenres.some((g) => m.genreIds.includes(g))) return false;
-    if (filters.yearFrom !== null && (m.year === null || m.year < filters.yearFrom)) return false;
-    if (filters.yearTo !== null && (m.year === null || m.year > filters.yearTo)) return false;
+    if (!matchesYears(m.year, filters)) return false;
     if (filters.ratingMin !== null && m.voteAverage < filters.ratingMin) return false;
     if (filters.votesMin !== null && m.voteCount < filters.votesMin) return false;
     if (filters.votesMax !== null && m.voteCount > filters.votesMax) return false;
-    if (filters.language && m.originalLanguage !== filters.language) return false;
+    if (filters.languages.length && !(m.originalLanguage && filters.languages.includes(m.originalLanguage))) return false;
     return true;
   });
 }
 
-function sortMovies(movies: MovieSummary[], sort: MovieFilters["sort"]): MovieSummary[] {
+/** How a sort orders movies. TMDB's popularity stands in for "relevance" when browsing. */
+function movieOrder(sort: MovieFilters["sort"]): (a: MovieSummary, b: MovieSummary) => number {
   const byDate = (m: MovieSummary) => m.releaseDate ?? "";
-  const sorted = [...movies];
   switch (sort) {
-    case "popularity":
-      return sorted.sort((a, b) => b.popularity - a.popularity);
     case "rating":
-      return sorted.sort((a, b) => b.voteAverage - a.voteAverage || b.voteCount - a.voteCount);
+      return (a, b) => b.voteAverage - a.voteAverage || b.voteCount - a.voteCount;
     case "newest":
-      return sorted.sort((a, b) => byDate(b).localeCompare(byDate(a)));
+      return (a, b) => byDate(b).localeCompare(byDate(a));
     case "oldest":
-      return sorted.sort((a, b) => {
-        if (!a.releaseDate) return 1;
-        if (!b.releaseDate) return -1;
-        return byDate(a).localeCompare(byDate(b));
-      });
+      // Undated films last.
+      return (a, b) => (a.releaseDate && b.releaseDate ? a.releaseDate.localeCompare(b.releaseDate) : Number(!a.releaseDate) - Number(!b.releaseDate));
     case "title":
-      return sorted.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+      return (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
     default:
-      return sorted;
+      return (a, b) => b.popularity - a.popularity;
   }
+}
+
+function sortMovies(movies: MovieSummary[], sort: MovieFilters["sort"]): MovieSummary[] {
+  return sort === "relevance" ? [...movies] : [...movies].sort(movieOrder(sort));
 }
 
 /** Movie facts (runtime, US age rating). `null` = TMDB no longer has the movie. */

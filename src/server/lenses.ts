@@ -23,7 +23,7 @@ export const LENS_DEFINITIONS: LensDefinition[] = [
   { id: "french-new-wave", title: "French New Wave", blurb: "Jump cuts and Paris streets", keywords: ["french new wave"] },
   { id: "studio-ghibli", title: "Studio Ghibli", blurb: "Hand-drawn wonder", companies: ["Studio Ghibli"] },
   { id: "a24", title: "A24", blurb: "Modern indie touchstones", companies: ["A24"] },
-  { id: "silent-era", title: "Silent era", blurb: "Before the talkies", params: { yearTo: "1929", votesMin: "50", sort: "rating" } },
+  { id: "silent-era", title: "Silent era", blurb: "Before the talkies", params: { decades: "silent", votesMin: "50", sort: "rating" } },
   { id: "new-hollywood", title: "New Hollywood", blurb: "American auteurs, 1967–1982", params: { yearFrom: "1967", yearTo: "1982", country: "US", ratingMin: "7", sort: "rating" } },
   { id: "korean-cinema", title: "Korean cinema", blurb: "Thrillers, melodramas, masterpieces", params: { country: "KR", ratingMin: "7", sort: "rating" } },
   { id: "midnight-movies", title: "Midnight movies", blurb: "Cult favorites", keywords: ["cult film"] },

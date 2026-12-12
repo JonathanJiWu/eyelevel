@@ -38,7 +38,7 @@ import {
 } from "@/src/lib/filters";
 import { cleanSearchParams } from "@/src/lib/params";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
-import { titleCase } from "@/src/lib/text";
+import { orList, titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 import { shadow } from "@/src/theme/shadow";
@@ -159,8 +159,8 @@ export default function DiscoverScreen() {
           ? ["Theme", titleCase(labels.keyword(filters.keywords[0])!)]
           : single && filters.companies.length === 1 && labels.company(filters.companies[0])
             ? ["Studio", labels.company(filters.companies[0])!]
-            : single && filters.country
-              ? ["World cinema", `Made in ${countryName(filters.country)}`]
+            : single && filters.countries.length
+              ? ["World cinema", `Made in ${orList(filters.countries.map((c) => countryName(c) ?? c), "countries")}`]
               : single && providersLabel
                 ? ["Streaming tonight", providersLabel]
                 : hasActiveCriteria(filters)

@@ -79,6 +79,64 @@ test.describe("discovery", () => {
     await expect(page).not.toHaveURL(/genres=/);
   });
 
+  test("several languages, decades or age ratings find films matching any of them", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    await page.getByTestId("open-filters").click();
+    const sheet = page.getByTestId("filter-sheet");
+    // English, Japanese or Chinese (Mandarin) comedies.
+    await sheet.getByTestId("genre-35").click();
+    await sheet.getByTestId("language-en").click();
+    await sheet.getByTestId("language-ja").click();
+    await sheet.getByTestId("language-zh").click();
+    await sheet.getByTestId("filters-apply").click();
+    await expect(page).toHaveURL(/language=en(,|%2C)ja(,|%2C)zh/);
+    const active = page.getByTestId("active-filters");
+    for (const name of ["Comedy", "English", "Japanese", "Mandarin"]) await expect(active).toContainText(name);
+    await expect(card(page, "Forrest Gump")).toBeVisible();
+    await expect(card(page, "Parasite")).toHaveCount(0); // a Korean comedy
+    await expect(page.getByTestId("open-filters")).toHaveText(/Filters \(2\)/);
+
+    // Each language is its own chip: without English, the Japanese and Mandarin comedies remain.
+    await page.getByRole("button", { name: "Remove filter English" }).click();
+    await expect(page).toHaveURL(/language=ja(,|%2C)zh/);
+    await expect(card(page, "Tampopo")).toBeVisible();
+    await expect(card(page, "Eat Drink Man Woman")).toBeVisible();
+    await expect(card(page, "Forrest Gump")).toHaveCount(0);
+
+    // "Chinese" finds Mandarin and Cantonese in the language search.
+    await page.getByTestId("open-filters").click();
+    await sheet.getByRole("button", { name: /Show all \d+ languages/ }).click();
+    await sheet.getByLabel("Search languages").fill("chinese");
+    await expect(sheet.getByTestId("language-zh")).toBeVisible();
+    await expect(sheet.getByTestId("language-cn")).toBeVisible();
+    await expect(sheet.getByTestId("language-ja")).toHaveCount(0);
+
+    // Separate decades and several age ratings: the 1970s or the 1990s, rated G or R.
+    await sheet.getByTestId("filters-reset").click();
+    await sheet.getByTestId("decade-1970").click();
+    await sheet.getByTestId("decade-1990").click();
+    await sheet.getByTestId("cert-G").click();
+    await sheet.getByTestId("cert-R").click();
+    await sheet.getByTestId("filters-apply").click();
+    await expect(page).toHaveURL(/decades=1970s(,|%2C)1990s/);
+    await expect(page).toHaveURL(/certification=G(,|%2C)R/);
+    await expect(card(page, "The Godfather")).toBeVisible(); // 1972, R
+    await expect(card(page, "The Shawshank Redemption")).toBeVisible(); // 1994, R
+    await expect(card(page, "Toy Story")).toBeVisible(); // 1995, G
+    await expect(card(page, "Forrest Gump")).toHaveCount(0); // 1994, PG-13
+    await expect(card(page, "Inception")).toHaveCount(0); // 2010
+    for (const name of ["1970s", "1990s", "Rated G", "Rated R"]) await expect(active).toContainText(name);
+
+    // Typing a range replaces the decade chips.
+    await page.getByTestId("open-filters").click();
+    await sheet.getByTestId("year-from").fill("1980");
+    await sheet.getByTestId("filters-apply").click();
+    await expect(page).not.toHaveURL(/decades=/);
+    await expect(page).toHaveURL(/yearFrom=1980/);
+    expect(errors).toEqual([]);
+  });
+
   test("runtime and age rating filters also apply to text search", async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto("/");
@@ -93,10 +151,12 @@ test.describe("discovery", () => {
     await expect(page).toHaveURL(/runtime=long/);
     await expect(page.getByTestId("discover-empty")).toBeVisible();
 
+    // Lengths add up: 90–150 minutes or over 150.
     await page.getByTestId("open-filters").click();
     await sheet.getByTestId("runtime-medium").click();
     await sheet.getByTestId("cert-R").click();
     await sheet.getByTestId("filters-apply").click();
+    await expect(page).toHaveURL(/runtime=medium(,|%2C)long/);
     await expect(page).toHaveURL(/certification=R/);
     await expect(card(page, "The Matrix")).toBeVisible();
     await expect(card(page, "The Matrix Reloaded")).toBeVisible();
@@ -104,7 +164,7 @@ test.describe("discovery", () => {
     // A broad query: results beyond the first page keep loading (by cursor), without duplicates.
     await page.getByTestId("open-filters").click();
     await sheet.getByTestId("cert-any").click();
-    await sheet.getByTestId("runtime-long").click();
+    await sheet.getByTestId("runtime-medium").click(); // back to over 150 minutes only
     await sheet.getByTestId("filters-apply").click();
     await page.getByTestId("search-input").fill("the");
     await expect(card(page, "The Godfather")).toBeVisible();

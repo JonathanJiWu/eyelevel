@@ -1,11 +1,16 @@
 /**
  * Movie filter model shared by the client (UI + URL state) and the server
  * (validation + translation to TMDB query parameters).
+ *
+ * Every list filter takes several values. Within a filter a film matches any
+ * of them (genres and themes can ask for all instead; people must all
+ * match); different filters all apply. In URLs a list is comma-separated,
+ * e.g. `language=en,ja,zh`.
  */
 
 export type SortKey = "relevance" | "popularity" | "rating" | "newest" | "oldest" | "title";
 export type GenreMode = "any" | "all";
-export type RuntimeBucket = "any" | "short" | "medium" | "long";
+export type RuntimeBucket = "short" | "medium" | "long";
 /** What a person did on a film. "any" = cast or crew in any role. */
 export type PersonRole = "any" | "director" | "cast" | "writer" | "cinematography" | "composer" | "editor";
 
@@ -20,6 +25,9 @@ export interface MovieFilters {
   genreMode: GenreMode;
   /** Genres a movie must not have. */
   excludeGenres: number[];
+  /** Era chips (DECADE_OPTIONS keys, e.g. "1970s", "silent"): released in any of them. */
+  decades: string[];
+  /** A custom release-year range (applies together with `decades`). */
   yearFrom: number | null;
   yearTo: number | null;
   /** Minimum TMDB review score, 0-10. */
@@ -28,10 +36,10 @@ export interface MovieFilters {
   votesMin: number | null;
   /** Maximum number of TMDB votes, for lesser-known films. */
   votesMax: number | null;
-  /** ISO 639-1 original language code. */
-  language: string | null;
-  /** ISO 3166-1 country of origin, e.g. "JP". */
-  country: string | null;
+  /** ISO 639-1 original languages: in any of them. */
+  languages: string[];
+  /** ISO 3166-1 countries of origin, e.g. "JP": made in any of them. */
+  countries: string[];
   /** TMDB keyword ids: themes, movements, styles (e.g. neo-noir). */
   keywords: number[];
   keywordMode: GenreMode;
@@ -39,9 +47,10 @@ export interface MovieFilters {
   companies: number[];
   /** People who made the film; every one must match (in the given role). */
   people: PersonFilter[];
-  runtime: RuntimeBucket;
-  /** US age rating (certification), e.g. "PG-13". */
-  certification: string | null;
+  /** Lengths: in any of these buckets. */
+  runtimes: RuntimeBucket[];
+  /** US age ratings (certifications), e.g. "PG-13": rated any of them. */
+  certifications: string[];
   /**
    * TMDB watch provider ids: streaming on any of these services, with a
    * subscription or free (rentals and purchases don't count).
@@ -73,14 +82,21 @@ export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "title", label: "Title A–Z" },
 ];
 
+/** Length buckets, shortest first. */
 export const RUNTIME_OPTIONS: { key: RuntimeBucket; label: string; min?: number; max?: number }[] = [
-  { key: "any", label: "Any length" },
   { key: "short", label: "Under 90 min", max: 89 },
   { key: "medium", label: "90–150 min", min: 90, max: 150 },
   { key: "long", label: "Over 150 min", min: 151 },
 ];
 
+/** US age ratings, mildest first. */
 export const CERTIFICATIONS = ["G", "PG", "PG-13", "R", "NC-17"] as const;
+
+/** Era chips, oldest first: the silent era (everything before 1930), then decades. */
+export const DECADE_OPTIONS: { key: string; label: string; from: number | null; to: number }[] = [
+  { key: "silent", label: "Silent era", from: null, to: 1929 },
+  ...[1930, 1940, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map((d) => ({ key: `${d}s`, label: `${d}s`, from: d, to: d + 9 })),
+];
 
 export const RATING_OPTIONS = [null, 5, 6, 7, 8] as const;
 export const VOTES_OPTIONS: { value: number | null; label: string }[] = [
@@ -108,32 +124,55 @@ export const PERSON_ROLES: { key: PersonRole; label: string; credit: string }[] 
 ];
 
 /** Limits keep URLs and upstream queries reasonable. */
-export const FILTER_LIMITS = { genres: 10, excludeGenres: 10, keywords: 5, companies: 5, people: 3, providers: 20 } as const;
+export const FILTER_LIMITS = {
+  genres: 10,
+  excludeGenres: 10,
+  keywords: 5,
+  companies: 5,
+  people: 3,
+  providers: 20,
+  languages: 10,
+  countries: 10,
+} as const;
 
 export const DEFAULT_FILTERS: MovieFilters = Object.freeze({
   genres: [],
   genreMode: "any",
   excludeGenres: [],
+  decades: [],
   yearFrom: null,
   yearTo: null,
   ratingMin: null,
   votesMin: null,
   votesMax: null,
-  language: null,
-  country: null,
+  languages: [],
+  countries: [],
   keywords: [],
   keywordMode: "any",
   companies: [],
   people: [],
-  runtime: "any",
-  certification: null,
+  runtimes: [],
+  certifications: [],
   providers: [],
   watchRegion: null,
   sort: "relevance",
 }) as MovieFilters;
 
 export function defaultFilters(): MovieFilters {
-  return { ...DEFAULT_FILTERS, genres: [], excludeGenres: [], keywords: [], companies: [], people: [], providers: [] };
+  return {
+    ...DEFAULT_FILTERS,
+    genres: [],
+    excludeGenres: [],
+    decades: [],
+    languages: [],
+    countries: [],
+    keywords: [],
+    companies: [],
+    people: [],
+    runtimes: [],
+    certifications: [],
+    providers: [],
+  };
 }
 
 /** Every URL parameter the filters use (for clearing them from a URL). */
@@ -141,6 +180,7 @@ export const FILTER_PARAM_NAMES = [
   "genres",
   "genreMode",
   "exclude",
+  "decades",
   "yearFrom",
   "yearTo",
   "ratingMin",
@@ -160,7 +200,8 @@ export const FILTER_PARAM_NAMES = [
 ] as const;
 
 const SORT_KEYS = new Set<SortKey>(SORT_OPTIONS.map((o) => o.key));
-const RUNTIME_KEYS = new Set<RuntimeBucket>(RUNTIME_OPTIONS.map((o) => o.key));
+const RUNTIME_KEYS = RUNTIME_OPTIONS.map((o) => o.key);
+const DECADE_KEYS = DECADE_OPTIONS.map((o) => o.key);
 const ROLE_KEYS = new Set<PersonRole>(PERSON_ROLES.map((r) => r.key));
 
 export class FilterValidationError extends Error {
@@ -202,6 +243,31 @@ function parseIds(raw: string, name: string, max: number): number[] {
   return unique;
 }
 
+/** Comma (or pipe) separated 2-letter codes, de-duplicated and sorted. */
+function parseCodes(raw: string, name: string, kind: string, max: number, upperCase = false): string[] {
+  const codes = raw.split(/[,|]/).filter(Boolean);
+  if (codes.some((code) => !(upperCase ? /^[A-Za-z]{2}$/ : /^[a-z]{2}$/).test(code))) {
+    throw new FilterValidationError(`"${name}" must be 2-letter ${kind} codes.`);
+  }
+  const unique = Array.from(new Set(codes.map((code) => (upperCase ? code.toUpperCase() : code)))).sort();
+  if (unique.length > max) throw new FilterValidationError(`Select at most ${max} for "${name}".`);
+  return unique;
+}
+
+/** Comma (or pipe) separated choices from a fixed list, de-duplicated, in the list's order. */
+function parseChoices<T extends string>(raw: string, name: string, choices: readonly T[], ignore: string[] = []): T[] {
+  const picked = raw.split(/[,|]/).filter((part) => part && !ignore.includes(part));
+  if (picked.some((part) => !(choices as readonly string[]).includes(part))) {
+    throw new FilterValidationError(`"${name}" must be among ${choices.join(", ")}.`);
+  }
+  return choices.filter((choice) => picked.includes(choice));
+}
+
+/** `values` in the order of `order` (for stable URLs). */
+function inOrder<T>(order: readonly T[], values: readonly T[]): T[] {
+  return order.filter((value) => values.includes(value));
+}
+
 /**
  * Parse filters from URL search params (or expo-router params).
  * strict=true throws on invalid input (server); strict=false silently drops
@@ -232,6 +298,11 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
     if (!raw) return;
     if (raw !== "any" && raw !== "all") throw new FilterValidationError('"genreMode" must be "any" or "all".');
     filters.genreMode = raw;
+  });
+  attempt(() => {
+    const raw = read(source, "decades");
+    if (!raw) return;
+    filters.decades = parseChoices(raw, "decades", DECADE_KEYS);
   });
   attempt(() => {
     const raw = read(source, "yearFrom");
@@ -287,14 +358,12 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
   attempt(() => {
     const raw = read(source, "language");
     if (!raw) return;
-    if (!/^[a-z]{2}$/.test(raw)) throw new FilterValidationError('"language" must be a 2-letter ISO 639-1 code.');
-    filters.language = raw;
+    filters.languages = parseCodes(raw, "language", "ISO 639-1 language", FILTER_LIMITS.languages);
   });
   attempt(() => {
     const raw = read(source, "country");
     if (!raw) return;
-    if (!/^[A-Za-z]{2}$/.test(raw)) throw new FilterValidationError('"country" must be a 2-letter ISO 3166-1 code.');
-    filters.country = raw.toUpperCase();
+    filters.countries = parseCodes(raw, "country", "ISO 3166-1 country", FILTER_LIMITS.countries, true);
   });
   attempt(() => {
     const raw = read(source, "keywords");
@@ -330,16 +399,14 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
   attempt(() => {
     const raw = read(source, "runtime");
     if (!raw) return;
-    if (!RUNTIME_KEYS.has(raw as RuntimeBucket)) throw new FilterValidationError('"runtime" must be any, short, medium or long.');
-    filters.runtime = raw as RuntimeBucket;
+    // "any" is what older links used for no length filter. Every length is no filter too.
+    const runtimes = parseChoices(raw, "runtime", RUNTIME_KEYS, ["any"]);
+    filters.runtimes = runtimes.length === RUNTIME_KEYS.length ? [] : runtimes;
   });
   attempt(() => {
     const raw = read(source, "certification");
     if (!raw) return;
-    if (!(CERTIFICATIONS as readonly string[]).includes(raw)) {
-      throw new FilterValidationError(`"certification" must be one of ${CERTIFICATIONS.join(", ")}.`);
-    }
-    filters.certification = raw;
+    filters.certifications = parseChoices(raw, "certification", CERTIFICATIONS);
   });
   attempt(() => {
     const raw = read(source, "providers");
@@ -369,19 +436,20 @@ export function filtersToParams(filters: MovieFilters): Record<string, string> {
   if (filters.genres.length) params.genres = [...filters.genres].sort((a, b) => a - b).join(",");
   if (filters.genres.length > 1 && filters.genreMode !== "any") params.genreMode = filters.genreMode;
   if (filters.excludeGenres.length) params.exclude = [...filters.excludeGenres].sort((a, b) => a - b).join(",");
+  if (filters.decades.length) params.decades = inOrder(DECADE_KEYS, filters.decades).join(",");
   if (filters.yearFrom !== null) params.yearFrom = String(filters.yearFrom);
   if (filters.yearTo !== null) params.yearTo = String(filters.yearTo);
   if (filters.ratingMin !== null) params.ratingMin = String(filters.ratingMin);
   if (filters.votesMin !== null) params.votesMin = String(filters.votesMin);
   if (filters.votesMax !== null) params.votesMax = String(filters.votesMax);
-  if (filters.language) params.language = filters.language;
-  if (filters.country) params.country = filters.country;
+  if (filters.languages.length) params.language = [...filters.languages].sort().join(",");
+  if (filters.countries.length) params.country = [...filters.countries].sort().join(",");
   if (filters.keywords.length) params.keywords = [...filters.keywords].sort((a, b) => a - b).join(",");
   if (filters.keywords.length > 1 && filters.keywordMode !== "any") params.keywordMode = filters.keywordMode;
   if (filters.companies.length) params.companies = [...filters.companies].sort((a, b) => a - b).join(",");
   if (filters.people.length) params.people = filters.people.map((p) => `${p.id}-${p.role}`).join(",");
-  if (filters.runtime !== "any") params.runtime = filters.runtime;
-  if (filters.certification) params.certification = filters.certification;
+  if (filters.runtimes.length) params.runtime = inOrder(RUNTIME_KEYS, filters.runtimes).join(",");
+  if (filters.certifications.length) params.certification = inOrder<string>(CERTIFICATIONS, filters.certifications).join(",");
   if (filters.providers.length) {
     params.providers = [...filters.providers].sort((a, b) => a - b).join(",");
     if (filters.watchRegion) params.watchRegion = filters.watchRegion;
@@ -390,22 +458,38 @@ export function filtersToParams(filters: MovieFilters): Record<string, string> {
   return params;
 }
 
+/**
+ * The same filters with each list filter in its URL order (and all three
+ * lengths meaning any length), so the page reads the same before and after a
+ * reload: "Made in Japan or South Korea" whichever chip was picked first.
+ */
+export function normalizeFilters(filters: MovieFilters): MovieFilters {
+  return {
+    ...filters,
+    decades: inOrder(DECADE_KEYS, filters.decades),
+    languages: [...filters.languages].sort(),
+    countries: [...filters.countries].sort(),
+    runtimes: filters.runtimes.length === RUNTIME_KEYS.length ? [] : inOrder(RUNTIME_KEYS, filters.runtimes),
+    certifications: inOrder<string>(CERTIFICATIONS, filters.certifications),
+  };
+}
+
 /** Number of user-set filter criteria (sort excluded). */
 export function countActiveFilters(filters: MovieFilters): number {
   let count = 0;
   if (filters.genres.length) count++;
   if (filters.excludeGenres.length) count++;
-  if (filters.yearFrom !== null || filters.yearTo !== null) count++;
+  if (filters.decades.length || filters.yearFrom !== null || filters.yearTo !== null) count++;
   if (filters.ratingMin !== null) count++;
   if (filters.votesMin !== null) count++;
   if (filters.votesMax !== null) count++;
-  if (filters.language) count++;
-  if (filters.country) count++;
+  if (filters.languages.length) count++;
+  if (filters.countries.length) count++;
   if (filters.keywords.length) count++;
   if (filters.companies.length) count++;
   count += filters.people.length;
-  if (filters.runtime !== "any") count++;
-  if (filters.certification) count++;
+  if (filters.runtimes.length) count++;
+  if (filters.certifications.length) count++;
   if (filters.providers.length) count++;
   return count;
 }
@@ -423,16 +507,91 @@ function isoToday(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+export type DiscoverQuery = Record<string, string | number | boolean>;
+
+/** Consecutive runs of the selected options, in option order. */
+function runsOf<T>(options: readonly T[], selected: (option: T) => boolean): T[][] {
+  const runs: T[][] = [];
+  let run: T[] = [];
+  for (const option of options) {
+    if (selected(option)) {
+      run.push(option);
+    } else if (run.length) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+export interface YearRange {
+  from: number | null;
+  to: number | null;
+}
+
 /**
- * Translate filters into TMDB /discover/movie query parameters.
+ * Release years a film may fall in: each run of adjacent decades is one
+ * range, narrowed to the custom from/to years. Empty when they don't
+ * overlap; one open range when no years are set.
+ */
+export function yearRanges(filters: Pick<MovieFilters, "decades" | "yearFrom" | "yearTo">): YearRange[] {
+  const custom = { from: filters.yearFrom, to: filters.yearTo };
+  if (!filters.decades.length) return [custom];
+  const ranges: YearRange[] = [];
+  for (const run of runsOf(DECADE_OPTIONS, (o) => filters.decades.includes(o.key))) {
+    const starts = [run[0].from, custom.from].filter((y): y is number => y !== null);
+    const ends = [run[run.length - 1].to, custom.to].filter((y): y is number => y !== null);
+    const range = { from: starts.length ? Math.max(...starts) : null, to: ends.length ? Math.min(...ends) : null };
+    if (range.from === null || range.to === null || range.from <= range.to) ranges.push(range);
+  }
+  return ranges;
+}
+
+/** Whether a release year passes the decades and from/to years. Unknown years never match a year filter. */
+export function matchesYears(year: number | null, filters: Pick<MovieFilters, "decades" | "yearFrom" | "yearTo">): boolean {
+  if (!filters.decades.length && filters.yearFrom === null && filters.yearTo === null) return true;
+  if (year === null) return false;
+  return yearRanges(filters).some((r) => (r.from === null || year >= r.from) && (r.to === null || year <= r.to));
+}
+
+/** Whether a runtime (minutes) is in one of the selected length buckets. */
+export function matchesRuntimes(runtime: number | null, runtimes: readonly RuntimeBucket[]): boolean {
+  if (!runtimes.length) return true;
+  if (runtime === null) return false;
+  return RUNTIME_OPTIONS.some((o) => runtimes.includes(o.key) && (o.min === undefined || runtime >= o.min) && (o.max === undefined || runtime <= o.max));
+}
+
+/**
+ * Most TMDB queries one discover request may combine. TMDB takes one value
+ * per request for some filters (see toTmdbDiscoverQueries).
+ */
+export const MAX_DISCOVER_QUERIES = 24;
+
+/** Why browsing can't combine these filters, or null when it can. Filmographies (people filters) have no limit. */
+export function discoverLimitMessage(filters: MovieFilters): string | null {
+  if (filters.people.length || toTmdbDiscoverQueries(filters).length <= MAX_DISCOVER_QUERIES) return null;
+  return "That combination is too broad to search at once. Choose fewer countries, age ratings, or separate decades or lengths.";
+}
+
+/**
+ * Translate filters into TMDB /discover/movie queries (without `page`).
+ *
+ * TMDB matches any of several original languages, genres, themes, studios
+ * or services in one query, but takes a single release-date range, a single
+ * runtime range, a single age rating and a single country. A choice of
+ * several of those becomes one query per separate range or value (adjacent
+ * decades or lengths share a range), and the films found by any of the
+ * queries are the results. Empty when the decades and the from/to years
+ * can't overlap.
+ *
  * Adds sensible vote-count floors so "highest rated" / "oldest" are not
  * dominated by entries with a single vote.
  */
-export function toTmdbDiscoverParams(filters: MovieFilters, page: number): Record<string, string | number | boolean> {
-  const params: Record<string, string | number | boolean> = {
+export function toTmdbDiscoverQueries(filters: MovieFilters): DiscoverQuery[] {
+  const params: DiscoverQuery = {
     include_adult: false,
     include_video: false,
-    page,
   };
   const sortMap: Record<SortKey, string> = {
     relevance: "popularity.desc",
@@ -446,13 +605,6 @@ export function toTmdbDiscoverParams(filters: MovieFilters, page: number): Recor
 
   if (filters.genres.length) params.with_genres = filters.genres.join(filters.genreMode === "all" ? "," : "|");
   if (filters.excludeGenres.length) params.without_genres = filters.excludeGenres.join(",");
-  if (filters.yearFrom !== null) params["primary_release_date.gte"] = `${filters.yearFrom}-01-01`;
-  if (filters.yearTo !== null) params["primary_release_date.lte"] = `${filters.yearTo}-12-31`;
-  if (filters.sort === "newest") {
-    const today = isoToday();
-    const lte = params["primary_release_date.lte"] as string | undefined;
-    if (!lte || lte > today) params["primary_release_date.lte"] = today;
-  }
   if (filters.ratingMin !== null) params["vote_average.gte"] = filters.ratingMin;
 
   // Automatic floors keep near-unrated entries out of score / date / title
@@ -467,23 +619,43 @@ export function toTmdbDiscoverParams(filters: MovieFilters, page: number): Recor
   if (votesFloor > 0) params["vote_count.gte"] = votesFloor;
   if (filters.votesMax !== null) params["vote_count.lte"] = filters.votesMax;
 
-  if (filters.language) params.with_original_language = filters.language;
-  if (filters.country) params.with_origin_country = filters.country;
+  if (filters.languages.length) params.with_original_language = [...filters.languages].sort().join("|");
   if (filters.keywords.length) params.with_keywords = filters.keywords.join(filters.keywordMode === "all" ? "," : "|");
   if (filters.companies.length) params.with_companies = filters.companies.join("|");
-  const runtime = RUNTIME_OPTIONS.find((r) => r.key === filters.runtime);
-  if (runtime?.min !== undefined) params["with_runtime.gte"] = runtime.min;
-  if (runtime?.max !== undefined) params["with_runtime.lte"] = runtime.max;
-  if (filters.certification) {
-    params.certification_country = "US";
-    params.certification = filters.certification;
-  }
   if (filters.providers.length) {
     params.with_watch_providers = filters.providers.join("|");
     params.watch_region = filters.watchRegion ?? DEFAULT_WATCH_REGION;
     params.with_watch_monetization_types = STREAMING_MONETIZATION;
   }
-  return params;
+
+  // One entry per separate range or value; [{}] = no such filter.
+  const today = isoToday();
+  const years = yearRanges(filters).map(({ from, to }) => {
+    const range: DiscoverQuery = {};
+    if (from !== null) range["primary_release_date.gte"] = `${from}-01-01`;
+    let lte = to !== null ? `${to}-12-31` : null;
+    if (filters.sort === "newest" && (!lte || lte > today)) lte = today;
+    if (lte) range["primary_release_date.lte"] = lte;
+    return range;
+  });
+  const runtimes = filters.runtimes.length
+    ? runsOf(RUNTIME_OPTIONS, (o) => filters.runtimes.includes(o.key)).map((run) => {
+        const range: DiscoverQuery = {};
+        if (run[0].min !== undefined) range["with_runtime.gte"] = run[0].min;
+        if (run[run.length - 1].max !== undefined) range["with_runtime.lte"] = run[run.length - 1].max!;
+        return range;
+      })
+    : [{}];
+  const ratings = filters.certifications.length
+    ? inOrder<string>(CERTIFICATIONS, filters.certifications).map((certification) => ({ certification_country: "US", certification }))
+    : [{}];
+  const countries = filters.countries.length ? [...filters.countries].sort().map((country) => ({ with_origin_country: country })) : [{}];
+
+  let queries: DiscoverQuery[] = [params];
+  for (const choices of [years, runtimes, ratings, countries]) {
+    queries = queries.flatMap((query) => choices.map((choice) => ({ ...query, ...choice })));
+  }
+  return queries;
 }
 
 /**
@@ -494,11 +666,12 @@ export function toTmdbDiscoverParams(filters: MovieFilters, page: number): Recor
 export function searchNeedsAggregation(filters: MovieFilters): boolean {
   return (
     filters.genres.length > 0 ||
+    filters.decades.length > 0 ||
     filters.yearFrom !== null ||
     filters.yearTo !== null ||
     filters.ratingMin !== null ||
     filters.votesMin !== null ||
-    filters.language !== null ||
+    filters.languages.length > 0 ||
     filters.excludeGenres.length > 0 ||
     filters.votesMax !== null ||
     needsMovieFacts(filters) ||
@@ -540,11 +713,11 @@ export function matchesWatchProviders(
  */
 export function needsMovieFacts(filters: MovieFilters): boolean {
   return (
-    filters.runtime !== "any" ||
-    filters.certification !== null ||
+    filters.runtimes.length > 0 ||
+    filters.certifications.length > 0 ||
     filters.keywords.length > 0 ||
     filters.companies.length > 0 ||
-    filters.country !== null
+    filters.countries.length > 0
   );
 }
 
@@ -558,20 +731,15 @@ export interface FilterableFacts {
 
 /** Whether a movie's details pass the detail-level filters. Unknown values never match. */
 export function matchesMovieFacts(facts: FilterableFacts, filters: MovieFilters): boolean {
-  if (filters.runtime !== "any") {
-    const range = RUNTIME_OPTIONS.find((r) => r.key === filters.runtime);
-    if (facts.runtime === null) return false;
-    if (range?.min !== undefined && facts.runtime < range.min) return false;
-    if (range?.max !== undefined && facts.runtime > range.max) return false;
-  }
-  if (filters.certification !== null && facts.certification !== filters.certification) return false;
+  if (!matchesRuntimes(facts.runtime, filters.runtimes)) return false;
+  if (filters.certifications.length && (facts.certification === null || !filters.certifications.includes(facts.certification))) return false;
   if (filters.keywords.length) {
     const ids = facts.keywordIds ?? [];
     const hits = filters.keywords.filter((k) => ids.includes(k)).length;
     if (filters.keywordMode === "all" ? hits < filters.keywords.length : hits === 0) return false;
   }
   if (filters.companies.length && !filters.companies.some((c) => (facts.companyIds ?? []).includes(c))) return false;
-  if (filters.country !== null && !(facts.countries ?? []).includes(filters.country)) return false;
+  if (filters.countries.length && !(facts.countries ?? []).some((c) => filters.countries.includes(c))) return false;
   return true;
 }
 

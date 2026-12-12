@@ -66,6 +66,28 @@ async function collectSearch(path: string) {
   return { results, requests, last };
 }
 
+/** Every page of a discover listing: by cursor when the response has one, otherwise by page number. */
+async function collectDiscover(path: string) {
+  const results: MoviePage["results"] = [];
+  let next: { page: number; start?: number } | null = { page: 1 };
+  let requests = 0;
+  let last!: MoviePage;
+  while (next && requests < 40) {
+    const res = await discoverRoute(req(`${path}&page=${next.page}${next.start !== undefined ? `&start=${next.start}` : ""}`));
+    expect(res.status).toBe(200);
+    last = await json<MoviePage>(res);
+    results.push(...last.results);
+    requests++;
+    const page: number = next.page;
+    if (last.nextStart !== undefined) next = last.nextStart === null ? null : { page: page + 1, start: last.nextStart };
+    else next = last.page < last.totalPages ? { page: page + 1 } : null;
+  }
+  return { results, requests, last };
+}
+
+/** Upstream discover requests the mock TMDB has served since the last reset. */
+const discoverCalls = async () => (await stats()).byPath["/3/discover/movie"] ?? 0;
+
 /** Every mock TMDB search result for a query, straight from the mock (all pages). */
 async function upstreamSearch(query: string) {
   const all: { id: number; genre_ids: number[] }[] = [];
@@ -127,11 +149,86 @@ describe("GET /api/movies/discover", () => {
   });
 
   it("rejects invalid input with 400", async () => {
-    for (const q of ["page=0", "page=abc", "page=501", "yearFrom=1700", "ratingMin=20", "language=english", "sort=random"]) {
+    for (const q of ["page=0", "page=abc", "page=501", "yearFrom=1700", "ratingMin=20", "language=english", "language=en,japanese", "decades=1975s", "sort=random"]) {
       const res = await discoverRoute(req(`/api/movies/discover?${q}`));
       expect(res.status).toBe(400);
       expect((await json<{ error: { code: string } }>(res)).error.code).toBe("invalid_request");
     }
+  });
+
+  it("matches any of several original languages in a single TMDB query", async () => {
+    // English, Japanese or Mandarin comedies.
+    const all = await collectDiscover("/api/movies/discover?genres=35&language=en,ja,zh");
+    expect(new Set(all.results.map((m) => m.originalLanguage))).toEqual(new Set(["en", "ja", "zh"]));
+    for (const m of all.results) expect(m.genreIds).toContain(35);
+    const titles = all.results.map((m) => m.title);
+    expect(titles).toEqual(expect.arrayContaining(["Forrest Gump", "Tampopo", "Eat Drink Man Woman"]));
+    expect(titles).not.toContain("Parasite"); // a Korean comedy
+    expect(all.last.nextStart).toBeUndefined(); // page-numbered: one query
+    expect(await discoverCalls()).toBe(all.requests);
+  });
+
+  it("merges the queries for several countries in popularity order, each film once", async () => {
+    const both = await collectDiscover("/api/movies/discover?country=FR,IT");
+    const france = await collectDiscover("/api/movies/discover?country=FR");
+    const italy = await collectDiscover("/api/movies/discover?country=IT");
+    const ids = both.results.map((m) => m.id);
+    expect(both.requests).toBeGreaterThan(1); // paged by cursor
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(ids)).toEqual(new Set([...france.results, ...italy.results].map((m) => m.id)));
+    expect(ids).toContain(11216); // Cinema Paradiso, made in Italy and France: listed once
+    const popularity = both.results.map((m) => m.popularity);
+    expect(popularity).toEqual([...popularity].sort((a, b) => b - a));
+    // Summed counts include the shared film twice until every page is in; then the count is exact.
+    expect(both.last.totalResults).toBe(ids.length);
+    expect(both.last.estimatedTotal).toBe(false);
+  });
+
+  it("matches separate decades, age ratings and lengths by merging queries in the chosen order", async () => {
+    const decades = await collectDiscover("/api/movies/discover?decades=1970s,1990s&sort=oldest");
+    expect(decades.results.length).toBeGreaterThan(20);
+    for (const m of decades.results) expect((m.year! >= 1970 && m.year! <= 1979) || (m.year! >= 1990 && m.year! <= 1999)).toBe(true);
+    expect(decades.results.map((m) => m.title)).toEqual(expect.arrayContaining(["The Godfather", "Pulp Fiction"]));
+    const dates = decades.results.map((m) => m.releaseDate!);
+    expect(dates).toEqual([...dates].sort());
+
+    const ratings = await collectDiscover("/api/movies/discover?certification=G,NC-17&sort=rating");
+    const g = await collectDiscover("/api/movies/discover?certification=G&sort=rating");
+    const nc17 = await collectDiscover("/api/movies/discover?certification=NC-17&sort=rating");
+    expect(new Set(ratings.results.map((m) => m.id))).toEqual(new Set([...g.results, ...nc17.results].map((m) => m.id)));
+    const scores = ratings.results.map((m) => m.voteAverage);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+
+    const lengths = await collectDiscover("/api/movies/discover?runtime=short,long&genres=18");
+    const short = await collectDiscover("/api/movies/discover?runtime=short&genres=18");
+    const long = await collectDiscover("/api/movies/discover?runtime=long&genres=18");
+    expect(new Set(lengths.results.map((m) => m.id))).toEqual(new Set([...short.results, ...long.results].map((m) => m.id)));
+    expect(lengths.results.length).toBe(short.results.length + long.results.length);
+  });
+
+  it("keeps adjacent decades and lengths in one query", async () => {
+    const decades = await json<MoviePage>(await discoverRoute(req("/api/movies/discover?decades=1970s,1980s")));
+    const range = await json<MoviePage>(await discoverRoute(req("/api/movies/discover?yearFrom=1970&yearTo=1989")));
+    expect(decades.nextStart).toBeUndefined();
+    expect(decades.results.map((m) => m.id)).toEqual(range.results.map((m) => m.id));
+    const lengths = await json<MoviePage>(await discoverRoute(req("/api/movies/discover?runtime=medium,long")));
+    expect(lengths.nextStart).toBeUndefined();
+    // Every length is no length filter at all.
+    const every = await json<MoviePage>(await discoverRoute(req("/api/movies/discover?runtime=short,medium,long")));
+    const none = await json<MoviePage>(await discoverRoute(req("/api/movies/discover")));
+    expect(every.totalResults).toBe(none.totalResults);
+  });
+
+  it("returns nothing for decades outside the year range, and refuses too many separate queries", async () => {
+    const before = await discoverCalls();
+    const empty = await json<MoviePage>(await discoverRoute(req("/api/movies/discover?decades=1970s&yearFrom=2000")));
+    expect(empty.results).toEqual([]);
+    expect(empty.totalResults).toBe(0);
+    expect(await discoverCalls()).toBe(before);
+    // 5 countries × 3 age ratings × 2 separate decades = 30 queries.
+    const res = await discoverRoute(req("/api/movies/discover?country=US,GB,FR,IT,JP&certification=G,PG,R&decades=1950s,1970s"));
+    expect(res.status).toBe(400);
+    expect((await json<{ error: { message: string } }>(res)).error.message).toMatch(/too broad/);
   });
 });
 

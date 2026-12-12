@@ -53,8 +53,14 @@ const LANGUAGES = [
   { iso_639_1: "hi", english_name: "Hindi", name: "हिन्दी" },
   { iso_639_1: "de", english_name: "German", name: "Deutsch" },
   { iso_639_1: "it", english_name: "Italian", name: "Italiano" },
+  { iso_639_1: "zh", english_name: "Mandarin", name: "普通话" },
+  { iso_639_1: "cn", english_name: "Cantonese", name: "广州话 / 廣州話" },
   { iso_639_1: "xx", english_name: "No Language", name: "No Language" },
   { iso_639_1: "sv", english_name: "Swedish", name: "svenska" },
+  { iso_639_1: "da", english_name: "Danish", name: "Dansk" },
+  { iso_639_1: "no", english_name: "Norwegian", name: "Norsk" },
+  { iso_639_1: "nl", english_name: "Dutch", name: "Nederlands" },
+  { iso_639_1: "pl", english_name: "Polish", name: "Polski" },
 ];
 
 // [id, title, year, genres, lang, runtime, cert, vote, votes, popularity, original_title?]
@@ -119,6 +125,9 @@ const CURATED = [
   [592350, "My Hero Academia: Heroes Rising", 2019, [16, 28, 14], "ja", 104, "PG-13", 8.0, 1500, 20, "僕のヒーローアカデミア THE MOVIE"],
   [5156, "Bicycle Thieves", 1948, [18], "it", 89, null, 8.3, 1900, 15, "Ladri di biciclette"],
   [843, "In the Mood for Love", 2000, [18, 10749], "cn", 98, "PG", 8.1, 2600, 18, "花樣年華"],
+  [9470, "Kung Fu Hustle", 2004, [28, 35, 80, 14], "cn", 99, "R", 7.3, 4800, 30, "功夫"],
+  [10451, "Eat Drink Man Woman", 1994, [35, 18, 10749], "zh", 123, null, 7.6, 420, 9, "飲食男女"],
+  [11830, "Tampopo", 1985, [35], "ja", 115, null, 7.7, 900, 12, "タンポポ"],
   [508965, "Klaus", 2019, [16, 10751, 35], "es", 96, "PG", 8.2, 6000, 40],
   [10681, "WALL·E", 2008, [16, 10751, 878], "en", 98, "G", 8.1, 18000, 60],
   [14160, "Up", 2009, [16, 35, 10751, 12], "en", 96, "PG", 8.0, 19000, 65],
@@ -332,9 +341,9 @@ const COUNTRY_OVERRIDES = {
   194: ["FR"], 147: ["FR"], 269: ["FR"], 429: ["IT", "ES"], 11216: ["IT", "FR"], 5156: ["IT"], 637: ["IT"],
   19404: ["IN"], 598: ["BR"], 1417: ["ES", "MX"], 843: ["HK"], 19: ["DE"], 653: ["DE"], 530915: ["GB", "US"],
   62: ["GB", "US"], 671: ["GB", "US"], 508965: ["ES"], 76341: ["AU", "US"], 120: ["NZ", "US"], 121: ["NZ", "US"], 122: ["NZ", "US"],
-  1092: ["GB"], 185: ["GB", "US"],
+  1092: ["GB"], 185: ["GB", "US"], 9470: ["HK", "CN"], 10451: ["TW"],
 };
-const COUNTRY_BY_LANGUAGE = { fr: "FR", ja: "JP", ko: "KR", es: "ES", hi: "IN", de: "DE", it: "IT", sv: "SE", cn: "HK" };
+const COUNTRY_BY_LANGUAGE = { fr: "FR", ja: "JP", ko: "KR", es: "ES", hi: "IN", de: "DE", it: "IT", sv: "SE", cn: "HK", zh: "CN" };
 
 // Watch providers (JustWatch data in the real API): [id, name, kind, regions or null = everywhere].
 // kind: stream = subscription (flatrate), free, ads, store = rent and buy.
@@ -617,7 +626,11 @@ function discover(q) {
   const cGte = q.get("vote_count.gte");
   if (cGte) list = list.filter((m) => m.vote_count >= Number(cGte));
   const lang = q.get("with_original_language");
-  if (lang) list = list.filter((m) => m.original_language === lang);
+  if (lang) {
+    // A pipe-separated list matches any of the languages, as on TMDB.
+    const langs = lang.split("|");
+    list = list.filter((m) => langs.includes(m.original_language));
+  }
   const rGte = q.get("with_runtime.gte");
   if (rGte) list = list.filter((m) => m.runtime >= Number(rGte));
   const rLte = q.get("with_runtime.lte");

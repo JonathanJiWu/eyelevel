@@ -5,6 +5,13 @@ const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "
  * → "French New Wave", "neo-noir" → "Neo-noir"). Small words stay lowercase
  * except at the start; only first letters change.
  */
+/** "A", "A or B", "A, B or C"; past `max` items, a count ("4 countries"). */
+export function orList(items: string[], plural: string, max = 3): string {
+  if (items.length > max) return `${items.length} ${plural}`;
+  if (items.length < 2) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
 export function titleCase(text: string): string {
   return text
     .split(" ")

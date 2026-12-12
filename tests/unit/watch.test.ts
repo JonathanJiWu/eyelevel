@@ -18,7 +18,7 @@ import {
   matchesWatchProviders,
   parseFilters,
   searchNeedsAggregation,
-  toTmdbDiscoverParams,
+  toTmdbDiscoverQueries,
 } from "@/src/lib/filters";
 import { __resetRateLimits } from "@/src/server/http";
 import { __resetMovieCaches } from "@/src/server/movies";
@@ -160,10 +160,10 @@ describe("the providers filter", () => {
   });
 
   it("asks TMDB for subscription and free offers in the chosen country (US by default)", () => {
-    const params = toTmdbDiscoverParams({ ...defaultFilters(), providers: [8, 258] }, 1);
+    const params = toTmdbDiscoverQueries({ ...defaultFilters(), providers: [8, 258] })[0];
     expect(params).toMatchObject({ with_watch_providers: "8|258", watch_region: "US", with_watch_monetization_types: "flatrate|free|ads" });
-    expect(toTmdbDiscoverParams({ ...defaultFilters(), providers: [8], watchRegion: "FR" }, 1).watch_region).toBe("FR");
-    expect(toTmdbDiscoverParams(defaultFilters(), 1)).not.toHaveProperty("with_watch_providers");
+    expect(toTmdbDiscoverQueries({ ...defaultFilters(), providers: [8], watchRegion: "FR" })[0].watch_region).toBe("FR");
+    expect(toTmdbDiscoverQueries(defaultFilters())[0]).not.toHaveProperty("with_watch_providers");
   });
 
   it("matches streaming and free offers, never rentals or unknown offers", () => {
