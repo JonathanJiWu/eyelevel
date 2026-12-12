@@ -1,7 +1,8 @@
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { EditorialList } from "@/src/data/types";
@@ -15,9 +16,9 @@ export function EditorialCard({ list, compact }: { list: EditorialList; compact?
   const { user } = useAuth();
   const seen = useSeenCount(list);
   return (
-    <Pressable
+    <LinkPressable
       testID={`editorial-card-${list.slug}`}
-      accessibilityRole="link"
+      href={`/editors-choice/${encodeURIComponent(list.slug)}`}
       accessibilityLabel={`${list.title}. ${listMeta(list)}`}
       onPress={() => router.push({ pathname: "/editors-choice/[slug]", params: { slug: list.slug } })}
       style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
@@ -41,7 +42,7 @@ export function EditorialCard({ list, compact }: { list: EditorialList; compact?
         <AppText variant="caption">{listMeta(list)}</AppText>
         {user && seen > 0 ? <SeenProgress seen={seen} total={list.filmCount} /> : null}
       </View>
-    </Pressable>
+    </LinkPressable>
   );
 }
 

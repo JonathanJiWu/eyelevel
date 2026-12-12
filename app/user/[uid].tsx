@@ -1,13 +1,14 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { RelationshipActions } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
 import { Card, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
 import { getProfileCached } from "@/src/data/profile";
 import type { Profile } from "@/src/data/types";
@@ -104,25 +105,42 @@ function UserContent() {
       ) : (
         <>
           {comparison ? (
-            <Card testID="taste-match">
-              <AppText variant="subtitle">You and {profile.displayName}</AppText>
-              <View style={styles.statsRow}>
-                <Stat value={`${comparison.matchScore}%`} label="match" />
-                <Stat value={String(comparison.everyone.length)} label="both want to watch" />
-                <Stat value={String(sharedMovies)} label="movies shared" />
-              </View>
-            </Card>
+            <LinkPressable
+              href={`/compare?with=${encodeURIComponent(profile.uid)}`}
+              onPress={() => router.push({ pathname: "/compare", params: { with: profile.uid } })}
+              accessibilityLabel={`You and ${profile.displayName}: ${comparison.matchScore}% match. Compare your watchlists`}
+              testID="taste-match-link"
+            >
+              {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
+                <Card testID="taste-match" style={[hovered && { borderColor: colors.primary }, pressed && { opacity: 0.85 }]}>
+                  <View style={styles.matchHead}>
+                    <AppText variant="subtitle" style={{ flex: 1 }}>
+                      You and {profile.displayName}
+                    </AppText>
+                    <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
+                  </View>
+                  <View style={styles.statsRow}>
+                    <Stat value={`${comparison.matchScore}%`} label="match" />
+                    <Stat value={String(comparison.everyone.length)} label="both want to watch" />
+                    <Stat value={String(sharedMovies)} label="movies shared" />
+                  </View>
+                </Card>
+              )}
+            </LinkPressable>
           ) : null}
           <SectionHeader title="Shared lists" subtitle={lists.length ? undefined : "Nothing shared yet."} />
           {lists.length === 0 ? (
             <EmptyState icon="visibility-off" title="No shared lists" message={`${profile.displayName} hasn't shared any lists with friends yet.`} />
           ) : (
             lists.map(([listId, list]) => (
-              <Pressable
+              <LinkPressable
                 key={listId}
-                accessibilityRole="link"
+                href={`/shared/${encodeURIComponent(profile.uid)}/${encodeURIComponent(listId)}`}
                 onPress={() => router.push({ pathname: "/shared/[uid]/[listId]", params: { uid: profile.uid, listId } })}
-                style={[styles.listRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
+                  styles.listRow,
+                  { backgroundColor: colors.surface, borderColor: hovered ? colors.primary : colors.border },
+                ]}
                 testID={`shared-list-${list.n}`}
               >
                 <MaterialIcons name="movie" size={24} color={colors.primary} />
@@ -134,7 +152,7 @@ function UserContent() {
                   </AppText>
                 </View>
                 <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
-              </Pressable>
+              </LinkPressable>
             ))
           )}
         </>
@@ -156,6 +174,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 const styles = StyleSheet.create({
   identity: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
+  matchHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   statsRow: { flexDirection: "row", marginTop: spacing.md, gap: spacing.sm },
   listRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
 });

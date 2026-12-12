@@ -94,9 +94,10 @@ function buildDirectives(env, serverDir) {
     // Firebase's popup sign-in (Google, GitHub, Facebook) loads Google's API
     // loader and talks to the project's auth domain (the Auth emulator in
     // tests) through a hidden iframe. The providers' own pages open in the
-    // popup window, which this policy doesn't govern.
+    // popup window, which this policy doesn't govern. The loader now and then
+    // reports to its own origin (apis.google.com/js/gen_204).
     script.push("https://apis.google.com");
-    connect.push("https://www.googleapis.com");
+    connect.push("https://www.googleapis.com", "https://apis.google.com");
     const authDomain = env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN;
     if (emulators) frame.push(authEmulator);
     else if (authDomain) frame.push(`https://${authDomain.replace(/^https?:\/\//, "").replace(/\/.*$/, "")}`);

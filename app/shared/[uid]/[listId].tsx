@@ -5,6 +5,7 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { AppText } from "@/src/components/ui/AppText";
 import { ScrollScreen } from "@/src/components/ui/Layout";
+import { TextLink } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
@@ -56,7 +57,10 @@ function SharedListContent() {
       <View style={{ gap: 4 }}>
         <AppText variant="display">{list.n}</AppText>
         <AppText variant="muted">
-          {name}&apos;s list · {movies.length} movie{movies.length === 1 ? "" : "s"} · {inCommon} also in your lists
+          <TextLink href={`/user/${encodeURIComponent(friend.uid)}`} onPress={() => router.push({ pathname: "/user/[uid]", params: { uid: friend.uid } })} testID="shared-list-owner">
+            {name}
+          </TextLink>
+          &apos;s list · {movies.length} movie{movies.length === 1 ? "" : "s"} · {inCommon} also in your lists
         </AppText>
         {list.d ? <AppText>{list.d}</AppText> : null}
       </View>

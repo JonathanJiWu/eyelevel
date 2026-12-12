@@ -1,5 +1,5 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, useScrollToTop } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
 import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
@@ -37,6 +37,7 @@ import {
   type MovieFilters,
 } from "@/src/lib/filters";
 import { cleanSearchParams } from "@/src/lib/params";
+import { onDiscoverReset } from "@/src/lib/navigation";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
 import { orList, titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
@@ -69,11 +70,27 @@ export default function DiscoverScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<TextInputInstance>(null);
+  // Tapping the Discover tab again scrolls back to the top.
+  const listRef = useRef<FlatList<MovieSummary>>(null);
+  useScrollToTop(listRef);
   const searching = query.trim().length >= MIN_QUERY_LENGTH;
   const feed = useMovieFeed(query, filters);
   // On phones the header and this search bar slide away while scrolling down
   // (not while typing a search).
   const hideBarsOnScroll = useHideBarsOnScroll(focused || filtersOpen);
+
+  // The logo starts Discover over: no search, no filters, back at the top.
+  useEffect(
+    () =>
+      onDiscoverReset(() => {
+        setInput("");
+        setQuery("");
+        setFilters(defaultFilters());
+        setFocused(false);
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }),
+    [],
+  );
 
   // Debounce typing (no request per keystroke).
   useEffect(() => {
@@ -319,6 +336,7 @@ export default function DiscoverScreen() {
         </Container>
       </AutoHideBar>
       <FlatList
+        ref={listRef}
         key={`grid-${numColumns}`}
         testID="movie-grid"
         data={feed.movies}

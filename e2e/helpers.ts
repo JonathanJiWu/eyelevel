@@ -127,8 +127,15 @@ export async function signIn(page: Page, user: TestUser) {
 export async function signOut(page: Page) {
   await page.goto("/profile");
   await page.getByTestId("sign-out").click();
-  await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
+  await expect(signedOutHeader(page)).toBeVisible();
 }
+
+/**
+ * The header's "Sign in" button once signed out. Signing out (or deleting the
+ * account) leaves the profile for Discover, and both tabs stay mounted with
+ * their headers, so take the first.
+ */
+export const signedOutHeader = (page: Page) => visible(page.getByTestId("header-sign-in")).first();
 
 export async function newUserPage(browser: Browser, prefix: string) {
   const { context, page } = await newPage(browser);

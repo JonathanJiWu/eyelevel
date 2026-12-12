@@ -1,9 +1,10 @@
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import type { Profile } from "@/src/data/types";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useSocial, type Relationship } from "@/src/context/SocialContext";
@@ -115,8 +116,8 @@ export function UserRow({ profile, subtitle, right }: { profile: Profile; subtit
   const router = useRouter();
   return (
     <View style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]} testID={`user-row-${profile.username}`}>
-      <Pressable
-        accessibilityRole="link"
+      <LinkPressable
+        href={`/user/${encodeURIComponent(profile.uid)}`}
         accessibilityLabel={`${profile.displayName}, @${profile.username}`}
         onPress={() => router.push({ pathname: "/user/[uid]", params: { uid: profile.uid } })}
         style={styles.identity}
@@ -131,7 +132,7 @@ export function UserRow({ profile, subtitle, right }: { profile: Profile; subtit
             {subtitle ? ` · ${subtitle}` : ""}
           </AppText>
         </View>
-      </Pressable>
+      </LinkPressable>
       {right ?? <RelationshipActions uid={profile.uid} name={profile.displayName} compact />}
     </View>
   );

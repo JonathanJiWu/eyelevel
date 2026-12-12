@@ -54,7 +54,7 @@ describe("buildDirectives", () => {
     const d = csp.buildDirectives(authDomain, dir);
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE), "https://apis.google.com"]);
     expect(d["frame-src"]).toEqual(["https://example-project.firebaseapp.com", "https://accounts.google.com"]);
-    expect(d["connect-src"]).toContain("https://www.googleapis.com");
+    expect(d["connect-src"]).toEqual(expect.arrayContaining(["https://www.googleapis.com", "https://apis.google.com"]));
     const others = csp.buildDirectives({ ...authDomain, EXPO_PUBLIC_SIGN_IN_PROVIDERS: "github,facebook" }, dir);
     expect(others["script-src"]).toContain("https://apis.google.com");
     expect(others["frame-src"]).toEqual(["https://example-project.firebaseapp.com"]);

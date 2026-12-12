@@ -148,7 +148,8 @@ test.describe("editor's choice", () => {
       await expect(lists.getByTestId(`draft-status-${WW2}`)).toHaveText("Published");
       await expect(lists.getByTestId(`draft-status-${COLD_WAR}`)).toHaveText("Published");
       const top = async (slug: string) => (await lists.getByTestId(`draft-${slug}`).boundingBox())?.y ?? 0;
-      expect(await top(WW2)).toBeLessThan(await top(COLD_WAR));
+      // The shelf order arrives with the lists; wait for it to settle.
+      await expect.poll(async () => (await top(WW2)) < (await top(COLD_WAR))).toBe(true);
       await lists.getByTestId(`up-${COLD_WAR}`).click();
       await expect.poll(async () => (await top(COLD_WAR)) < (await top(WW2))).toBe(true);
     });

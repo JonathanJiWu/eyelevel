@@ -1,6 +1,7 @@
 import type { BottomTabBarButtonProps } from "expo-router/tabs";
 import React from "react";
 import { type GestureResponderEvent, Platform, Pressable } from "react-native";
+import { isPlainClick } from "@/src/components/ui/LinkPressable";
 
 type PressEvent = React.MouseEvent<HTMLAnchorElement, MouseEvent> | GestureResponderEvent;
 
@@ -27,11 +28,8 @@ export function TabBarButton({
 
   const handlePress = (e: PressEvent) => {
     if (link != null) {
-      const event = e as React.MouseEvent<HTMLAnchorElement, MouseEvent>;
-      const modified = event.metaKey || event.altKey || event.ctrlKey || event.shiftKey;
-      const leftClick = event.button == null || event.button === 0;
       // Let the browser open the link (new tab, new window, …).
-      if (modified || !leftClick) return;
+      if (!isPlainClick(e)) return;
       e.preventDefault();
     }
     onPress?.(e);

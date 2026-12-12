@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
 import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
@@ -12,6 +12,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { ScrollScreen } from "@/src/components/ui/Layout";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import type { LibraryEntry } from "@/src/data/types";
 import { useFeedback } from "@/src/context/FeedbackContext";
@@ -226,8 +227,8 @@ function ListContent() {
         <View style={{ gap: spacing.sm }}>
           {visible.map((entry) => (
             <View key={entry.movieId} style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]} testID={`list-item-${entry.movieId}`}>
-              <Pressable
-                accessibilityRole="link"
+              <LinkPressable
+                href={`/movie/${entry.movieId}`}
                 accessibilityLabel={entry.title}
                 onPress={() => router.push({ pathname: "/movie/[id]", params: { id: String(entry.movieId) } })}
                 style={styles.rowMain}
@@ -250,7 +251,7 @@ function ListContent() {
                     </AppText>
                   ) : null}
                 </View>
-              </Pressable>
+              </LinkPressable>
               <View style={styles.rowActions}>
                 <IconButton
                   icon={entry.watched ? "check-circle" : "radio-button-unchecked"}

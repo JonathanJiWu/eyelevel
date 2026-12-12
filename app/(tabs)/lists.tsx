@@ -1,13 +1,14 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
 import { Poster } from "@/src/components/movies/Poster";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary, type ListSummary } from "@/src/context/LibraryContext";
@@ -80,8 +81,8 @@ function ListCard({ list, width, onPress }: { list: ListSummary; width: number; 
   const { colors } = useTheme();
   const posters = [...list.posters, null, null, null, null].slice(0, 4);
   return (
-    <Pressable
-      accessibilityRole="link"
+    <LinkPressable
+      href={`/list/${encodeURIComponent(list.id)}`}
       accessibilityLabel={`${list.name}, ${list.count} movies, ${list.visibility === "friends" ? "shared with friends" : "private"}`}
       onPress={onPress}
       testID={`list-card-${list.name}`}
@@ -113,7 +114,7 @@ function ListCard({ list, width, onPress }: { list: ListSummary; width: number; 
           </AppText>
         ) : null}
       </View>
-    </Pressable>
+    </LinkPressable>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { AUTH_EMULATOR, expect, newPage, oobCodes, register, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
+import { AUTH_EMULATOR, expect, newPage, oobCodes, register, signedOutHeader, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
 type Provider = "google" | "github" | "facebook";
 
@@ -187,7 +187,8 @@ test.describe("authentication", () => {
     await expect(page.getByTestId("confirm-delete-account")).toBeDisabled();
     await page.getByTestId("delete-confirm-text").fill("DELETE");
     await page.getByTestId("confirm-delete-account").click();
-    await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
+    await expect(signedOutHeader(page)).toBeVisible();
+    await expect(page).toHaveURL(/:\d+\/$/);
 
     // The account no longer exists and the username is free again.
     await page.goto("/login");
@@ -240,7 +241,7 @@ test.describe("authentication", () => {
     await page.getByTestId("delete-confirm-text").fill("DELETE");
     popup = await providerWindow(page, "google", () => page.getByTestId("confirm-delete-account").click());
     await popup.getByText(email).click();
-    await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
+    await expect(signedOutHeader(page)).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -290,7 +291,7 @@ test.describe("authentication", () => {
     await page.getByTestId("delete-confirm-text").fill("DELETE");
     popup = await providerWindow(page, "facebook", () => page.getByTestId("confirm-delete-account").click());
     await popup.getByText(fbEmail).click();
-    await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
+    await expect(signedOutHeader(page)).toBeVisible();
     expect(errors).toEqual([]);
   });
 

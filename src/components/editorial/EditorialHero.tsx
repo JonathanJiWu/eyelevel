@@ -8,12 +8,14 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { Skeleton } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { EditorialList } from "@/src/data/types";
 import { usePublishedLists } from "@/src/hooks/useEditorial";
 import { useResponsive } from "@/src/hooks/useResponsive";
+import { useTabNavigation } from "@/src/lib/navigation";
 import { radius, spacing } from "@/src/theme/colors";
 import { EditorialCard } from "./EditorialCard";
 import { ListCover, listMeta, SeenProgress, useSeenCount } from "./parts";
@@ -22,7 +24,7 @@ export function EditorialHero() {
   const { ready, lists } = usePublishedLists();
   const { isWide, isPhone } = useResponsive();
   const { hydrated, colors } = useTheme();
-  const router = useRouter();
+  const { showTab } = useTabNavigation();
   if (!ready) {
     // Reserve the space while the shelf loads (not in the static HTML, which
     // can't know whether there is anything to show).
@@ -40,9 +42,9 @@ export function EditorialHero() {
             Editor’s Choice
           </AppText>
         </View>
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push("/editors-choice")}
+        <LinkPressable
+          href="/editors-choice"
+          onPress={() => showTab("/editors-choice")}
           hitSlop={8}
           testID="editors-choice-all"
           style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.allLink, hovered && { opacity: 0.75 }]}
@@ -51,7 +53,7 @@ export function EditorialHero() {
             {lists.length > 1 ? `All ${lists.length} lists` : "Editor’s Choice"}
           </AppText>
           <MaterialIcons name="arrow-forward" size={16} color={colors.primary} />
-        </Pressable>
+        </LinkPressable>
       </View>
       <View style={[styles.layout, isWide && others.length ? { flexDirection: "row" } : null]}>
         <View style={isWide && others.length ? { flex: 1.7 } : undefined}>

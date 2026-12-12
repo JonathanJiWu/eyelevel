@@ -2,7 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
@@ -13,6 +13,7 @@ import { AvatarStack } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
 import { Chip, ChipRow } from "@/src/components/ui/Chip";
 import { Card, Container } from "@/src/components/ui/Layout";
+import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
 import { ErrorState, LoadingState } from "@/src/components/ui/States";
 import { snapshotFromMovie } from "@/src/data/library";
 import { useAuth } from "@/src/context/AuthContext";
@@ -26,7 +27,9 @@ import { rememberLabel } from "@/src/hooks/useFilterLabels";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { ApiError, moviesApi } from "@/src/lib/api";
 import { friendlyError } from "@/src/lib/errors";
+import { CERTIFICATIONS, maxYear, MIN_YEAR } from "@/src/lib/filters";
 import { tmdbImage } from "@/src/lib/images";
+import { discoverHref, useTabNavigation } from "@/src/lib/navigation";
 import { titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
@@ -63,6 +66,7 @@ export default function MovieScreen() {
   const id = Number(rawId);
   const valid = Number.isInteger(id) && id > 0;
   const router = useRouter();
+  const { openDiscover } = useTabNavigation();
   const { colors, hydrated } = useTheme();
   const { isWide, columns, contentWidth, width } = useResponsive();
   const { user, waitForAuth } = useAuth();
@@ -127,22 +131,37 @@ export default function MovieScreen() {
   const snapshot = snapshotFromMovie(movie);
   const entry = library.entryFor(movie.id);
   const saved = library.isSaved(movie.id);
-  const listNames = (entry?.listIds ?? []).map((lid) => library.lists.find((l) => l.id === lid)?.name).filter((n): n is string => Boolean(n));
+  const savedLists = (entry?.listIds ?? []).map((lid) => library.lists.find((l) => l.id === lid)).filter((l) => l !== undefined);
   const friendSaves = user ? social.friendsWhoSaved(movie.id) : [];
   const backdrop = tmdbImage(movie.backdropPath, "w1280");
-  const facts = [
-    movie.year ? String(movie.year) : null,
-    movie.certification,
-    formatRuntime(movie.runtime),
-    movie.originalLanguage ? languageName(movie.originalLanguage) : null,
-  ].filter(Boolean);
+  // Year, age rating and language open Discover filtered to match; the length doesn't.
+  const language = movie.originalLanguage ? languageName(movie.originalLanguage) : undefined;
+  const facts: { key: string; label: string; params?: Record<string, string>; description?: string }[] = [];
+  if (movie.year) {
+    const year = String(movie.year);
+    const known = movie.year >= MIN_YEAR && movie.year <= maxYear();
+    facts.push({ key: "year", label: year, ...(known ? { params: { yearFrom: year, yearTo: year }, description: `More films from ${year}` } : {}) });
+  }
+  if (movie.certification) {
+    const known = (CERTIFICATIONS as readonly string[]).includes(movie.certification);
+    facts.push({ key: "rating", label: movie.certification, ...(known ? { params: { certification: movie.certification }, description: `More films rated ${movie.certification}` } : {}) });
+  }
+  const runtime = formatRuntime(movie.runtime);
+  if (runtime) facts.push({ key: "runtime", label: runtime });
+  if (movie.originalLanguage && language) {
+    const code = /^[a-z]{2}$/.test(movie.originalLanguage) ? movie.originalLanguage : null;
+    facts.push({ key: "language", label: language, ...(code ? { params: { language: code }, description: `More films in ${language}` } : {}) });
+  }
   const posterWidth = isWide ? 300 : Math.min(220, contentWidth * 0.55);
   // CinemaScope frame (2.39:1) for the backdrop, fading into the page.
   const backdropHeight = Math.round(Math.min(width / 2.39, 480));
-  const origin = movie.originCountries.map((c) => countryName(c)).filter(Boolean).slice(0, 2).join(" / ");
+  const origins = movie.originCountries
+    .map((code) => ({ code: code.toUpperCase(), name: countryName(code) }))
+    .filter((c): c is { code: string; name: string } => Boolean(c.name))
+    .slice(0, 2);
 
   /** Browse with one filter set (people, theme, studio…), from this page. */
-  const browse = (params: Record<string, string>) => router.dismissTo({ pathname: "/", params });
+  const browse = openDiscover;
   const openPerson = (id: number, name: string, role: string) => {
     rememberLabel("people", id, name);
     browse({ people: `${id}-${role}` });
@@ -210,15 +229,46 @@ export default function MovieScreen() {
           </View>
           <View style={{ flex: 1, gap: spacing.md, marginTop: isWide && backdrop ? 120 : 0 }}>
             <View style={{ gap: 6 }}>
-              {origin ? <AppText variant="eyebrow">{origin}</AppText> : null}
+              {origins.length ? (
+                <AppText variant="eyebrow" testID="movie-origin">
+                  {origins.map((c, i) => (
+                    <React.Fragment key={c.code}>
+                      {i ? " / " : ""}
+                      {/^[A-Z]{2}$/.test(c.code) ? (
+                        <TextLink
+                          href={discoverHref({ country: c.code })}
+                          onPress={() => browse({ country: c.code })}
+                          accessibilityLabel={`More films from ${c.name}`}
+                          testID={`movie-country-${c.code}`}
+                        >
+                          {c.name}
+                        </TextLink>
+                      ) : (
+                        c.name
+                      )}
+                    </React.Fragment>
+                  ))}
+                </AppText>
+              ) : null}
               <AppText variant="display" testID="movie-title" style={{ fontSize: isWide ? 54 : 38, lineHeight: isWide ? 58 : 42 }}>
                 {movie.title}
               </AppText>
               {movie.originalTitle ? <AppText style={[styles.italic, { color: colors.textMuted }]}>{movie.originalTitle}</AppText> : null}
               {movie.tagline ? <AppText style={[styles.italic, { color: colors.text }]}>“{movie.tagline}”</AppText> : null}
             </View>
-            <AppText variant="caption" style={styles.facts}>
-              {facts.join("  ·  ")}
+            <AppText variant="caption" style={styles.facts} testID="movie-facts">
+              {facts.map((f, i) => (
+                <React.Fragment key={f.key}>
+                  {i ? "  ·  " : ""}
+                  {f.params ? (
+                    <TextLink href={discoverHref(f.params)} onPress={() => browse(f.params!)} accessibilityLabel={f.description} testID={`movie-fact-${f.key}`}>
+                      {f.label}
+                    </TextLink>
+                  ) : (
+                    f.label
+                  )}
+                </React.Fragment>
+              ))}
             </AppText>
             <View style={styles.scoreRow}>
               <MaterialIcons name="star" size={18} color={colors.star} />
@@ -230,14 +280,20 @@ export default function MovieScreen() {
             {movie.genres.length ? (
               <ChipRow>
                 {movie.genres.map((g) => (
-                  <Chip key={g.id} label={g.name} onPress={() => router.dismissTo({ pathname: "/", params: { genres: String(g.id) } })} />
+                  <Chip
+                    key={g.id}
+                    label={g.name}
+                    href={discoverHref({ genres: String(g.id) })}
+                    onPress={() => browse({ genres: String(g.id) })}
+                    testID={`movie-genre-${g.id}`}
+                  />
                 ))}
               </ChipRow>
             ) : null}
 
             <View style={styles.actions}>
               <Button
-                title={saved ? `In ${listNames.length} list${listNames.length === 1 ? "" : "s"}` : "Add to watchlist"}
+                title={saved ? `In ${savedLists.length} list${savedLists.length === 1 ? "" : "s"}` : "Add to watchlist"}
                 icon={saved ? "bookmark-added" : "bookmark-add"}
                 variant={saved ? "secondary" : "primary"}
                 loading={savingId === movie.id}
@@ -254,7 +310,19 @@ export default function MovieScreen() {
                 testID="toggle-watched"
               />
             </View>
-            {listNames.length ? <AppText variant="caption">Saved in: {listNames.join(", ")}</AppText> : null}
+            {savedLists.length ? (
+              <AppText variant="caption" testID="saved-in">
+                Saved in:{" "}
+                {savedLists.map((l, i) => (
+                  <React.Fragment key={l.id}>
+                    {i ? ", " : ""}
+                    <TextLink href={`/list/${encodeURIComponent(l.id)}`} onPress={() => router.push({ pathname: "/list/[id]", params: { id: l.id } })} testID={`saved-in-${l.id}`}>
+                      {l.name}
+                    </TextLink>
+                  </React.Fragment>
+                ))}
+              </AppText>
+            ) : null}
 
             <View style={{ gap: 4 }}>
               <AppText variant="label">Your rating</AppText>
@@ -273,7 +341,15 @@ export default function MovieScreen() {
                 </View>
                 {friendSaves.map((s) => (
                   <AppText key={s.friend.uid} variant="muted" style={{ marginTop: 6 }}>
-                    <AppText variant="label">{s.friend.profile?.displayName ?? "Friend"}</AppText>
+                    <AppText variant="label">
+                      <TextLink
+                        href={`/user/${encodeURIComponent(s.friend.uid)}`}
+                        onPress={() => router.push({ pathname: "/user/[uid]", params: { uid: s.friend.uid } })}
+                        testID={`friend-saved-${s.friend.uid}`}
+                      >
+                        {s.friend.profile?.displayName ?? "Friend"}
+                      </TextLink>
+                    </AppText>
                     {s.listNames.length ? ` · in ${s.listNames.join(", ")}` : ""}
                     {s.watched ? " · watched" : ""}
                     {s.rating ? ` · rated ${"★".repeat(s.rating)}` : ""}
@@ -303,6 +379,7 @@ export default function MovieScreen() {
                         <CreditLink
                           key={p.id}
                           label={p.name}
+                          href={discoverHref({ people: `${p.id}-${role}` })}
                           accessibilityLabel={`${p.name}: films ${CREDIT_TITLES[role].toLowerCase()} them`}
                           onPress={() => openPerson(p.id, p.name, role)}
                           testID={`credit-${role}-${p.id}`}
@@ -322,6 +399,7 @@ export default function MovieScreen() {
                     <Chip
                       key={k.id}
                       label={titleCase(k.name)}
+                      href={discoverHref({ keywords: String(k.id) })}
                       onPress={() => {
                         rememberLabel("keywords", k.id, k.name);
                         browse({ keywords: String(k.id) });
@@ -342,6 +420,7 @@ export default function MovieScreen() {
                       key={c.id}
                       small
                       label={c.name}
+                      href={discoverHref({ companies: String(c.id) })}
                       accessibilityLabel={`More films from ${c.name}`}
                       onPress={() => {
                         rememberLabel("companies", c.id, c.name);
@@ -391,10 +470,10 @@ export default function MovieScreen() {
             </AppText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
               {movie.cast.map((c) => (
-                <Pressable
+                <LinkPressable
                   key={c.id}
+                  href={discoverHref({ people: `${c.id}-cast` })}
                   style={({ pressed }) => ({ width: 96, opacity: pressed ? 0.8 : 1 })}
-                  accessibilityRole="link"
                   accessibilityLabel={`${c.name}${c.character ? ` as ${c.character}` : ""}: films starring them`}
                   onPress={() => openPerson(c.id, c.name, "cast")}
                   testID={`cast-${c.id}`}
@@ -414,7 +493,7 @@ export default function MovieScreen() {
                       {c.character}
                     </AppText>
                   ) : null}
-                </Pressable>
+                </LinkPressable>
               ))}
             </ScrollView>
           </View>
@@ -462,12 +541,14 @@ function Fact({ label, value }: { label: string; value: string | null | undefine
 /** A name in the credits that opens the matching filmography / filter. */
 function CreditLink({
   label,
+  href,
   onPress,
   accessibilityLabel,
   testID,
   small,
 }: {
   label: string;
+  href: string;
   onPress: () => void;
   accessibilityLabel: string;
   testID?: string;
@@ -475,7 +556,7 @@ function CreditLink({
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID} hitSlop={4}>
+    <LinkPressable href={href} accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID} hitSlop={4}>
       {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
         <AppText
           style={[
@@ -486,7 +567,7 @@ function CreditLink({
           {label}
         </AppText>
       )}
-    </Pressable>
+    </LinkPressable>
   );
 }
 

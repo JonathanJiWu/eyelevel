@@ -6,7 +6,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { Poster } from "@/src/components/movies/Poster";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
@@ -15,6 +15,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { Container } from "@/src/components/ui/Layout";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
@@ -290,8 +291,8 @@ const FilmRow = memo(function FilmRow({ film, number, watched, saved, saving, bu
         </AppText>
         <View style={[styles.railLine, { backgroundColor: colors.border }]} />
       </View>
-      <Pressable
-        accessibilityRole="link"
+      <LinkPressable
+        href={`/movie/${film.movieId}`}
         accessibilityLabel={`${number}. ${film.title}${film.year ? `, ${film.year}` : ""}`}
         onPress={() => onOpen(film.movieId)}
         style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.rowMain, hovered && { opacity: 0.85 }]}
@@ -315,7 +316,7 @@ const FilmRow = memo(function FilmRow({ film, number, watched, saved, saving, bu
             </AppText>
           ) : null}
         </View>
-      </Pressable>
+      </LinkPressable>
       {actions ? (
         <View style={styles.actions}>
           <IconButton

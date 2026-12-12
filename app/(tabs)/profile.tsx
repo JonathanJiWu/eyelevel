@@ -9,6 +9,7 @@ import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { Card, Divider, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
+import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -26,6 +27,7 @@ import { useEditorStatus } from "@/src/hooks/useEditorial";
 import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
+import { type TabPath, useTabNavigation } from "@/src/lib/navigation";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -51,6 +53,7 @@ function ProfileContent() {
   const social = useSocial();
   const { toast } = useFeedback();
   const router = useRouter();
+  const { showTab } = useTabNavigation();
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -60,11 +63,11 @@ function ProfileContent() {
   const providers = linkedProviders(user);
   const signInMethods = [...(usesPassword ? ["your password"] : []), ...providers.map((p) => PROVIDER_LABELS[p])];
 
-  const stats = [
-    { label: "Lists", value: library.lists.length },
+  const stats: { label: string; value: number; tab?: TabPath }[] = [
+    { label: "Lists", value: library.lists.length, tab: "/lists" },
     { label: "Saved", value: library.library.filter((e) => e.listIds.length).length },
     { label: "Watched", value: library.library.filter((e) => e.watched).length },
-    { label: "Friends", value: social.friends.length },
+    { label: "Friends", value: social.friends.length, tab: "/friends" },
   ];
 
   return (
@@ -93,12 +96,34 @@ function ProfileContent() {
         </View>
         {profile.bio ? <AppText style={{ marginTop: spacing.md }}>{profile.bio}</AppText> : null}
         <View style={styles.stats}>
-          {stats.map((s) => (
-            <View key={s.label} style={styles.stat}>
-              <AppText variant="title">{s.value}</AppText>
-              <AppText variant="caption">{s.label}</AppText>
-            </View>
-          ))}
+          {stats.map(({ label, value, tab }) => {
+            const body = (
+              <>
+                <AppText variant="title">{value}</AppText>
+                <AppText variant="caption">{label}</AppText>
+              </>
+            );
+            return tab ? (
+              <LinkPressable
+                key={label}
+                href={tab}
+                onPress={() => showTab(tab)}
+                accessibilityLabel={`${value} ${label.toLowerCase()}`}
+                testID={`profile-stat-${label.toLowerCase()}`}
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                  styles.stat,
+                  hovered && { backgroundColor: colors.surfaceAlt },
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                {body}
+              </LinkPressable>
+            ) : (
+              <View key={label} style={styles.stat}>
+                {body}
+              </View>
+            );
+          })}
         </View>
         <View style={styles.buttons}>
           <Button title="Edit profile" icon="edit" variant="secondary" onPress={() => setEditing(true)} testID="edit-profile" />
@@ -111,7 +136,7 @@ function ProfileContent() {
               try {
                 await signOut();
                 toast("Signed out");
-                router.dismissTo("/");
+                showTab("/");
               } catch (e) {
                 toast(friendlyError(e), { type: "error" });
               }
@@ -160,9 +185,9 @@ function ProfileContent() {
         </View>
         <AppText variant="caption" style={{ marginTop: spacing.sm }} color={colors.textMuted}>
           Deleting your account permanently removes your profile, lists, ratings, friendships and activity.{" "}
-          <AppText variant="caption" color={colors.primary} accessibilityRole="link" onPress={() => router.push("/privacy")} testID="privacy-link">
+          <TextLink href="/privacy" onPress={() => router.push("/privacy")} testID="privacy-link" style={{ color: colors.primary }}>
             How eyelevel handles your data
-          </AppText>
+          </TextLink>
         </AppText>
       </Card>
 
@@ -268,7 +293,7 @@ function PreferencesCard() {
   const { userDoc, updatePreferences } = useAuth();
   const { genres, languages } = useReferenceData();
   const { toast } = useFeedback();
-  const router = useRouter();
+  const { openDiscover } = useTabNavigation();
   const [favorites, setFavorites] = useState<number[]>(userDoc?.preferences.favoriteGenres ?? []);
   const [language, setLanguage] = useState<string | null>(userDoc?.preferences.preferredLanguage ?? null);
   const [saving, setSaving] = useState(false);
@@ -335,14 +360,12 @@ function PreferencesCard() {
             icon="explore"
             variant="ghost"
             onPress={() =>
-              router.dismissTo({
-                pathname: "/",
-                params: {
-                  genres: userDoc.preferences.favoriteGenres.join(","),
-                  ...(userDoc.preferences.preferredLanguage ? { language: userDoc.preferences.preferredLanguage } : {}),
-                },
+              openDiscover({
+                genres: userDoc.preferences.favoriteGenres.join(","),
+                ...(userDoc.preferences.preferredLanguage ? { language: userDoc.preferences.preferredLanguage } : {}),
               })
             }
+            testID="browse-my-genres"
           />
         ) : null}
       </View>
@@ -350,18 +373,50 @@ function PreferencesCard() {
   );
 }
 
-const ACTIVITY_TEXT: Record<Activity["type"], (a: Activity) => string> = {
-  added: (a) => `Added ${a.title ?? "a movie"} to ${a.listName ?? "a list"}`,
-  removed: (a) => `Removed ${a.title ?? "a movie"} from ${a.listName ?? "a list"}`,
-  rated: (a) => `Rated ${a.title ?? "a movie"} ${"★".repeat(a.rating ?? 0)}`,
-  unrated: (a) => `Cleared your rating for ${a.title ?? "a movie"}`,
-  watched: (a) => `Watched ${a.title ?? "a movie"}`,
-  unwatched: (a) => `Marked ${a.title ?? "a movie"} as not watched`,
-  list_created: (a) => `Created the list ${a.listName ?? ""}`,
-  list_updated: (a) => `Updated the list ${a.listName ?? ""}`,
-  list_deleted: (a) => `Deleted the list ${a.listName ?? ""}`,
-  friend_added: () => "Made a new friend",
-};
+/** One line of the activity log, with the movie and the list (while it exists) as links. */
+function ActivityText({ activity: a }: { activity: Activity }) {
+  const router = useRouter();
+  const library = useLibrary();
+  const movieId = a.movieId;
+  const movie = movieId ? (
+    <TextLink href={`/movie/${movieId}`} onPress={() => router.push({ pathname: "/movie/[id]", params: { id: String(movieId) } })}>
+      {a.title ?? "a movie"}
+    </TextLink>
+  ) : (
+    (a.title ?? "a movie")
+  );
+  const listId = a.listId;
+  const listLink = (fallback: string) =>
+    listId && library.lists.some((l) => l.id === listId) ? (
+      <TextLink href={`/list/${encodeURIComponent(listId)}`} onPress={() => router.push({ pathname: "/list/[id]", params: { id: listId } })}>
+        {a.listName ?? fallback}
+      </TextLink>
+    ) : (
+      (a.listName ?? fallback)
+    );
+  switch (a.type) {
+    case "added":
+      return <>Added {movie} to {listLink("a list")}</>;
+    case "removed":
+      return <>Removed {movie} from {listLink("a list")}</>;
+    case "rated":
+      return <>Rated {movie} {"★".repeat(a.rating ?? 0)}</>;
+    case "unrated":
+      return <>Cleared your rating for {movie}</>;
+    case "watched":
+      return <>Watched {movie}</>;
+    case "unwatched":
+      return <>Marked {movie} as not watched</>;
+    case "list_created":
+      return <>Created the list {listLink("")}</>;
+    case "list_updated":
+      return <>Updated the list {listLink("")}</>;
+    case "list_deleted":
+      return <>Deleted the list {a.listName ?? ""}</>;
+    case "friend_added":
+      return <>Made a new friend</>;
+  }
+}
 
 function ActivityCard() {
   const { user } = useAuth();
@@ -389,7 +444,9 @@ function ActivityCard() {
       {items?.length === 0 ? <AppText variant="muted">Nothing yet — start by saving a movie.</AppText> : null}
       {items?.map((a) => (
         <View key={a.id} style={styles.activityRow}>
-          <AppText style={{ flex: 1 }}>{ACTIVITY_TEXT[a.type](a)}</AppText>
+          <AppText style={{ flex: 1 }}>
+            <ActivityText activity={a} />
+          </AppText>
           <AppText variant="caption">{a.createdAt ? a.createdAt.toDate().toLocaleDateString() : "just now"}</AppText>
         </View>
       ))}
@@ -584,7 +641,7 @@ function DeleteAccountSheet({ visible, ...props }: DeleteAccountProps & { visibl
 function DeleteAccountForm({ usesPassword, confirmWith, onClose }: DeleteAccountProps) {
   const { deleteAccount } = useAuth();
   const { toast } = useFeedback();
-  const router = useRouter();
+  const { showTab } = useTabNavigation();
   const [password, setPassword] = useState("");
   const [confirmText, setConfirmText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -611,7 +668,7 @@ function DeleteAccountForm({ usesPassword, confirmWith, onClose }: DeleteAccount
                 await deleteAccount(usesPassword ? password : null);
                 onClose();
                 toast("Your account was deleted");
-                router.dismissTo("/");
+                showTab("/");
               } catch (e) {
                 setError(friendlyError(e));
               } finally {
@@ -634,7 +691,7 @@ function DeleteAccountForm({ usesPassword, confirmWith, onClose }: DeleteAccount
 const styles = StyleSheet.create({
   identity: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
   stats: { flexDirection: "row", justifyContent: "space-around", marginTop: spacing.lg },
-  stat: { alignItems: "center" },
+  stat: { alignItems: "center", paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.sm },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.lg },
   activityRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   colors: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

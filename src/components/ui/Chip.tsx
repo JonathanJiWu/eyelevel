@@ -5,6 +5,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { radius } from "@/src/theme/colors";
 import { AppText } from "./AppText";
 import type { IconName } from "./Button";
+import { LinkPressable } from "./LinkPressable";
 
 export interface ChipProps {
   label: string;
@@ -17,12 +18,38 @@ export interface ChipProps {
   disabled?: boolean;
   testID?: string;
   accessibilityLabel?: string;
+  /** Makes the chip a link to this address (with onPress): a real link on the web. */
+  href?: string;
 }
 
-export function Chip({ label, selected, tone = "default", onPress, onRemove, icon, disabled, testID, accessibilityLabel }: ChipProps) {
+export function Chip({ label, selected, tone = "default", onPress, onRemove, icon, disabled, testID, accessibilityLabel, href }: ChipProps) {
   const { colors } = useTheme();
   const excluded = tone === "exclude";
   const fg = excluded ? colors.danger : selected ? colors.primaryText : colors.text;
+  const style = ({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+    styles.chip,
+    {
+      backgroundColor: excluded ? colors.dangerSoft : selected ? colors.primary : hovered ? colors.surfaceAlt : "transparent",
+      borderColor: excluded ? colors.danger : selected ? colors.primary : colors.border,
+      opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+    },
+  ];
+  const content = (
+    <>
+      {excluded ? <MaterialIcons name="remove" size={14} color={fg} /> : icon ? <MaterialIcons name={icon} size={14} color={fg} /> : null}
+      <AppText variant="label" color={fg} style={excluded ? styles.struck : undefined}>
+        {label}
+      </AppText>
+      {onRemove ? <MaterialIcons name="close" size={14} color={fg} /> : null}
+    </>
+  );
+  if (href && onPress && !disabled) {
+    return (
+      <LinkPressable testID={testID} href={href} onPress={onPress} accessibilityLabel={accessibilityLabel ?? label} style={style}>
+        {content}
+      </LinkPressable>
+    );
+  }
   return (
     <Pressable
       testID={testID}
@@ -32,20 +59,9 @@ export function Chip({ label, selected, tone = "default", onPress, onRemove, ico
       accessibilityLabel={accessibilityLabel ?? (onRemove ? `Remove filter ${label}` : excluded ? `${label}, excluded` : label)}
       disabled={disabled || (!onPress && !onRemove)}
       onPress={onPress ?? onRemove}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-        styles.chip,
-        {
-          backgroundColor: excluded ? colors.dangerSoft : selected ? colors.primary : hovered ? colors.surfaceAlt : "transparent",
-          borderColor: excluded ? colors.danger : selected ? colors.primary : colors.border,
-          opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
-        },
-      ]}
+      style={style}
     >
-      {excluded ? <MaterialIcons name="remove" size={14} color={fg} /> : icon ? <MaterialIcons name={icon} size={14} color={fg} /> : null}
-      <AppText variant="label" color={fg} style={excluded ? styles.struck : undefined}>
-        {label}
-      </AppText>
-      {onRemove ? <MaterialIcons name="close" size={14} color={fg} /> : null}
+      {content}
     </Pressable>
   );
 }

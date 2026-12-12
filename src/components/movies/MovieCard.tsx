@@ -2,6 +2,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import React, { memo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
@@ -32,8 +33,8 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
   const { colors } = useTheme();
   return (
     <View style={{ width }} testID={`movie-card-${movie.id}`}>
-      <Pressable
-        accessibilityRole="link"
+      <LinkPressable
+        href={`/movie/${movie.id}`}
         accessibilityLabel={`${movie.title}${movie.year ? `, ${movie.year}` : ""}`}
         onPress={onPress}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
@@ -56,7 +57,7 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
             {footnote}
           </AppText>
         ) : null}
-      </Pressable>
+      </LinkPressable>
       {onQuickAdd ? (
         <Pressable
           testID={`quick-add-${movie.id}`}

@@ -2,27 +2,40 @@ import { usePathname, useRouter } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { getHeaderTitle, Header } from "expo-router/react-navigation";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutoHideBar } from "@/src/components/AutoHideBars";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button, IconButton, type IconName } from "@/src/components/ui/Button";
+import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { requestDiscoverReset, useTabNavigation } from "@/src/lib/navigation";
 import { fonts } from "@/src/theme/fonts";
 
-/** The "eyelevel" wordmark used in headers (tapping goes home). */
+/**
+ * The "eyelevel" wordmark at the top of every page: a link to Discover, which
+ * starts over (no search, no filters, back at the top) like a front page.
+ */
 export function Wordmark() {
-  const router = useRouter();
+  const { showTab } = useTabNavigation();
   const { colors } = useTheme();
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel="eyelevel home" onPress={() => router.dismissTo("/")}>
+    <LinkPressable
+      href="/"
+      accessibilityLabel="eyelevel home"
+      onPress={() => {
+        showTab("/");
+        requestDiscoverReset();
+      }}
+      testID="header-home"
+    >
       <AppText style={[styles.wordmark, { color: colors.textStrong }]}>
         eye<AppText style={[styles.wordmark, { color: colors.primary }]}>level</AppText>
       </AppText>
-    </Pressable>
+    </LinkPressable>
   );
 }
 
@@ -49,9 +62,9 @@ export function TabHeader() {
 }
 
 /**
- * The standard header of a page opened from the tabs (back button, title and
- * HeaderActions, as the stack's options set them), in a bar that slides away
- * on phones while the page scrolls down.
+ * The standard header of a page opened from the tabs (back button, the
+ * wordmark and HeaderActions, as the stack's options set them), in a bar that
+ * slides away on phones while the page scrolls down.
  */
 export function AutoHideStackHeader({ back, options, route }: NativeStackHeaderProps) {
   return (
@@ -59,6 +72,8 @@ export function AutoHideStackHeader({ back, options, route }: NativeStackHeaderP
       <Header
         back={back}
         title={getHeaderTitle(options, route.name)}
+        headerTitle={options.headerTitle as React.ComponentProps<typeof Header>["headerTitle"]}
+        headerBackButtonDisplayMode={options.headerBackButtonDisplayMode}
         headerRight={options.headerRight}
         headerStyle={options.headerStyle}
         headerTintColor={options.headerTintColor}
@@ -76,6 +91,7 @@ export function HeaderActions() {
   const { isDark, toggle } = useTheme();
   const { user, profile, initializing } = useAuth();
   const router = useRouter();
+  const { showTab } = useTabNavigation();
   const pathname = usePathname();
   return (
     <View style={styles.actions}>
@@ -86,15 +102,9 @@ export function HeaderActions() {
         testID="theme-toggle"
       />
       {initializing || (!user && AUTH_ROUTES.includes(pathname)) ? null : user ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Your profile"
-          onPress={() => router.dismissTo("/profile")}
-          testID="header-profile"
-          style={{ marginLeft: 4 }}
-        >
+        <LinkPressable href="/profile" accessibilityLabel="Your profile" onPress={() => showTab("/profile")} testID="header-profile" style={{ marginLeft: 4 }}>
           <Avatar name={profile?.displayName ?? user.email ?? "You"} color={profile?.avatarColor} size={32} />
-        </Pressable>
+        </LinkPressable>
       ) : (
         <Button
           title="Sign in"

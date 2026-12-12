@@ -6,7 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import React from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
-import { AutoHideStackHeader, HeaderActions } from "@/src/components/AppChrome";
+import { AutoHideStackHeader, HeaderActions, Wordmark } from "@/src/components/AppChrome";
 import { AutoHideBarsProvider } from "@/src/components/AutoHideBars";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { FeedbackProvider } from "@/src/context/FeedbackContext";
@@ -36,6 +36,11 @@ function ThemedStack() {
             headerTitleStyle: { fontFamily: fonts.display, fontSize: 23 },
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.background },
+            // Every page shows the wordmark (a link to Discover), so a page
+            // opened straight from a shared link has a way in; each page has its
+            // own heading, and `title` still names the browser tab.
+            headerTitle: () => <Wordmark />,
+            headerBackButtonDisplayMode: "minimal",
             headerRight: () => <HeaderActions />,
             ...AUTO_HIDE_HEADER,
           }}

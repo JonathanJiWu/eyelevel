@@ -1,5 +1,6 @@
-import React from "react";
-import { RefreshControl, ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from "react-native";
+import { useScrollToTop } from "expo-router";
+import React, { useRef } from "react";
+import { RefreshControl, ScrollView, StyleSheet, Switch, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { useTheme } from "@/src/context/ThemeContext";
 import { MAX_CONTENT_WIDTH, radius, spacing } from "@/src/theme/colors";
@@ -27,8 +28,12 @@ export function ScrollScreen({
 }) {
   const { colors } = useTheme();
   const onScroll = useHideBarsOnScroll();
+  // On a tab, tapping the tab again scrolls back to the top.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scrollRef);
   return (
     <ScrollView
+      ref={scrollRef}
       testID={testID}
       onScroll={onScroll}
       scrollEventThrottle={onScroll ? BARS_SCROLL_THROTTLE : undefined}
