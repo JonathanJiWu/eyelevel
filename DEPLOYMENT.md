@@ -180,7 +180,7 @@ Then check by hand what needs a person (and email):
 
 - **App:** push to `master` (Vercel builds and deploys automatically). Roll back from *Vercel → Deployments → ⋯ → Promote to Production* on an earlier deployment.
 - **Firestore rules / indexes:** `npm run deploy:firestore -- --project eyelevel-2025` after editing `firestore.rules` / `firestore.indexes.json`. Run `npm run test:rules` first.
-- **CI:** `.github/workflows/ci.yml` runs typecheck, lint, unit/API tests, Firestore rules tests, the production build and the Playwright end-to-end suite on every push. `.github/workflows/android.yml` generates the Android project and compiles a release APK whenever dependencies or native configuration change (or on demand), and keeps the APK as a downloadable artifact for 7 days. For a version tag it publishes the APK as a GitHub release ([Android releases on GitHub](#android-releases-on-github)).
+- **CI:** `.github/workflows/ci.yml` runs typecheck, lint, unit/API tests, Firestore rules tests, the production build and the Playwright end-to-end suite on every push. `.github/workflows/android.yml` generates the Android project and compiles a release APK whenever dependencies or native configuration change (or on demand), and keeps the APK as a downloadable artifact for 7 days. For a version tag it publishes the APK as a GitHub release, signed with your release key ([Android releases on GitHub](#android-releases-on-github)).
 
 ## Environment variables reference
 
@@ -203,6 +203,7 @@ Then check by hand what needs a person (and email):
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN` | build time | no | App Check debug token (local development only) |
 | `EXPO_PUBLIC_API_BASE_URL` | build time (native only) | for iOS/Android | Deployed site URL serving `/api` |
 | GitHub Actions secrets and variables | Android builds on GitHub | for Android releases | The same `EXPO_PUBLIC_*` names; see [Android releases on GitHub](#android-releases-on-github) |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` (+ optional `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) | secrets of the `android-release` environment on GitHub | for Android releases | The release signing key ([Android releases on GitHub](#android-releases-on-github)) |
 | `EXPO_PUBLIC_TMDB_IMAGE_BASE_URL` | build time | no | Image CDN override (tests) |
 | `EXPO_PUBLIC_USE_FIREBASE_EMULATORS` (+ host/ports) | build time | no | Local development against emulators |
 
@@ -222,7 +223,7 @@ The native projects are not committed: they are generated from `app.json` (Expo'
 **Before the first build:**
 
 1. Deploy the website first. The apps call its `/api` routes, so set `EXPO_PUBLIC_API_BASE_URL=https://<your-domain>`.
-2. Choose your own app identifiers: in `app.json`, replace `com.anonymous.eyelevel` (`ios.bundleIdentifier`, `android.package`) with a reverse-DNS name you control. It can't be changed after the first store release.
+2. The app's identifier is `io.github.jonathanjiwu.eyelevel` (`ios.bundleIdentifier` and `android.package` in `app.json`). Phones treat an app with another identifier as a different app, so it stays fixed once people have installed it. A fork should set its own reverse-DNS name before its first release.
 3. Use an API key without website restrictions for native builds (see [1.3](#13-restrict-the-firebase-api-key-and-enable-app-check)).
 
 **Build in the cloud with EAS** (no Mac needed for iOS; needs a free Expo account, plus Apple / Google developer accounts to publish):
@@ -266,6 +267,43 @@ eas build --profile production --platform all
 
 Each one works as a secret or as a variable. The project ID, auth domain and storage bucket follow from `.firebaserc`; set them under the same names to override. Every Android build checks the configuration, including that the key works outside a browser, and lists what it found in its summary (never the values). Without a working configuration a release stops before it builds. Don't enforce App Check ([1.3](#13-restrict-the-firebase-api-key-and-enable-app-check)) while the app has no attestation provider: it would block the app.
 
+**The release key, once:** releases are signed with your own key. A phone installs an update only if it's signed with the same key as the app it has, so every release from now on uses this key.
+
+1. Create the key. On Windows, in PowerShell (nothing to install), run these in the same window. The second one asks you to choose a password.
+
+   ```powershell
+   $cert = New-SelfSignedCertificate -Subject "CN=eyelevel" -Type CodeSigningCert -KeyAlgorithm RSA -KeyLength 4096 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(30) -CertStoreLocation Cert:\CurrentUser\My
+   ```
+
+   ```powershell
+   Export-PfxCertificate -Cert "Cert:\CurrentUser\My\$($cert.Thumbprint)" -FilePath "$HOME\Documents\eyelevel-release.pfx" -CryptoAlgorithmOption AES256_SHA256 -Password (Read-Host "Choose a password for the key" -AsSecureString)
+   ```
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Documents\eyelevel-release.pfx")) | Set-Clipboard
+   ```
+
+   The key is now in `Documents\eyelevel-release.pfx`, and the last command copied it to the clipboard as text. On macOS or Linux, with a JDK:
+
+   ```bash
+   keytool -genkeypair -keystore eyelevel-release.p12 -storetype PKCS12 -alias eyelevel -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=eyelevel"
+   ```
+
+   Then copy the output of `base64 -i eyelevel-release.p12` (macOS) or `base64 -w 0 eyelevel-release.p12` (Linux). A keystore you already sign Android apps with works too.
+
+2. Give it to GitHub: *Settings → Environments → New environment*, named `android-release`. Under *Deployment branches and tags*, choose *Selected branches and tags* and add two rules: the branch `master` and the tag `v*`. Then add these *environment secrets*:
+
+   | Name | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_BASE64` | The key as text (paste from the clipboard) |
+   | `ANDROID_KEYSTORE_PASSWORD` | The key's password |
+
+   For a keystore that holds several keys, also add `ANDROID_KEY_ALIAS`; for a key with a password of its own (some `.jks` files), `ANDROID_KEY_PASSWORD`.
+
+3. Back up `eyelevel-release.pfx` and its password, for example in a password manager. GitHub never shows a secret again, and without the key no later version can install over the app: everyone would have to uninstall it and install it again.
+
+Only the release job can read these secrets, and only for `master` or a version tag. Every Android build rehearses the signing with a throwaway key. A release signs with your key, checks that the APK verifies and isn't signed with Android's public debug key, and puts the key's SHA-256 fingerprint in the release notes. Without the key, a release stops after the build: add the secrets, then *Re-run failed jobs*. To publish on Google Play later, let Play App Signing use this same key, so the app keeps updating.
+
 **Each release:**
 
 1. Set `"version"` in `app.json` (for example `1.2.0`) and push it to `master`. Android's version code follows from it (`1.2.0` → `10200`), so each release installs over the one before.
@@ -282,8 +320,6 @@ Each one works as a secret or as a variable. The project ID, auth domain and sto
    Alternatives: *Actions → Android build → Run workflow* on `master` with **Publish a GitHub release** ticked, or publish a release on GitHub (*Releases → Draft a new release*) with the new tag `v1.2.0`: the APK is attached to it once built.
 
 About ten minutes later the release is published with `eyelevel-1.2.0-arm64.apk` attached. A tag that doesn't match `app.json` stops the release.
-
-**Signing:** the APK is signed with the shared development key from Expo's project template. That is fine for installing by hand, but it isn't a Play Store key, and anyone can sign an app with it. Switching to your own key later means everyone uninstalls the old app once (their lists stay in their account). For store releases, use EAS Build (above).
 
 **Build locally:** Android needs JDK 17+ and the Android SDK; iOS needs macOS with Xcode and CocoaPods.
 

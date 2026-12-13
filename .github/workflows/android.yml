@@ -8,9 +8,10 @@ name: Android build
 #
 # Releases: pushing a tag named after the version in app.json (v1.2.0), or
 # running the workflow with "Publish a GitHub release" ticked, also publishes
-# the APK on the repository's Releases page. The app's configuration comes
-# from the repository's Actions variables and secrets: see DEPLOYMENT.md,
-# "Android releases on GitHub".
+# the APK on the repository's Releases page, signed with the release key. The
+# app's configuration comes from the repository's Actions variables and
+# secrets, the release key from the android-release environment: see
+# DEPLOYMENT.md, "Android releases on GitHub".
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +30,7 @@ on:
       - eas.json
       - metro.config.js
       - scripts/android-build-config.js
+      - scripts/android-sign.sh
       - .github/workflows/android.yml
   pull_request:
     paths:
@@ -38,6 +40,7 @@ on:
       - eas.json
       - metro.config.js
       - scripts/android-build-config.js
+      - scripts/android-sign.sh
       - .github/workflows/android.yml
 
 permissions:
@@ -95,10 +98,25 @@ jobs:
       - name: Compile the release APK (embeds the JS bundle)
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
-      - name: Check that the APK is signed
+      # The release job signs the APK with the real key, which never reaches
+      # this job. This signs a copy the same way with a key made on the spot,
+      # in the format Windows exports, so a signing problem shows up on every
+      # build rather than on release day.
+      - name: Rehearse release signing with a throwaway key
         run: |
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
-          "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+          rehearsal="$RUNNER_TEMP/signing-rehearsal"
+          mkdir -p "$rehearsal"
+          ANDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 16)
+          export ANDROID_KEYSTORE_PASSWORD
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -quiet -out "$rehearsal/key.pem"
+          openssl req -x509 -key "$rehearsal/key.pem" -sha256 -days 10950 -subj "/CN=eyelevel signing rehearsal" \
+            -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=codeSigning -out "$rehearsal/cert.pem"
+          openssl pkcs12 -export -inkey "$rehearsal/key.pem" -in "$rehearsal/cert.pem" -out "$rehearsal/key.pfx" \
+            -keypbe AES-256-CBC -certpbe AES-256-CBC -macalg sha256 -CSP "Microsoft Software Key Storage Provider" \
+            -passout env:ANDROID_KEYSTORE_PASSWORD
+          ANDROID_KEYSTORE_BASE64=$(base64 -w 0 "$rehearsal/key.pfx") \
+            bash scripts/android-sign.sh android/app/build/outputs/apk/release/app-release.apk "$rehearsal/signed.apk"
+          rm -r "$rehearsal"
       - uses: actions/upload-artifact@v4
         with:
           name: eyelevel-android-release-apk
@@ -111,6 +129,11 @@ jobs:
     if: needs.android.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The release key is a secret of this environment, which only master and
+    # v* tags may use (Settings → Environments → android-release).
+    environment:
+      name: android-release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.android.outputs.tag }}
     permissions:
       contents: write
     env:
@@ -120,22 +143,40 @@ jobs:
       VERSION: ${{ needs.android.outputs.version }}
       SITE: ${{ needs.android.outputs.site }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
       - uses: actions/download-artifact@v4
         with:
           name: eyelevel-android-release-apk
           path: build
-      - name: Name the APK and write the release notes
+      - name: Sign the APK with the release key
+        id: sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash scripts/android-sign.sh build/app-release.apk "eyelevel-$VERSION-arm64.apk"
+      - name: Write the release notes
+        env:
+          CERT_SHA256: ${{ steps.sign.outputs.cert_sha256 }}
         run: |
-          mv build/app-release.apk "eyelevel-$VERSION-arm64.apk"
           cat > notes.md <<EOF
           Download **eyelevel-$VERSION-arm64.apk** below on your Android phone and open it. Android asks once to allow installs from your browser or Files app.
 
           - Android 7.0 or newer, on a 64-bit (arm64) phone: almost every phone from the last several years.
           - Sign in with the email and password you use on [the website]($SITE). Your lists, diary and friends are in your account, so they're the same on both. Google sign-in isn't in the app yet.
-          - This build is signed with a shared development key, not a Play Store key. An update signed with another key can't install over it: uninstall this one first (your account keeps everything).
+          - Later versions install over this one: they're signed with the same key (certificate SHA-256 \`$CERT_SHA256\`).
 
           Changes: https://github.com/$GH_REPO/commits/$TAG
           EOF
+          echo "Signed with the release key: certificate SHA-256 \`$CERT_SHA256\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish
         run: |
           apk="eyelevel-$VERSION-arm64.apk"

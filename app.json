@@ -2,21 +2,21 @@
   "expo": {
     "name": "eyelevel",
     "slug": "eyelevel",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "eyelevel",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.eyelevel"
+      "bundleIdentifier": "io.github.jonathanjiwu.eyelevel"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0E0D0B"
       },
-      "package": "com.anonymous.eyelevel"
+      "package": "io.github.jonathanjiwu.eyelevel"
     },
     "web": {
       "bundler": "metro",
