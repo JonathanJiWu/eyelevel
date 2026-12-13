@@ -69,8 +69,13 @@ test("the avatar opens your profile from every page; profile stats open their ta
   // Tapping the current tab again scrolls back to the top.
   await page.goto("/profile");
   const screen = visible(page.getByTestId("profile-screen"));
-  await wheel(page, screen, 1500);
-  await expect.poll(() => screen.evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
+  // Scroll down, again if the page was still loading and too short to scroll.
+  await expect
+    .poll(async () => {
+      await wheel(page, screen, 1500);
+      return screen.evaluate((el) => el.scrollTop);
+    })
+    .toBeGreaterThan(200);
   await visible(page.getByTestId("tab-profile")).click();
   await expect.poll(() => screen.evaluate((el) => el.scrollTop)).toBe(0);
   expect(errors).toEqual([]);
@@ -158,17 +163,43 @@ test("the films appear once, in their final columns, so no card is swapped out f
 });
 
 test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens in place", async ({ page, context }) => {
+  // Note what each click lands on, so a click that opens nothing says why.
+  await page.addInitScript(() => {
+    const clicks: string[] = [];
+    (window as unknown as { __clicks: string[] }).__clicks = clicks;
+    let pressed: Element | null = null;
+    window.addEventListener("pointerdown", (e) => (pressed = e.target as Element), true);
+    window.addEventListener(
+      "click",
+      (e) => {
+        const target = e.target as Element;
+        const href = target.closest("a")?.getAttribute("href") ?? "none";
+        // Once every handler has run: was the browser's own action (the new tab) cancelled?
+        setTimeout(() =>
+          clicks.push(
+            `<${target.tagName.toLowerCase()}> in link ${href}, modifier ${e.ctrlKey || e.metaKey}, pressed element still on the page ${pressed?.isConnected}, default prevented ${e.defaultPrevented}`,
+          ),
+        );
+      },
+      true,
+    );
+  });
   await page.goto("/");
+  // Click once the films and the lists above them have loaded, as a person would.
+  await expect(visible(page.getByTestId("result-count"))).toBeVisible();
+  await expect(page.getByTestId("editors-choice-picks")).toBeVisible();
   const card = visible(page.getByTestId(/^movie-card-\d+$/)).first();
   const id = (await card.getAttribute("data-testid"))!.replace("movie-card-", "");
   const link = card.getByRole("link");
   await expect(link).toHaveAttribute("href", `/movie/${id}`);
 
-  // The tab gets longer than the click, so a click that never lands fails
-  // with its own log rather than as a missing tab.
-  const [tab] = await Promise.all([context.waitForEvent("page", { timeout: 25_000 }), link.click({ modifiers: ["ControlOrMeta"] })]);
-  await tab.waitForURL(new RegExp(`/movie/${id}$`));
-  await tab.close();
+  const newTab = context.waitForEvent("page", { timeout: 10_000 }).catch(() => null);
+  await link.click({ modifiers: ["ControlOrMeta"] });
+  const tab = await newTab;
+  const clicks = await page.evaluate(() => (window as unknown as { __clicks: string[] }).__clicks);
+  expect(tab, `No new tab opened. Clicks: ${clicks.join("; ") || "none reached the page"}`).not.toBeNull();
+  await tab!.waitForURL(new RegExp(`/movie/${id}$`));
+  await tab!.close();
   await expect(page).toHaveURL(HOME);
 
   await link.click();
