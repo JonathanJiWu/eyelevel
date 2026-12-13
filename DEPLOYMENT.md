@@ -276,14 +276,14 @@ Each one works as a secret or as a variable. The project ID, auth domain and sto
    ```
 
    ```powershell
-   Export-PfxCertificate -Cert "Cert:\CurrentUser\My\$($cert.Thumbprint)" -FilePath "$HOME\Documents\eyelevel-release.pfx" -CryptoAlgorithmOption AES256_SHA256 -Password (Read-Host "Choose a password for the key" -AsSecureString)
+   Export-PfxCertificate -Cert "Cert:\CurrentUser\My\$($cert.Thumbprint)" -FilePath "$HOME\eyelevel-release.pfx" -CryptoAlgorithmOption AES256_SHA256 -Password (Read-Host "Choose a password for the key" -AsSecureString)
    ```
 
    ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Documents\eyelevel-release.pfx")) | Set-Clipboard
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\eyelevel-release.pfx")) | Set-Clipboard
    ```
 
-   The key is now in `Documents\eyelevel-release.pfx`, and the last command copied it to the clipboard as text. On macOS or Linux, with a JDK:
+   The key is now `eyelevel-release.pfx` in your user folder (`C:\Users\<you>`), and the last command copied it to the clipboard as text. On macOS or Linux, with a JDK:
 
    ```bash
    keytool -genkeypair -keystore eyelevel-release.p12 -storetype PKCS12 -alias eyelevel -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=eyelevel"
