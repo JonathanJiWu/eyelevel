@@ -3,16 +3,32 @@ name: Android build
 # Generates the native Android project from app.json (expo prebuild) and
 # compiles a release APK, so SDK and dependency upgrades are verified on
 # native too. Runs when dependencies or native configuration change, and on
-# demand (Actions → Android build → Run workflow).
+# demand (Actions → Android build → Run workflow). The APK is kept as a
+# download for 7 days.
+#
+# Releases: pushing a tag named after the version in app.json (v1.2.0), or
+# running the workflow with "Publish a GitHub release" ticked, also publishes
+# the APK on the repository's Releases page. The app's configuration comes
+# from the repository's Actions variables and secrets: see DEPLOYMENT.md,
+# "Android releases on GitHub".
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a GitHub release of the version in app.json
+        type: boolean
+        default: false
   push:
+    branches: ["**"]
+    # Path filters don't apply to tags: every v* tag builds a release.
+    tags: ["v*"]
     paths:
       - package.json
       - package-lock.json
       - app.json
       - eas.json
       - metro.config.js
+      - scripts/android-build-config.js
       - .github/workflows/android.yml
   pull_request:
     paths:
@@ -21,6 +37,7 @@ on:
       - app.json
       - eas.json
       - metro.config.js
+      - scripts/android-build-config.js
       - .github/workflows/android.yml
 
 permissions:
@@ -28,19 +45,43 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # A release that has started is never cancelled.
+  cancel-in-progress: ${{ github.ref_type != 'tag' && !inputs.release }}
 
 jobs:
   android:
     name: Prebuild + release APK (arm64)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      release: ${{ steps.config.outputs.release }}
+      version: ${{ steps.config.outputs.version }}
+      tag: ${{ steps.config.outputs.tag }}
+      site: ${{ steps.config.outputs.site }}
+    env:
+      RELEASE: ${{ github.ref_type == 'tag' || inputs.release == true }}
+      # The app's public configuration, inlined into its JavaScript at build
+      # time (see .env.example), from the repository's Actions secrets or
+      # variables. The Firebase values that follow from the project in
+      # .firebaserc are filled in when unset.
+      EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL || secrets.EXPO_PUBLIC_API_BASE_URL || 'https://eyelevel-pi.vercel.app' }}
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY || vars.EXPO_PUBLIC_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_APP_ID || secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_PROJECT_ID || secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      # Version code, configuration and API key checks. A release without a
+      # working configuration stops here, before the long build.
+      - name: Check the app's configuration
+        id: config
+        run: node scripts/android-build-config.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -54,8 +95,62 @@ jobs:
       - name: Compile the release APK (embeds the JS bundle)
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Check that the APK is signed
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: eyelevel-android-release-apk
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 7
+
+  release:
+    name: Publish the GitHub release
+    needs: android
+    if: needs.android.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.android.outputs.tag }}
+      VERSION: ${{ needs.android.outputs.version }}
+      SITE: ${{ needs.android.outputs.site }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: eyelevel-android-release-apk
+          path: build
+      - name: Name the APK and write the release notes
+        run: |
+          mv build/app-release.apk "eyelevel-$VERSION-arm64.apk"
+          cat > notes.md <<EOF
+          Download **eyelevel-$VERSION-arm64.apk** below on your Android phone and open it. Android asks once to allow installs from your browser or Files app.
+
+          - Android 7.0 or newer, on a 64-bit (arm64) phone: almost every phone from the last several years.
+          - Sign in with the email and password you use on [the website]($SITE). Your lists, diary and friends are in your account, so they're the same on both. Google sign-in isn't in the app yet.
+          - This build is signed with a shared development key, not a Play Store key. An update signed with another key can't install over it: uninstall this one first (your account keeps everything).
+
+          Changes: https://github.com/$GH_REPO/commits/$TAG
+          EOF
+      - name: Publish
+        run: |
+          apk="eyelevel-$VERSION-arm64.apk"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # The release was published on GitHub first, with a new tag:
+            # attach the APK if it was built from the tagged commit.
+            tagged=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error title=Android release stopped::$TAG is already released from another commit. Change \"version\" in app.json to release this one."
+              exit 1
+            fi
+            gh release upload "$TAG" "$apk" --clobber
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            gh release create "$TAG" "$apk" --verify-tag --title "eyelevel $VERSION" --notes-file notes.md
+          else
+            gh release create "$TAG" "$apk" --target "$GITHUB_SHA" --title "eyelevel $VERSION" --notes-file notes.md
+          fi
+          echo "Published: https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

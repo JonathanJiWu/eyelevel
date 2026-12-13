@@ -58,7 +58,7 @@ The Firebase web config, API key included, ships in every browser bundle and is 
 3. **API restrictions → Restrict key**, select: *Identity Toolkit API*, *Token Service API* and *Cloud Firestore API*, plus *Firebase App Check API* if you use App Check.
 4. **Save.** Restrictions take up to ~5 minutes to apply. Then check sign-in, search and saving a movie on the live site.
 
-Native builds: the JS SDK on iOS/Android sends no browser referrer, so a website-restricted key rejects their requests. Create a second key with API restrictions only (step 3) for native builds and put it in the EAS build environment.
+Native builds: the JS SDK on iOS/Android sends no browser referrer, so a website-restricted key rejects their requests. Create a second key with API restrictions only (step 3) for native builds, and use it there: in the EAS build environment, or as the `EXPO_PUBLIC_FIREBASE_API_KEY` secret for [Android releases on GitHub](#android-releases-on-github). An *Android apps* restriction doesn't work either: the JS SDK doesn't identify the app to Google.
 
 To **rotate** the key instead (optional): create a new browser key, restrict it as above, set `EXPO_PUBLIC_FIREBASE_API_KEY` to it, redeploy, check the site, then delete the old key.
 
@@ -180,7 +180,7 @@ Then check by hand what needs a person (and email):
 
 - **App:** push to `master` (Vercel builds and deploys automatically). Roll back from *Vercel → Deployments → ⋯ → Promote to Production* on an earlier deployment.
 - **Firestore rules / indexes:** `npm run deploy:firestore -- --project eyelevel-2025` after editing `firestore.rules` / `firestore.indexes.json`. Run `npm run test:rules` first.
-- **CI:** `.github/workflows/ci.yml` runs typecheck, lint, unit/API tests, Firestore rules tests, the production build and the Playwright end-to-end suite on every push. `.github/workflows/android.yml` generates the Android project and compiles a release APK whenever dependencies or native configuration change (or on demand), and keeps the APK as a downloadable artifact for 7 days.
+- **CI:** `.github/workflows/ci.yml` runs typecheck, lint, unit/API tests, Firestore rules tests, the production build and the Playwright end-to-end suite on every push. `.github/workflows/android.yml` generates the Android project and compiles a release APK whenever dependencies or native configuration change (or on demand), and keeps the APK as a downloadable artifact for 7 days. For a version tag it publishes the APK as a GitHub release ([Android releases on GitHub](#android-releases-on-github)).
 
 ## Environment variables reference
 
@@ -202,6 +202,7 @@ Then check by hand what needs a person (and email):
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` | build time | no | Firebase App Check on the web (reCAPTCHA v3 site key) |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN` | build time | no | App Check debug token (local development only) |
 | `EXPO_PUBLIC_API_BASE_URL` | build time (native only) | for iOS/Android | Deployed site URL serving `/api` |
+| GitHub Actions secrets and variables | Android builds on GitHub | for Android releases | The same `EXPO_PUBLIC_*` names; see [Android releases on GitHub](#android-releases-on-github) |
 | `EXPO_PUBLIC_TMDB_IMAGE_BASE_URL` | build time | no | Image CDN override (tests) |
 | `EXPO_PUBLIC_USE_FIREBASE_EMULATORS` (+ host/ports) | build time | no | Local development against emulators |
 
@@ -249,6 +250,40 @@ eas build --profile production --platform all
 ```
 
 `preview` produces an installable Android APK and an internal-distribution iOS build. `production` produces store builds; `eas submit` uploads them.
+
+### Android releases on GitHub
+
+`.github/workflows/android.yml` also publishes the Android app on the repository's [Releases](https://github.com/JonathanJiWu/eyelevel/releases) page: an APK that people download on their phone and install directly. It runs on Android 7.0 and newer, on 64-bit (arm64) phones.
+
+**Once:** add the app's configuration under *GitHub → the repository → Settings → Secrets and variables → Actions*. These are the values the website is built with (on Vercel, or in the Firebase console under *Project settings → General → Your apps*):
+
+| Name | Add as | Value |
+| --- | --- | --- |
+| `EXPO_PUBLIC_FIREBASE_API_KEY` | secret | A Firebase API key without website restrictions. The website's key works until you restrict it, so a separate key for the app is better ([1.3](#13-restrict-the-firebase-api-key-and-enable-app-check)). |
+| `EXPO_PUBLIC_FIREBASE_APP_ID` | variable | The web app's ID, `1:…:web:…` |
+| `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | variable (optional) | As on Vercel |
+| `EXPO_PUBLIC_API_BASE_URL` | variable (optional) | The site that serves `/api`. Default: `https://eyelevel-pi.vercel.app` |
+
+Each one works as a secret or as a variable. The project ID, auth domain and storage bucket follow from `.firebaserc`; set them under the same names to override. Every Android build checks the configuration, including that the key works outside a browser, and lists what it found in its summary (never the values). Without a working configuration a release stops before it builds. Don't enforce App Check ([1.3](#13-restrict-the-firebase-api-key-and-enable-app-check)) while the app has no attestation provider: it would block the app.
+
+**Each release:**
+
+1. Set `"version"` in `app.json` (for example `1.2.0`) and push it to `master`. Android's version code follows from it (`1.2.0` → `10200`), so each release installs over the one before.
+2. Tag that commit and push the tag:
+
+   ```bash
+   git tag v1.2.0
+   ```
+
+   ```bash
+   git push origin v1.2.0
+   ```
+
+   Alternatives: *Actions → Android build → Run workflow* on `master` with **Publish a GitHub release** ticked, or publish a release on GitHub (*Releases → Draft a new release*) with the new tag `v1.2.0`: the APK is attached to it once built.
+
+About ten minutes later the release is published with `eyelevel-1.2.0-arm64.apk` attached. A tag that doesn't match `app.json` stops the release.
+
+**Signing:** the APK is signed with the shared development key from Expo's project template. That is fine for installing by hand, but it isn't a Play Store key, and anyone can sign an app with it. Switching to your own key later means everyone uninstalls the old app once (their lists stay in their account). For store releases, use EAS Build (above).
 
 **Build locally:** Android needs JDK 17+ and the Android SDK; iOS needs macOS with Xcode and CocoaPods.
 

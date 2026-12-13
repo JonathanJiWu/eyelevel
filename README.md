@@ -176,11 +176,11 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 ## Testing
 
-- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios (telling namesakes apart), lenses, where to watch, Editor's Choice list editing and the built-in lists, the Discover programme, search ranking, half-star ratings, the diary and friends' activity, the Letterboxd and IMDb parsers and import planning, matching imported films, validation, rate limiting, the Content-Security-Policy, how a tab is reached from any page, and the real API routes against a mock TMDB server.
+- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios (telling namesakes apart), lenses, where to watch, Editor's Choice list editing and the built-in lists, the Discover programme, search ranking, half-star ratings, the diary and friends' activity, the Letterboxd and IMDb parsers and import planning, matching imported films, validation, rate limiting, the Content-Security-Policy, how a tab is reached from any page, the Android build's configuration check, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
 - **End-to-end tests** (`e2e/`): sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses (and the arrows that scroll them with a mouse), filmographies and credit links, the logo, avatar and other links between pages (including pages opened from a link, Back, new tabs and tapping the current tab), where to watch and streaming services (signed out and signed in), Editor's Choice from its row on Discover and the built-in lists to the editor's desk (signed out and signed in), programming Discover's featured lists, lenses and heading and what everyone then sees, infinite scroll, watchlists, the diary (logging, reviews with spoilers, editing and deleting), friends' activity with likes and comments, importing from Letterboxd and IMDb (and importing again), friends and privacy boundaries, layouts at phone, tablet and desktop sizes (including the top bars hiding while scrolling on phones), and a check that the app never violates its Content-Security-Policy, on desktop and on emulated phones. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
-GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
+GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK. For a version tag it publishes that APK as a GitHub release.
 
 ## Deployment
 
@@ -202,6 +202,8 @@ To deploy your own copy, the quickest route is Vercel, which builds from this re
 ### Native apps
 
 iOS and Android apps are built with EAS Build from the same code: `eas build --profile preview --platform android`, for example. The `android/` and `ios/` folders are generated from `app.json` and are not committed. Before the first store release, replace the placeholder app ID `com.anonymous.eyelevel` with your own. See *Native apps* in DEPLOYMENT.md.
+
+The Android app is also published on GitHub: push a tag for the version in `app.json` (`v1.2.0`), and GitHub Actions builds the APK and attaches it to a release. See *Android releases on GitHub* in DEPLOYMENT.md.
 
 ## Data source
 
