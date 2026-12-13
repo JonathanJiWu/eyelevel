@@ -135,6 +135,28 @@ test("Discover doesn't jump while Editor's Choice loads, so clicks land where th
   expect((await first.boundingBox())!.y).toBe(y);
 });
 
+test("the films appear once, in their final columns, so no card is swapped out from under a click", async ({ page }) => {
+  // From the first paint, note the first card's width and every card taken out of the page.
+  await page.addInitScript(() => {
+    const cards = { removed: 0, firstWidth: 0 };
+    (window as unknown as { __cards: typeof cards }).__cards = cards;
+    const isCard = (node: Node) =>
+      node instanceof HTMLElement && (node.matches('[data-testid^="movie-card-"]') || node.querySelector('[data-testid^="movie-card-"]') !== null);
+    new MutationObserver((mutations) => {
+      const first = document.querySelector('[data-testid^="movie-card-"]');
+      if (first && !cards.firstWidth) cards.firstWidth = first.getBoundingClientRect().width;
+      for (const mutation of mutations) cards.removed += Array.from(mutation.removedNodes).filter(isCard).length;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/");
+  const first = visible(page.getByTestId(/^movie-card-\d+$/)).first();
+  await expect(first).toBeVisible();
+  await page.waitForTimeout(1_500);
+  const cards = await page.evaluate(() => (window as unknown as { __cards: { removed: number; firstWidth: number } }).__cards);
+  expect(cards.removed).toBe(0);
+  expect(cards.firstWidth).toBe((await first.boundingBox())!.width);
+});
+
 test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens in place", async ({ page, context }) => {
   await page.goto("/");
   const card = visible(page.getByTestId(/^movie-card-\d+$/)).first();
@@ -142,7 +164,9 @@ test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens 
   const link = card.getByRole("link");
   await expect(link).toHaveAttribute("href", `/movie/${id}`);
 
-  const [tab] = await Promise.all([context.waitForEvent("page"), link.click({ modifiers: ["ControlOrMeta"] })]);
+  // The tab gets longer than the click, so a click that never lands fails
+  // with its own log rather than as a missing tab.
+  const [tab] = await Promise.all([context.waitForEvent("page", { timeout: 25_000 }), link.click({ modifiers: ["ControlOrMeta"] })]);
   await tab.waitForURL(new RegExp(`/movie/${id}$`));
   await tab.close();
   await expect(page).toHaveURL(HOME);

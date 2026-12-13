@@ -25,9 +25,13 @@ const PICK_HEIGHT = 64;
 type Hover = { hovered?: boolean; pressed: boolean };
 
 export function EditorsChoiceStrip() {
-  const { ready, lists } = useEditorsChoice();
+  const shelf = useEditorsChoice();
   const { isPhone, isWide } = useResponsive();
-  const { colors } = useTheme();
+  const { colors, hydrated } = useTheme();
+  // Like the films below, the picks wait for the real window size (Discover
+  // rebuilds its list when that changes the number of columns).
+  const ready = shelf.ready && hydrated;
+  const lists = shelf.lists;
   const { showTab } = useTabNavigation();
   const count = isWide ? 3 : 2;
   // Side by side, or on a phone one above the other at full width.

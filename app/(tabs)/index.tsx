@@ -48,6 +48,7 @@ import { shadow } from "@/src/theme/shadow";
 import type { Lens, MovieSummary } from "@/src/types/movies";
 
 const GAP = 12;
+const NO_MOVIES: MovieSummary[] = [];
 /** Order-independent key for a params object. */
 function paramsKey(params: Record<string, string>): string {
   return JSON.stringify(Object.keys(params).sort().map((k) => [k, params[k]]));
@@ -58,7 +59,7 @@ export default function DiscoverScreen() {
   const rawParams = useLocalSearchParams<Record<string, string>>();
   const params = useMemo(() => cleanSearchParams(rawParams), [rawParams]);
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors, hydrated } = useTheme();
   const { columns, contentWidth, isPhone } = useResponsive();
   const { lenses, loading: lensesLoading } = useCurated();
   const library = useLibrary();
@@ -151,6 +152,13 @@ export default function DiscoverScreen() {
 
   const numColumns = columns(150, 7);
   const tileWidth = Math.floor((contentWidth - GAP * (numColumns - 1)) / numColumns);
+  // Until the page has hydrated it is laid out for the static HTML's default
+  // window size, and once the real size changes the number of columns the
+  // grid is rebuilt (a FlatList can't change columns in place). Films that
+  // arrived first would jump and be swapped out from under a click, so they,
+  // and the links above them, wait in placeholders of the same size until the
+  // real size is known.
+  const movies = hydrated ? feed.movies : NO_MOVIES;
   const activeCount = countActiveFilters(filters);
 
   const suggestions = focused && input.trim().length >= MIN_QUERY_LENGTH && input === query && feed.status === "ready" ? feed.movies.slice(0, 6) : [];
@@ -201,19 +209,19 @@ export default function DiscoverScreen() {
       {!searching ? (
         <LensRow
           lenses={lenses}
-          loading={lensesLoading}
+          loading={lensesLoading || !hydrated}
           active={activeLens?.id ?? null}
           onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
         />
       ) : null}
-      {!searching && !hasActiveCriteria(filters) ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
+      {hydrated && !searching && !hasActiveCriteria(filters) ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
       <View style={{ gap: 2, marginTop: spacing.sm }}>
         <AppText variant="eyebrow">{eyebrow}</AppText>
         <View style={styles.titleRow}>
           <AppText variant="display" accessibilityRole="header" style={{ flex: 1, fontSize: isPhone ? 32 : 40, lineHeight: isPhone ? 36 : 44 }} numberOfLines={2}>
             {title}
           </AppText>
-          {feed.status === "ready" && feed.totalResults > 0 ? (
+          {hydrated && feed.status === "ready" && feed.totalResults > 0 ? (
             <AppText variant="caption" testID="result-count">
               {feed.meta?.estimatedTotal ? "about " : ""}
               {feed.totalResults.toLocaleString()} {feed.totalResults === 1 ? "film" : "films"}
@@ -232,7 +240,7 @@ export default function DiscoverScreen() {
   );
 
   const empty =
-    feed.status === "loading" ? (
+    !hydrated || feed.status === "loading" ? (
       <View style={styles.skeletonGrid}>
         {Array.from({ length: numColumns * 2 }, (_, i) => (
           <View key={i} style={{ width: tileWidth, gap: 6 }}>
@@ -255,7 +263,7 @@ export default function DiscoverScreen() {
     );
 
   const footer =
-    feed.movies.length === 0 ? undefined : feed.loadingMore ? (
+    movies.length === 0 ? undefined : feed.loadingMore ? (
       <View style={styles.footer}>
         <ActivityIndicator color={colors.primary} />
       </View>
@@ -351,7 +359,7 @@ export default function DiscoverScreen() {
         ref={listRef}
         key={`grid-${numColumns}`}
         testID="movie-grid"
-        data={feed.movies}
+        data={movies}
         keyExtractor={(m) => String(m.id)}
         renderItem={renderItem}
         numColumns={numColumns}
@@ -383,7 +391,7 @@ export default function DiscoverScreen() {
           const height = e.nativeEvent.layout.height;
           setListHeight((previous) => (previous > 0 && Math.abs(height - previous) < 250 ? previous : height));
         }}
-        onContentSizeChange={(_w, h) => setContent({ height: h, count: feed.movies.length })}
+        onContentSizeChange={(_w, h) => setContent({ height: h, count: movies.length })}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={numColumns * 4}
         windowSize={7}
