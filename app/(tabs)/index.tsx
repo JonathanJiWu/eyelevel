@@ -1,11 +1,13 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useScrollToTop } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
 import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { EditorsChoiceStrip } from "@/src/components/editorial/EditorsChoiceStrip";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
+import { DiscoverHeading } from "@/src/components/movies/DiscoverHeading";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
+import { LensRow } from "@/src/components/movies/LensRow";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
@@ -22,8 +24,8 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { useCurated } from "@/src/hooks/useCurated";
 import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useMovieFeed } from "@/src/hooks/useMovieFeed";
-import { useFinePointer } from "@/src/hooks/usePointer";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
+import { usePublishedProgramme } from "@/src/hooks/useProgramme";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { useProvidersLabel } from "@/src/hooks/useWatch";
 import { participantFromSharedIndex, popularAmongFriends } from "@/src/lib/compare";
@@ -40,12 +42,12 @@ import {
 } from "@/src/lib/filters";
 import { cleanSearchParams } from "@/src/lib/params";
 import { onDiscoverReset } from "@/src/lib/navigation";
+import { liveLenses, programmeHeading } from "@/src/lib/programme";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
 import { orList, titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
-import { fonts } from "@/src/theme/fonts";
 import { shadow } from "@/src/theme/shadow";
-import type { Lens, MovieSummary } from "@/src/types/movies";
+import type { MovieSummary } from "@/src/types/movies";
 
 const GAP = 12;
 const NO_MOVIES: MovieSummary[] = [];
@@ -60,8 +62,14 @@ export default function DiscoverScreen() {
   const params = useMemo(() => cleanSearchParams(rawParams), [rawParams]);
   const router = useRouter();
   const { colors, hydrated } = useTheme();
-  const { columns, contentWidth, isPhone } = useResponsive();
-  const { lenses, loading: lensesLoading } = useCurated();
+  const { columns, contentWidth } = useResponsive();
+  const curated = useCurated();
+  // The editors' published programme sets the heading and the lenses; without
+  // one, Discover shows its built-in heading and lenses.
+  const programme = usePublishedProgramme();
+  const published = programme.programme;
+  const lenses = useMemo(() => (published ? liveLenses(published.lenses) : curated.lenses), [published, curated.lenses]);
+  const lensesLoading = !programme.ready || (!published && curated.loading);
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
 
@@ -185,6 +193,7 @@ export default function DiscoverScreen() {
   const single = countActiveFilters(filters) === 1 && filters.sort === "relevance";
   const { countryName } = useReferenceData();
   const providersLabel = useProvidersLabel(filters);
+  const heading = programmeHeading(published);
   const [eyebrow, title] = searching
     ? ["Search", `Results for “${query.trim()}”`]
     : activeLens
@@ -201,11 +210,14 @@ export default function DiscoverScreen() {
                 ? ["Streaming tonight", providersLabel]
                 : hasActiveCriteria(filters)
                 ? ["Programme", "Your selection"]
-                : ["Tonight’s programme", "Now showing"];
+                : [heading.eyebrow, heading.title];
+  // The films before any search or filter: the programme's own heading and note.
+  const atHome = !searching && !hasActiveCriteria(filters);
+  const note = searching ? null : activeLens ? activeLens.blurb : atHome ? heading.note : null;
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      {!searching && !hasActiveCriteria(filters) ? <EditorsChoiceStrip /> : null}
+      {atHome ? <EditorsChoiceStrip /> : null}
       {!searching ? (
         <LensRow
           lenses={lenses}
@@ -214,22 +226,21 @@ export default function DiscoverScreen() {
           onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
         />
       ) : null}
-      {hydrated && !searching && !hasActiveCriteria(filters) ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
-      <View style={{ gap: 2, marginTop: spacing.sm }}>
-        <AppText variant="eyebrow">{eyebrow}</AppText>
-        <View style={styles.titleRow}>
-          <AppText variant="display" accessibilityRole="header" style={{ flex: 1, fontSize: isPhone ? 32 : 40, lineHeight: isPhone ? 36 : 44 }} numberOfLines={2}>
-            {title}
-          </AppText>
-          {hydrated && feed.status === "ready" && feed.totalResults > 0 ? (
+      {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
+      <DiscoverHeading
+        eyebrow={eyebrow}
+        title={title}
+        note={note}
+        pending={atHome && !programme.ready}
+        aside={
+          hydrated && feed.status === "ready" && feed.totalResults > 0 ? (
             <AppText variant="caption" testID="result-count">
               {feed.meta?.estimatedTotal ? "about " : ""}
               {feed.totalResults.toLocaleString()} {feed.totalResults === 1 ? "film" : "films"}
             </AppText>
-          ) : null}
-        </View>
-        {!searching && activeLens ? <AppText variant="muted">{activeLens.blurb}</AppText> : null}
-      </View>
+          ) : null
+        }
+      />
       {feed.meta?.fuzzy ? <Notice>Few exact matches for “{query.trim()}”, so we included close spellings.</Notice> : null}
       {feed.meta?.truncated && feed.meta.mode === "search" ? (
         <AppText variant="caption" testID="search-truncated">
@@ -402,135 +413,6 @@ export default function DiscoverScreen() {
   );
 }
 
-const LENS_WIDTH = 178;
-const LENS_GAP = 10;
-/**
- * Every lens is as tall as the tallest can be (border, padding, eyebrow, two
- * lines of title and two of blurb), so the row's height is known before the
- * lenses arrive.
- */
-const LENS_HEIGHT = 2 + 24 + 14 + 4 + 2 * 26 + 4 + 2 * 16;
-
-/**
- * Curated one-tap presets ("lenses"), styled like a festival programme. The
- * row scrolls sideways; with a mouse (no swipe), arrows at its ends scroll
- * it a page at a time. Until the lenses arrive, empty ones hold their place,
- * so the films below don't jump when they do.
- */
-function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[]; loading: boolean; active: string | null; onSelect: (lens: Lens) => void }) {
-  const { colors } = useTheme();
-  const finePointer = useFinePointer();
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  // Where the row is scrolled to, how wide it shows and how wide its lenses are.
-  const [view, setView] = useState({ x: 0, width: 0, content: 0 });
-  const measure = useCallback(
-    (patch: Partial<typeof view>) =>
-      setView((current) => {
-        const next = { ...current, ...patch };
-        return next.x === current.x && next.width === current.width && next.content === current.content ? current : next;
-      }),
-    [],
-  );
-  if (loading) {
-    return (
-      <View style={{ gap: spacing.sm, marginTop: spacing.sm }} testID="lenses-loading" aria-hidden>
-        <AppText variant="eyebrow">Lenses</AppText>
-        <View style={styles.lensPlaceholders}>
-          {Array.from({ length: 8 }, (_, i) => (
-            <View key={i} style={[styles.lens, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-              <Skeleton height={10} width={48} />
-              <Skeleton height={18} width="80%" style={{ marginTop: 6 }} />
-              <Skeleton height={10} width="65%" style={{ marginTop: 10 }} />
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  }
-  if (!lenses.length) return null;
-  const maxX = Math.max(0, view.content - view.width);
-  const canGoBack = view.x > 1;
-  const canGoForward = maxX - view.x > 1;
-  /** A page of lenses at a time, keeping the last one in view for context. */
-  const scrollBy = (direction: -1 | 1) => {
-    const step = Math.max(LENS_WIDTH + LENS_GAP, view.width - (LENS_WIDTH + LENS_GAP));
-    scrollRef.current?.scrollTo({ x: Math.min(maxX, Math.max(0, view.x + direction * step)), animated: true });
-  };
-  return (
-    <View style={{ gap: spacing.sm, marginTop: spacing.sm }} testID="lens-row">
-      <AppText variant="eyebrow">Lenses</AppText>
-      <View>
-        {finePointer && canGoBack ? <ScrollArrow direction="back" onPress={() => scrollBy(-1)} /> : null}
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: LENS_GAP, paddingVertical: 2 }}
-          onScroll={(e) => measure({ x: e.nativeEvent.contentOffset.x })}
-          scrollEventThrottle={32}
-          onLayout={(e) => measure({ width: e.nativeEvent.layout.width })}
-          onContentSizeChange={(width) => measure({ content: width })}
-          testID="lenses"
-        >
-          {lenses.map((lens, i) => {
-            const on = lens.id === active;
-            return (
-              <Pressable
-                key={lens.id}
-                testID={`lens-${lens.id}`}
-                accessibilityRole="button"
-                aria-selected={on}
-                accessibilityLabel={`${lens.title}: ${lens.blurb}`}
-                onPress={() => onSelect(lens)}
-                style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
-                  styles.lens,
-                  {
-                    borderColor: on ? colors.primary : colors.border,
-                    backgroundColor: on ? colors.primarySoft : hovered ? colors.surfaceAlt : colors.surface,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <AppText variant="eyebrow" color={on ? colors.primary : colors.textMuted}>
-                  {`No. ${String(i + 1).padStart(2, "0")}`}
-                </AppText>
-                <AppText style={[styles.lensTitle, { color: colors.textStrong }]} numberOfLines={2}>
-                  {lens.title}
-                </AppText>
-                <AppText variant="caption" numberOfLines={2}>
-                  {lens.blurb}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-        {finePointer && canGoForward ? <ScrollArrow direction="forward" onPress={() => scrollBy(1)} /> : null}
-      </View>
-    </View>
-  );
-}
-
-/** A round button over one end of a sideways row that scrolls it. */
-function ScrollArrow({ direction, onPress }: { direction: "back" | "forward"; onPress: () => void }) {
-  const { colors } = useTheme();
-  const back = direction === "back";
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={back ? "Scroll back to earlier lenses" : "Scroll to more lenses"}
-      onPress={onPress}
-      testID={back ? "lenses-back" : "lenses-forward"}
-      style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
-        styles.scrollArrow,
-        back ? { left: -10 } : { right: -10 },
-        { backgroundColor: hovered ? colors.surfaceAlt : colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 },
-      ]}
-    >
-      <MaterialIcons name={back ? "chevron-left" : "chevron-right"} size={26} color={colors.textStrong} />
-    </Pressable>
-  );
-}
-
 /** Horizontal row of movies saved by friends (most-saved first). */
 function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: number) => void }) {
   const { user } = useAuth();
@@ -583,24 +465,6 @@ const styles = StyleSheet.create({
     ...shadow("lg"),
   },
   suggestion: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  titleRow: { flexDirection: "row", alignItems: "baseline", gap: 12 },
-  lens: { width: LENS_WIDTH, minHeight: LENS_HEIGHT, padding: 12, borderWidth: 1, borderRadius: radius.md, gap: 4 },
-  // Same height as the real row (a ScrollView with this padding).
-  lensPlaceholders: { flexDirection: "row", gap: LENS_GAP, paddingVertical: 2, overflow: "hidden" },
-  lensTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26 },
-  scrollArrow: {
-    position: "absolute",
-    top: "50%",
-    marginTop: -20,
-    zIndex: 1,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-    ...shadow("md"),
-  },
   listContent: { alignSelf: "center", paddingBottom: 48 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },

@@ -31,10 +31,14 @@ export function slugify(text: string): string {
     .replace(/-+$/, "");
 }
 
+/** Taken by other pages of the editor's desk (/editor/programme). */
+const RESERVED_SLUGS = new Set(["programme"]);
+
 export function validateSlug(slug: string): string | null {
   if (slug.length < L.slug.min) return `Use at least ${L.slug.min} characters.`;
   if (slug.length > L.slug.max) return `Use at most ${L.slug.max} characters.`;
   if (!SLUG_PATTERN.test(slug)) return "Use lowercase letters, numbers and single hyphens.";
+  if (RESERVED_SLUGS.has(slug)) return "That link is taken by the editor’s desk. Choose another one.";
   return null;
 }
 

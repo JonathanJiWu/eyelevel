@@ -1,6 +1,7 @@
 /**
- * The editor's desk: every Editor's Choice list (drafts and published), the
- * shelf order, new lists, and copies of the built-in lists to edit.
+ * The editor's desk: the Discover programme (everything above the films on
+ * Discover), every Editor's Choice list (drafts and published), the shelf
+ * order, new lists, and copies of the built-in lists to edit.
  */
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -11,16 +12,19 @@ import { ListCover, listMeta, StatusPill } from "@/src/components/editorial/part
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Card, ScrollScreen } from "@/src/components/ui/Layout";
-import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
+import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { createDraft, RANK_STEP, setShelfOrder } from "@/src/data/editorial";
 import type { EditorialList } from "@/src/data/types";
 import { BUILT_IN_LISTS, type BuiltInList } from "@/src/editorial/builtIn";
+import { useCurated } from "@/src/hooks/useCurated";
 import { useDrafts, usePublishedLists } from "@/src/hooks/useEditorial";
+import { useProgrammeDraft, usePublishedProgramme, useStartProgramme } from "@/src/hooks/useProgramme";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { contentOf, countFilms, listStatus, type ListStatus } from "@/src/lib/editorial";
+import { liveLenses, programmeHeading, programmeStatus } from "@/src/lib/programme";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { radius, spacing } from "@/src/theme/colors";
@@ -46,6 +50,7 @@ function Desk() {
   const [busy, setBusy] = useState<string | null>(null);
   const published = useMemo(() => new Map(shelf.lists.map((l) => [l.slug, l])), [shelf.lists]);
   const starters = BUILT_IN_LISTS.filter((s) => !drafts.lists.some((d) => d.slug === s.slug));
+  const hidden = usePublishedProgramme().programme?.hiddenLists ?? [];
   const nextRank = drafts.lists.reduce((max, l) => Math.max(max, l.rank + RANK_STEP), 0);
   const curator = profile?.displayName ?? "";
 
@@ -103,7 +108,8 @@ function Desk() {
             Editor’s Choice
           </AppText>
           <AppText style={{ maxWidth: 680, color: colors.text }}>
-            Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf for everyone, ahead of the built-in lists. The first lists on the shelf are also highlighted on Discover.
+            Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf for everyone, ahead of the built-in lists. The Discover programme chooses
+            which lists Discover features, the lenses and the heading.
           </AppText>
         </View>
         <View style={styles.headerButtons}>
@@ -111,6 +117,8 @@ function Desk() {
           <Button title="View the shelf" icon="open-in-new" variant="secondary" onPress={() => router.push("/editors-choice")} />
         </View>
       </View>
+
+      <ProgrammeCard />
 
       <View style={{ gap: spacing.md }}>
         <AppText variant="title" accessibilityRole="header">
@@ -160,6 +168,11 @@ function Desk() {
                   </AppText>
                   <AppText variant="heading">{starter.title}</AppText>
                   <AppText variant="caption">{listMeta(starter)}</AppText>
+                  {hidden.includes(starter.slug) ? (
+                    <AppText variant="caption" color={colors.warning} testID={`starter-hidden-${starter.slug}`}>
+                      Off the shelf: the Discover programme leaves it out.
+                    </AppText>
+                  ) : null}
                   <AppText variant="muted" numberOfLines={3}>
                     {starter.dek}
                   </AppText>
@@ -181,6 +194,60 @@ function Desk() {
     </View>
   );
 }
+
+/** The Discover programme: its state, and the way into its editor. */
+function ProgrammeCard() {
+  const router = useRouter();
+  const draft = useProgrammeDraft(true);
+  const published = usePublishedProgramme();
+  const curated = useCurated();
+  const starter = useStartProgramme();
+  const programme = draft.draft;
+  const status = programme && published.ready ? programmeStatus(programme, published.programme) : null;
+  const live = published.programme;
+  const summary = live
+    ? `On Discover now: “${programmeHeading(live).title}”, ${count(liveLenses(live.lenses).length, "lens", "lenses")}, ${count(live.picks.length, "featured list", "featured lists")}${
+        live.hiddenLists.length ? `, ${count(live.hiddenLists.length, "built-in list", "built-in lists")} off the shelf` : ""
+      }.`
+    : `On Discover now: the built-in programme (“Now showing”, ${count(curated.lenses.length, "lens", "lenses")} and the first lists on the shelf).`;
+  return (
+    <Card testID="programme-card">
+      <View style={styles.starter}>
+        <View style={{ flex: 1, gap: 4, minWidth: 240 }}>
+          <View style={styles.rowTitle}>
+            <AppText variant="title" accessibilityRole="header">
+              Discover programme
+            </AppText>
+            {status ? <StatusPill status={status} testID="programme-card-status" /> : null}
+          </View>
+          <AppText variant="muted">Everything above the films on Discover: the Editor’s Choice lists it features, the lenses and the heading, and which built-in lists stay on the shelf.</AppText>
+          <AppText variant="caption" testID="programme-summary">
+            {summary}
+          </AppText>
+          {draft.missingRules ? (
+            <Notice tone="warning">The database rules don’t include the programme yet. Publish the latest firestore.rules in the Firebase console, then reload.</Notice>
+          ) : draft.error ? (
+            <Notice tone="danger">{draft.error}</Notice>
+          ) : null}
+        </View>
+        {!draft.ready || draft.error ? null : programme ? (
+          <Button title="Edit programme" icon="edit" onPress={() => router.push("/editor/programme")} testID="programme-edit" />
+        ) : (
+          <Button
+            title="Start the programme"
+            icon="dashboard-customize"
+            loading={starter.busy}
+            disabled={!starter.ready}
+            onPress={() => void starter.start({ open: true })}
+            testID="programme-start"
+          />
+        )}
+      </View>
+    </Card>
+  );
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function DraftRow({
   list,

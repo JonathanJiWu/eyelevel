@@ -22,14 +22,23 @@ import {
 
 /**
  * Removable chips summarizing the active filters, plus "Clear all". Once the
- * viewer has saved streaming services, an "On my services" toggle leads the row.
+ * viewer has saved streaming services, an "On my services" toggle leads the
+ * row (unless `servicesToggle` is false, e.g. for a lens everyone will use).
  */
-export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; onChange: (filters: MovieFilters) => void }) {
+export function ActiveFilters({
+  filters,
+  onChange,
+  servicesToggle = true,
+}: {
+  filters: MovieFilters;
+  onChange: (filters: MovieFilters) => void;
+  servicesToggle?: boolean;
+}) {
   const { genreName, languageName, countryName } = useReferenceData();
   const labels = useFilterLabels(filters);
   const streaming = useStreaming();
   const providersLabel = useProvidersLabel(filters);
-  const showToggle = streaming.ready && streaming.services.length > 0;
+  const showToggle = servicesToggle && streaming.ready && streaming.services.length > 0;
   const onMine = isProvidersFilter(filters, streaming.services, streaming.region);
   const chips: { key: string; label: string; clear: Partial<MovieFilters>; exclude?: boolean }[] = [];
   if (filters.sort !== DEFAULT_FILTERS.sort) {

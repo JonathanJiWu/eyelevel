@@ -19,11 +19,15 @@
  *   editorsChoiceDrafts/{slug}         Editor's Choice lists being worked on (editors only)
  *   editorsChoice/{slug}               published Editor's Choice lists (public, even to
  *                                      signed-out visitors; written by editors)
+ *   programmeDrafts/discover           the Discover programme being worked on (editors only)
+ *   programme/discover                 the published Discover programme: heading, lenses,
+ *                                      featured and hidden lists (public; written by editors)
  *
  * Firestore security rules (firestore.rules) enforce these boundaries on the
  * backend; the client code below never relies on hiding data in the UI.
  */
 import type { Timestamp } from "firebase/firestore";
+import type { Lens } from "@/src/types/movies";
 
 export const SCHEMA_VERSION = 2;
 
@@ -229,6 +233,46 @@ export interface EditorialList extends EditorialContent {
   /** Last time the list was published; null while it isn't. */
   publishedAt: Timestamp | null;
 }
+
+/**
+ * What an editor sets for the top of Discover (the programme): the heading
+ * over the films, the lenses, the Editor's Choice lists featured there, and
+ * which built-in Editor's Choice lists are left off the shelf. The draft and
+ * the published copy have the same shape.
+ */
+export interface ProgrammeContent {
+  /** Small line above the heading, e.g. "Tonight’s programme". Empty: none. */
+  eyebrow: string;
+  /** The heading over the films, e.g. "Now showing". */
+  title: string;
+  /** An optional line under the heading. */
+  note: string;
+  /** Editor's Choice lists featured on Discover, in order (slugs). */
+  picks: string[];
+  /** Built-in Editor's Choice lists left off the shelf (slugs). */
+  hiddenLists: string[];
+  /** The lens row, in order. */
+  lenses: Lens[];
+}
+
+export interface Programme extends ProgrammeContent {
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+  /** Last time the programme was published; null while it isn't. */
+  publishedAt: Timestamp | null;
+}
+
+export const PROGRAMME_LIMITS = {
+  eyebrow: 40,
+  title: 60,
+  note: 280,
+  picks: 3,
+  hiddenLists: 50,
+  lenses: 30,
+  lensId: 40,
+  lensTitle: 40,
+  lensBlurb: 80,
+} as const;
 
 export const EDITORIAL_LIMITS = {
   slug: { min: 3, max: 60 },

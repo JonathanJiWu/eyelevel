@@ -1,5 +1,6 @@
 import { collection, doc, type DocumentData, type DocumentSnapshot, type Firestore, Timestamp } from "firebase/firestore";
 import { cleanContent, countFilms } from "@/src/lib/editorial";
+import { cleanProgramme } from "@/src/lib/programme";
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_PRIVACY,
@@ -12,11 +13,15 @@ import {
   type Friendship,
   type LibraryEntry,
   type Profile,
+  type Programme,
   type SharedIndex,
   type StreamingSettings,
   type UserDoc,
   type Watchlist,
 } from "./types";
+
+/** The programme's document id: there is one programme, for Discover. */
+export const PROGRAMME_ID = "discover";
 
 export const refs = {
   profile: (db: Firestore, uid: string) => doc(db, "profiles", uid),
@@ -38,6 +43,8 @@ export const refs = {
   editorialDraft: (db: Firestore, slug: string) => doc(db, "editorsChoiceDrafts", slug),
   editorialPublished: (db: Firestore) => collection(db, "editorsChoice"),
   editorialPublishedList: (db: Firestore, slug: string) => doc(db, "editorsChoice", slug),
+  programmeDraft: (db: Firestore) => doc(db, "programmeDrafts", PROGRAMME_ID),
+  programmePublished: (db: Firestore) => doc(db, "programme", PROGRAMME_ID),
 };
 
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
@@ -204,6 +211,12 @@ export function toEditorialList(snap: DocumentSnapshot<DocumentData>): Editorial
     updatedAt: ts(d.updatedAt),
     publishedAt: ts(d.publishedAt),
   };
+}
+
+export function toProgramme(snap: DocumentSnapshot<DocumentData>): Programme | null {
+  if (!snap.exists()) return null;
+  const d = snap.data();
+  return { ...cleanProgramme(d), createdAt: ts(d.createdAt), updatedAt: ts(d.updatedAt), publishedAt: ts(d.publishedAt) };
 }
 
 export function toFriendship(snap: DocumentSnapshot<DocumentData>): Friendship | null {

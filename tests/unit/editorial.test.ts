@@ -74,6 +74,8 @@ describe("slugs", () => {
     expect(validateSlug("double--hyphen")).toMatch(/single hyphens/);
     expect(validateSlug("-leading")).not.toBeNull();
     expect(validateSlug("cold-war-1947")).toBeNull();
+    // /editor/programme is the Discover programme, not a list.
+    expect(validateSlug("programme")).toMatch(/taken/);
   });
 });
 

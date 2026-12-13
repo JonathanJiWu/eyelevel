@@ -9,6 +9,7 @@ const DUNKIRK = 374720;
 const WIND_RISES = 149870;
 const THIRD_MAN = 1092; // in the mock TMDB catalogue
 const BICYCLE_THIEVES = 5156;
+const BUILT_IN_COUNT = 11; // Editor's Choice lists that come with the app
 
 /** What the site owner does in the Firebase console: add the account to `editors`. */
 async function makeEditor(uid: string) {
@@ -264,6 +265,185 @@ test.describe("editor's choice", () => {
     });
 
     expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  test("an editor programmes the top of Discover: featured lists, lenses, heading and the shelf", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { context, page } = await newUserPage(browser, "programmer");
+    const errors = trackErrors(page);
+    const { context: guestContext, page: guest } = await newPage(browser);
+    const guestErrors = trackErrors(guest);
+    const lensIds = (p: import("@playwright/test").Page) =>
+      p
+        .getByTestId("lenses")
+        .locator('[data-testid^="lens-"]')
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-testid")!.replace(/^lens-/, "")));
+
+    let builtInLenses: string[] = [];
+    await test.step("without a programme, Discover shows the built-in heading, lenses and lists", async () => {
+      await guest.goto("/");
+      await expect(guest.getByTestId("discover-title")).toHaveText("Now showing");
+      await expect(guest.getByTestId("discover-eyebrow")).toHaveText("Tonight’s programme");
+      await expect(guest.getByTestId("lens-hidden-gems")).toBeVisible();
+      builtInLenses = await lensIds(guest);
+      expect(builtInLenses.slice(0, 3)).toEqual(["hidden-gems", "the-canon", "internet-hated-it"]);
+      expect(builtInLenses).toContain("slow-burn");
+      await expect(guest.getByTestId("editors-choice-picks").locator('[data-testid^="editors-choice-pick-"]').first()).toHaveAttribute(
+        "data-testid",
+        `editors-choice-pick-${WW2}`,
+      );
+    });
+
+    await test.step("the editor starts the programme from the desk", async () => {
+      await page.goto("/editor");
+      await expect(page.getByTestId("not-an-editor")).toBeVisible();
+      const uid = ((await page.getByTestId("editor-uid").textContent()) ?? "").trim();
+      await makeEditor(uid);
+      const card = page.getByTestId("programme-card");
+      await expect(card.getByTestId("programme-summary")).toContainText("the built-in programme");
+      await card.getByTestId("programme-start").click();
+      await expect(page).toHaveURL(/\/editor\/programme$/);
+      await expect(page.getByTestId("programme-status")).toHaveText("Draft");
+      // It starts as a copy of what Discover shows now.
+      await expect(page.getByTestId("programme-title")).toHaveValue("Now showing");
+      await expect(page.getByTestId("programme-lenses").locator('[data-testid^="programme-lens-"]')).toHaveCount(builtInLenses.length);
+      await expect(page.getByTestId(`programme-fill-${WW2}`)).toBeVisible();
+    });
+
+    await test.step("feature a list, leave a built-in list off the shelf", async () => {
+      await page.getByTestId("feature-lists").click();
+      const sheet = page.getByTestId("feature-list-sheet");
+      await sheet.getByTestId("feature-so-bad-its-good").click();
+      await expect(sheet.getByTestId("feature-so-bad-its-good")).toContainText("Featured · 1");
+      await sheet.getByTestId("feature-list-done").click();
+      await expect(page.getByTestId("programme-pick-so-bad-its-good")).toContainText("Featured · 1");
+      await expect(page.getByTestId(`programme-fill-${WW2}`)).toBeVisible();
+      await page.getByTestId("shelf-nineties-kids").click();
+    });
+
+    await test.step("reorder, remove and add lenses; an unfinished lens holds back publishing", async () => {
+      await page.getByTestId("lens-up-the-canon").click();
+      await expect(page.getByTestId("programme-lens-the-canon")).toContainText("No. 01");
+      await page.getByTestId("lens-remove-slow-burn").click();
+      await expect(toast(page)).toContainText("Removed “Slow burn”");
+      await expect(page.getByTestId("programme-lens-slow-burn")).toHaveCount(0);
+      await expect(page.getByTestId("lens-restore-slow-burn")).toBeVisible();
+
+      await page.getByTestId("add-lens").click();
+      const create = page.getByTestId("new-lens-sheet");
+      await create.getByTestId("new-lens-title").fill("Cold War thrillers");
+      await create.getByTestId("new-lens-blurb").fill("Spies in from the cold");
+      await create.getByTestId("new-lens-submit").click();
+      // Straight on to its filters.
+      const filters = page.getByTestId("filter-sheet");
+      await expect(filters).toBeVisible();
+      await page.getByTestId("filters-apply").click();
+      const lens = page.getByTestId("programme-lens-cold-war-thrillers");
+      await expect(lens.getByTestId("lens-problem-cold-war-thrillers")).toHaveText("Choose at least one filter.");
+      await page.getByTestId("publish-programme").click();
+      await expect(toast(page)).toContainText(/Lens No\. \d+: Choose at least one filter\./);
+      await expect(page.getByTestId("programme-status")).toHaveText("Draft");
+
+      await lens.getByTestId("lens-filters-cold-war-thrillers").click();
+      await filters.getByTestId("genre-53").click();
+      await filters.getByTestId("decade-1980").click();
+      await filters.getByTestId("filters-apply").click();
+      await expect(lens.getByTestId("lens-problem-cold-war-thrillers")).toHaveCount(0);
+      await expect(lens.getByTestId("active-filters")).toContainText("Thriller");
+      // How many films it finds, and the first of them.
+      await expect(lens.getByTestId("lens-preview-count")).toHaveText(/^(About )?[\d,]+ films?, starting with:$/);
+      await expect(lens.getByTestId("lens-preview")).toContainText("Aliens");
+    });
+
+    await test.step("write the heading, preview and publish", async () => {
+      await page.getByTestId("programme-eyebrow").fill("This week");
+      await page.getByTestId("programme-title").fill("Cold War nights");
+      await page.getByTestId("programme-note").fill("Spies, walls and bombs, all week.");
+      await expect(page.getByTestId("save-state")).toHaveText(/^Saved /);
+
+      const editor = page.getByTestId("programme-editor");
+      await editor.getByTestId("programme-mode").getByRole("tab", { name: "Preview" }).click();
+      const preview = page.getByTestId("programme-preview");
+      await expect(preview.getByTestId("discover-title")).toHaveText("Cold War nights");
+      await expect(preview.getByTestId("editors-choice-pick-so-bad-its-good")).toBeVisible();
+      await expect(preview.getByTestId("lens-cold-war-thrillers")).toBeVisible();
+      await page.screenshot({ path: "test-results/programme-preview.png" });
+      await editor.getByTestId("programme-mode").getByRole("tab", { name: "Edit" }).click();
+
+      await page.getByTestId("publish-programme").click();
+      await expect(page.getByTestId("confirm-dialog")).toContainText("Publish the programme?");
+      await page.getByTestId("confirm-dialog-confirm").click();
+      await expect(toast(page)).toContainText("Programme published");
+      await expect(page.getByTestId("programme-status")).toHaveText("Published");
+      await page.screenshot({ path: "test-results/programme-editor.png", fullPage: true });
+    });
+
+    await test.step("everyone sees the programme on Discover and the shelf", async () => {
+      await guest.goto("/");
+      await expect(guest.getByTestId("discover-title")).toHaveText("Cold War nights");
+      await expect(guest.getByTestId("discover-eyebrow")).toHaveText("This week");
+      await expect(guest.getByTestId("discover-note")).toHaveText("Spies, walls and bombs, all week.");
+      await expect(guest.getByTestId("lens-cold-war-thrillers")).toBeVisible();
+      const ids = await lensIds(guest);
+      expect(ids[0]).toBe("the-canon");
+      expect(ids[1]).toBe("hidden-gems");
+      expect(ids).not.toContain("slow-burn");
+      expect(ids[ids.length - 1]).toBe("cold-war-thrillers");
+      const picks = guest.getByTestId("editors-choice-picks").locator('[data-testid^="editors-choice-pick-"]');
+      await expect(picks.first()).toHaveAttribute("data-testid", "editors-choice-pick-so-bad-its-good");
+      await expect(guest.getByTestId("editors-choice-all")).toContainText(`All ${BUILT_IN_COUNT - 1} lists`);
+      await guest.screenshot({ path: "test-results/programme-discover.png" });
+
+      // The new lens is one tap away.
+      await guest.getByTestId("lens-cold-war-thrillers").click();
+      await expect(guest).toHaveURL(/genres=53/);
+      await expect(guest).toHaveURL(/decades=1980s/);
+      await expect(guest.getByTestId("discover-title")).toHaveText("Cold War thrillers");
+      await expect(guest.getByTestId("discover-note")).toHaveText("Spies in from the cold");
+
+      // The hidden built-in list is off the shelf, and its page is gone.
+      await visible(guest.getByTestId("tab-editors-choice")).click();
+      const shelf = guest.getByTestId("editors-choice-shelf");
+      await expect(shelf.locator('[data-testid^="editorial-card-"]')).toHaveCount(BUILT_IN_COUNT - 1);
+      await expect(shelf.getByTestId("editorial-card-nineties-kids")).toHaveCount(0);
+      await guest.goto("/editors-choice/nineties-kids");
+      await expect(visible(guest.getByTestId("editorial-not-found"))).toBeVisible();
+    });
+
+    await test.step("changes wait in the draft and can be discarded", async () => {
+      await page.getByTestId("programme-title").fill("Cold War weekend");
+      await expect(page.getByTestId("programme-status")).toHaveText("Unpublished changes");
+      await page.getByTestId("discard-programme").click();
+      await page.getByTestId("confirm-dialog-confirm").click();
+      await expect(page.getByTestId("programme-title")).toHaveValue("Cold War nights");
+      await expect(page.getByTestId("programme-status")).toHaveText("Published");
+      await page.goto("/editor");
+      await expect(page.getByTestId("programme-card-status")).toHaveText("Published");
+      await expect(page.getByTestId("programme-summary")).toContainText("“Cold War nights”");
+      await expect(page.getByTestId("starter-hidden-nineties-kids")).toBeVisible();
+    });
+
+    await test.step("unpublish, then delete: Discover is back to its built-in programme", async () => {
+      await page.getByTestId("programme-edit").click();
+      await page.getByTestId("unpublish-programme").click();
+      await page.getByTestId("confirm-dialog-confirm").click();
+      await expect(page.getByTestId("programme-status")).toHaveText("Draft");
+      await guest.goto("/");
+      await expect(guest.getByTestId("discover-title")).toHaveText("Now showing");
+      await expect(guest.getByTestId("lens-slow-burn")).toBeVisible();
+      expect(await lensIds(guest)).toEqual(builtInLenses);
+      await expect(guest.getByTestId("editors-choice-all")).toContainText(`All ${BUILT_IN_COUNT} lists`);
+
+      await page.getByTestId("delete-programme").click();
+      await page.getByTestId("confirm-dialog-confirm").click();
+      await expect(page).toHaveURL(/\/editor$/);
+      await expect(page.getByTestId("programme-start")).toBeVisible();
+    });
+
+    expect(errors).toEqual([]);
+    expect(guestErrors).toEqual([]);
+    await guestContext.close();
     await context.close();
   });
 

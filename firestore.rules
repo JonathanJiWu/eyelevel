@@ -12,9 +12,10 @@ rules_version = '2';
 //    be listed/searched.
 //  * Friend requests / friendships have strict invariants (no self requests,
 //    no duplicates, no unsolicited friendships).
-//  * Editor's Choice lists are public once published. Only editors, listed in
-//    editors/{uid} by the site owner (Firebase console; no client can write
-//    that collection), can see drafts or publish.
+//  * Editor's Choice lists and the Discover programme are public once
+//    published. Only editors, listed in editors/{uid} by the site owner
+//    (Firebase console; no client can write that collection), can see drafts
+//    or publish.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -338,6 +339,50 @@ service cloud.firestore {
         && validEditorialList(request.resource.data, slug)
         && request.resource.data.publishedAt is timestamp
         && existsAfter(/databases/$(database)/documents/editorsChoiceDrafts/$(slug));
+      allow delete: if isEditor();
+    }
+
+    // ------------------------------------------------------- discover programme
+    // The top of Discover (heading, lenses, featured lists) and the built-in
+    // lists left off the shelf. One programme, with the id 'discover'. Lenses
+    // and list links are lists the rules can't iterate; the app cleans them on
+    // write and again on read, and only editors can write at all.
+    function validProgramme(d) {
+      return d.keys().hasOnly(['eyebrow', 'title', 'note', 'picks', 'hiddenLists', 'lenses',
+                                'createdAt', 'updatedAt', 'publishedAt'])
+        && d.keys().hasAll(['eyebrow', 'title', 'note', 'picks', 'hiddenLists', 'lenses',
+                             'createdAt', 'updatedAt', 'publishedAt'])
+        && str(d.eyebrow, 0, 40)
+        && str(d.title, 0, 60)
+        && str(d.note, 0, 280)
+        && d.picks is list && d.picks.size() <= 3
+        && d.hiddenLists is list && d.hiddenLists.size() <= 50
+        && d.lenses is list && d.lenses.size() <= 30
+        && d.createdAt is timestamp
+        && optTimestamp(d.publishedAt)
+        && d.updatedAt == request.time;
+    }
+
+    match /programmeDrafts/{page} {
+      allow read, delete: if isEditor();
+      allow create: if isEditor() && page == 'discover'
+        && validProgramme(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isEditor() && page == 'discover'
+        && validProgramme(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // The published programme: anyone can read it, signed in or not.
+    match /programme/{page} {
+      allow read: if true;
+      // A published programme always has its draft (publishing writes both)
+      // and a heading.
+      allow create, update: if isEditor() && page == 'discover'
+        && validProgramme(request.resource.data)
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.publishedAt is timestamp
+        && existsAfter(/databases/$(database)/documents/programmeDrafts/$(page));
       allow delete: if isEditor();
     }
   }

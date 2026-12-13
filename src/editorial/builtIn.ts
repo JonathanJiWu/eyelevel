@@ -3,6 +3,7 @@
  * and the hand-picked lists. They are on the shelf for everyone, after the
  * lists editors publish. On the editor's desk an editor can copy one into a
  * draft; publishing it, under the same slug, replaces the built-in version.
+ * The Discover programme can also leave a built-in list off the shelf.
  */
 import { EDITORIAL_LIMITS, type EditorialContent, type EditorialList } from "@/src/data/types";
 import { countFilms } from "@/src/lib/editorial";
@@ -58,9 +59,10 @@ export function builtInList(slug: string | null | undefined): EditorialList | nu
 
 /**
  * The whole Editor's Choice shelf: the published lists in their order, then
- * the built-in lists, leaving out any that a published list replaces.
+ * the built-in lists, leaving out any that a published list replaces and any
+ * the Discover programme leaves off the shelf (`hidden`).
  */
-export function withBuiltIns(published: readonly EditorialList[]): EditorialList[] {
-  const replaced = new Set(published.map((list) => list.slug));
-  return [...published, ...SHELF.filter((list) => !replaced.has(list.slug))];
+export function withBuiltIns(published: readonly EditorialList[], hidden: readonly string[] = []): EditorialList[] {
+  const left = new Set([...published.map((list) => list.slug), ...hidden]);
+  return [...published, ...SHELF.filter((list) => !left.has(list.slug))];
 }

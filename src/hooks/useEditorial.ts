@@ -1,7 +1,7 @@
 /**
  * Live Editor's Choice data: the shelf (public: published lists, then the
- * built-in ones), one list, and for editors their status, the drafts and a
- * single draft.
+ * built-in ones the Discover programme keeps), one list, and for editors
+ * their status, the drafts and a single draft.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/src/context/AuthContext";
@@ -16,6 +16,7 @@ import type { EditorialList } from "@/src/data/types";
 import { builtInList, withBuiltIns } from "@/src/editorial/builtIn";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { usePublishedProgramme } from "./useProgramme";
 
 interface Shelf {
   ready: boolean;
@@ -83,23 +84,32 @@ export function usePublishedList(slug: string | undefined): One {
 
 /**
  * Everything on the Editor's Choice shelf: the published lists in shelf
- * order, then the built-in lists no published list replaces. Not ready until
- * the published lists have loaded, so the shelf doesn't change under people.
+ * order, then the built-in lists no published list replaces and the Discover
+ * programme doesn't leave off. Not ready until both have loaded, so the shelf
+ * doesn't change under people.
  */
 export function useEditorsChoice(): Shelf {
   const shelf = usePublishedLists();
-  const lists = useMemo(() => withBuiltIns(shelf.lists), [shelf.lists]);
-  return { ...shelf, lists };
+  const programme = usePublishedProgramme();
+  const hidden = programme.programme?.hiddenLists ?? NONE;
+  const lists = useMemo(() => withBuiltIns(shelf.lists, hidden), [shelf.lists, hidden]);
+  return { ...shelf, ready: shelf.ready && programme.ready, lists };
 }
+
+const NONE: string[] = [];
 
 /**
  * One list on the Editor's Choice shelf: the published list with this slug,
- * or else the built-in one; null once loaded if there is neither.
+ * or else the built-in one (unless the programme leaves it off the shelf);
+ * null once loaded if there is neither.
  */
 export function useEditorsChoiceList(slug: string | undefined): One {
   const published = usePublishedList(slug);
+  const programme = usePublishedProgramme();
   const builtIn = builtInList(slug);
   if (published.list || !builtIn) return published;
+  if (!programme.ready) return { ready: false, list: null, error: null };
+  if (programme.programme?.hiddenLists.includes(builtIn.slug)) return published;
   // A built-in list needn't wait for the database when the shelf it came
   // from already showed nothing replaces it; if loading fails, show it anyway.
   return published.ready || lastShelf ? { ready: true, list: builtIn, error: null } : published;
