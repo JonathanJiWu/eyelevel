@@ -7,7 +7,6 @@
  * match); different filters all apply. In URLs a list is comma-separated,
  * e.g. `language=en,ja,zh`.
  */
-import { collectionById } from "./collections";
 
 export type SortKey = "relevance" | "popularity" | "rating" | "newest" | "oldest" | "title";
 export type GenreMode = "any" | "all";
@@ -61,11 +60,6 @@ export interface MovieFilters {
   providers: number[];
   /** ISO 3166-1 country the `providers` filter applies to (DEFAULT_WATCH_REGION when unset). */
   watchRegion: string | null;
-  /**
-   * A hand-picked list (see collections.ts): only its films, in its own
-   * order unless another sort is chosen.
-   */
-  collection: string | null;
   sort: SortKey;
 }
 
@@ -79,8 +73,7 @@ export const maxYear = () => new Date().getUTCFullYear() + 5;
 
 /**
  * "relevance" is the default: popularity when browsing, TMDB relevance when
- * searching, and a collection's own order. Every other key forces that
- * explicit order in all of them.
+ * searching. Every other key forces that explicit order in both modes.
  */
 export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "relevance", label: "Recommended" },
@@ -167,7 +160,6 @@ export const DEFAULT_FILTERS: MovieFilters = Object.freeze({
   certifications: [],
   providers: [],
   watchRegion: null,
-  collection: null,
   sort: "relevance",
 }) as MovieFilters;
 
@@ -210,7 +202,6 @@ export const FILTER_PARAM_NAMES = [
   "certification",
   "providers",
   "watchRegion",
-  "collection",
   "sort",
 ] as const;
 
@@ -452,12 +443,6 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
   // The region only matters for the providers filter.
   if (!filters.providers.length) filters.watchRegion = null;
   attempt(() => {
-    const raw = read(source, "collection");
-    if (!raw) return;
-    if (!collectionById(raw)) throw new FilterValidationError(`"${raw.slice(0, 60)}" is not one of our collections.`);
-    filters.collection = raw;
-  });
-  attempt(() => {
     const raw = read(source, "sort");
     if (!raw) return;
     if (!SORT_KEYS.has(raw as SortKey)) throw new FilterValidationError('"sort" is not a supported sort order.');
@@ -491,7 +476,6 @@ export function filtersToParams(filters: MovieFilters): Record<string, string> {
     params.providers = [...filters.providers].sort((a, b) => a - b).join(",");
     if (filters.watchRegion) params.watchRegion = filters.watchRegion;
   }
-  if (filters.collection) params.collection = filters.collection;
   if (filters.sort !== DEFAULT_FILTERS.sort) params.sort = filters.sort;
   return params;
 }
@@ -515,7 +499,6 @@ export function normalizeFilters(filters: MovieFilters): MovieFilters {
 /** Number of user-set filter criteria (sort excluded). */
 export function countActiveFilters(filters: MovieFilters): number {
   let count = 0;
-  if (filters.collection) count++;
   if (filters.genres.length) count++;
   if (filters.excludeGenres.length) count++;
   if (filters.decades.length || filters.yearFrom !== null || filters.yearTo !== null) count++;
@@ -608,17 +591,9 @@ export function matchesRuntimes(runtime: number | null, runtimes: readonly Runti
  */
 export const MAX_DISCOVER_QUERIES = 24;
 
-/**
- * Whether the films come from a list the server builds itself (filmographies,
- * a collection) rather than from TMDB's discover queries.
- */
-export function browsesListedFilms(filters: Pick<MovieFilters, "people" | "collection">): boolean {
-  return filters.people.length > 0 || filters.collection !== null;
-}
-
-/** Why browsing can't combine these filters, or null when it can. Filmographies and collections have no limit. */
+/** Why browsing can't combine these filters, or null when it can. Filmographies (people filters) have no limit. */
 export function discoverLimitMessage(filters: MovieFilters): string | null {
-  if (browsesListedFilms(filters) || toTmdbDiscoverQueries(filters).length <= MAX_DISCOVER_QUERIES) return null;
+  if (filters.people.length || toTmdbDiscoverQueries(filters).length <= MAX_DISCOVER_QUERIES) return null;
   return "That combination is too broad to search at once. Choose fewer countries, age ratings, or separate decades or lengths.";
 }
 

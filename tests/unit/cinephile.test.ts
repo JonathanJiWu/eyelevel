@@ -13,7 +13,6 @@ import { GET as lensesRoute } from "@/app/api/lenses+api";
 import { GET as discoverRoute } from "@/app/api/movies/discover+api";
 import { GET as searchRoute } from "@/app/api/movies/search+api";
 import { GET as peopleRoute } from "@/app/api/people/search+api";
-import { COLLECTIONS } from "@/src/lib/collections";
 import { parseFilters } from "@/src/lib/filters";
 import { __resetRateLimits } from "@/src/server/http";
 import { __resetCurated } from "@/src/server/lookups";
@@ -22,10 +21,7 @@ import { __tmdbInternals } from "@/src/server/tmdb";
 import type { CompanyResult, Country, FilterLabels, FilterSuggestions, KeywordResult, Lens, MoviePage, PersonResult } from "@/src/types/movies";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const mock = require("../../scripts/mock-tmdb.js") as { startMockTmdb: (port?: number) => Promise<Server>; MOVIES: { id: number }[]; LISTED: { id: number }[] };
-const { startMockTmdb } = mock;
-/** Every film the mock TMDB has, including those only reachable by id. */
-const KNOWN = new Set([...mock.MOVIES, ...mock.LISTED].map((m) => m.id));
+const { startMockTmdb } = require("../../scripts/mock-tmdb.js") as { startMockTmdb: (port?: number) => Promise<Server> };
 
 let server: Server;
 let base: string;
@@ -170,7 +166,6 @@ describe("curated lenses", () => {
     expect(byId["studio-ghibli"].params.companies).toBe("10342");
     expect(byId["a24"].params.companies).toBe("41077");
     expect(byId["hidden-gems"].params).toMatchObject({ votesMax: "1500", sort: "rating" });
-    expect(byId["so-bad-its-good"].params).toEqual({ collection: "so-bad-its-good" });
     expect(byId["internet-hated-it"].params).toEqual({ ratingMax: "4.5", votesMin: "1000" });
     // Namesakes: of the two studios called "A24", the one with films.
     expect(byId["not-boring-arthouse"].params).toEqual({ ratingMin: "7", votesMin: "2000", companies: "41077,127929,43,10146,13184" });
@@ -193,50 +188,9 @@ describe("curated lenses", () => {
     const res = await lensesRoute(req("/api/lenses"));
     expect(res.status).toBe(200);
     const { lenses } = await json<{ lenses: Lens[] }>(res);
-    expect(lenses.map((l) => l.id)).toEqual(expect.arrayContaining(["hidden-gems", "the-canon", "silent-era", "so-bad-its-good", "internet-hated-it"]));
+    expect(lenses.map((l) => l.id)).toEqual(expect.arrayContaining(["hidden-gems", "the-canon", "silent-era", "internet-hated-it"]));
     expect(lenses.map((l) => l.id)).not.toContain("neo-noir");
     expect(lenses.map((l) => l.id)).not.toContain("not-boring-arthouse");
     jest.restoreAllMocks();
-  });
-});
-
-describe("collections", () => {
-  const ids = (list: MoviePage["results"]) => list.map((m) => m.id);
-
-  it("shows a collection's films in its own order, leaving out any TMDB doesn't have", async () => {
-    const page = await json<MoviePage>(await discoverRoute(req("/api/movies/discover?collection=non-english-25")));
-    // Bicycle Thieves, Tokyo Story, Seven Samurai, The 400 Blows, Breathless, In the Mood for Love, City of God, Parasite.
-    expect(ids(page.results)).toEqual([5156, 18148, 346, 147, 269, 843, 598, 496243]);
-    expect(page).toMatchObject({ totalResults: 8, nextStart: null, mode: "discover" });
-    for (const collection of COLLECTIONS) {
-      const films = await collect(discoverRoute, `/api/movies/discover?collection=${collection.id}`);
-      expect({ collection: collection.id, films: ids(films) }).toEqual({ collection: collection.id, films: collection.films.filter((id) => KNOWN.has(id)) });
-      expect(films.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("narrows a collection with other filters, sorts it, and searches within it", async () => {
-    expect(ids(await collect(discoverRoute, "/api/movies/discover?collection=non-english-25&language=ja"))).toEqual([18148, 346]);
-    expect(ids(await collect(discoverRoute, "/api/movies/discover?collection=non-english-25&runtime=short"))).toEqual([5156]);
-    const best = await collect(discoverRoute, "/api/movies/discover?collection=non-english-25&sort=rating");
-    expect(best).toHaveLength(8);
-    expect(best.map((m) => m.voteAverage)).toEqual([...best.map((m) => m.voteAverage)].sort((a, b) => b - a));
-    const directed = await collect(discoverRoute, "/api/movies/discover?collection=sequel-was-better&people=525-director");
-    expect(directed.map((m) => m.title)).toEqual(["The Dark Knight"]);
-    const searched = await collect(searchRoute, "/api/movies/search?q=samurai&collection=non-english-25");
-    expect(searched.map((m) => m.title)).toEqual(["Seven Samurai"]);
-  });
-
-  it("looks each film up once, for its summary and its details together", async () => {
-    await collect(discoverRoute, "/api/movies/discover?collection=non-english-25&runtime=short,long&certification=PG");
-    await collect(discoverRoute, "/api/movies/discover?collection=non-english-25&sort=title");
-    const stats = (await (await fetch(`${base}/__stats`)).json()) as { byPath: Record<string, number> };
-    const lookups = Object.entries(stats.byPath).filter(([path]) => /^\/3\/movie\/\d+$/.test(path));
-    expect(lookups).toHaveLength(25);
-    expect(lookups.filter(([, count]) => count !== 1)).toEqual([]);
-  });
-
-  it("rejects collections it doesn't have", async () => {
-    expect((await discoverRoute(req("/api/movies/discover?collection=nope"))).status).toBe(400);
   });
 });

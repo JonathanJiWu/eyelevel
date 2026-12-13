@@ -430,29 +430,28 @@ describe("toTmdbDiscoverQueries", () => {
     expect(toTmdbDiscoverQueries(broad).length).toBeGreaterThan(MAX_DISCOVER_QUERIES);
     expect(discoverLimitMessage(broad)).toMatch(/too broad/);
     expect(discoverLimitMessage({ ...broad, people: [{ id: 525, role: "director" as const }] })).toBeNull();
-    expect(discoverLimitMessage({ ...broad, collection: "so-bad-its-good" })).toBeNull();
   });
 });
 
-describe("collections and the maximum score", () => {
-  it("round-trips a collection and a maximum score through URL params", () => {
-    const filters = parseFilters(new URLSearchParams("collection=so-bad-its-good&ratingMax=4.5&votesMin=1000"), { strict: true });
-    expect(filters).toMatchObject({ collection: "so-bad-its-good", ratingMax: 4.5, votesMin: 1000 });
-    expect(filtersToParams(filters)).toEqual({ collection: "so-bad-its-good", ratingMax: "4.5", votesMin: "1000" });
-    expect(countActiveFilters(filters)).toBe(3);
-    expect(hasActiveCriteria({ ...defaultFilters(), collection: "nineties-kids" })).toBe(true);
+describe("the maximum score", () => {
+  it("round-trips a maximum score through URL params", () => {
+    const filters = parseFilters(new URLSearchParams("ratingMax=4.5&votesMin=1000"), { strict: true });
+    expect(filters).toMatchObject({ ratingMax: 4.5, votesMin: 1000 });
+    expect(filtersToParams(filters)).toEqual({ ratingMax: "4.5", votesMin: "1000" });
+    expect(countActiveFilters(filters)).toBe(2);
+    expect(hasActiveCriteria({ ...defaultFilters(), ratingMax: 5 })).toBe(true);
     // A maximum of 10 is no maximum.
     expect(parseFilters({ ratingMax: "10" }).ratingMax).toBeNull();
   });
 
-  it("validates collections and score ranges", () => {
+  it("validates score ranges", () => {
     const strict = (params: string) => () => parseFilters(new URLSearchParams(params), { strict: true });
-    expect(strict("collection=nope")).toThrow(FilterValidationError);
+    expect(strict("ratingMax=x")).toThrow(FilterValidationError);
     expect(strict("ratingMax=0")).toThrow(/ratingMax/);
     expect(strict("ratingMax=11")).toThrow(/ratingMax/);
     expect(strict("ratingMin=7&ratingMax=5")).toThrow(/cannot be more/);
-    // Lenient: unknown collections are dropped, and so is a maximum below the minimum.
-    expect(parseFilters({ collection: "nope", ratingMin: "7", ratingMax: "5" })).toMatchObject({ collection: null, ratingMin: 7, ratingMax: null });
+    // Lenient: a maximum below the minimum is dropped.
+    expect(parseFilters({ ratingMin: "7", ratingMax: "5" })).toMatchObject({ ratingMin: 7, ratingMax: null });
   });
 
   it("asks TMDB for films at most a score, never the unrated ones", () => {

@@ -166,7 +166,8 @@ const CURATED = [
 ];
 
 // Films reachable only by id (/3/movie/:id), not in discover or search
-// results: some of the films in the app's collections. Same fields as CURATED.
+// results: some of the films in the built-in Editor's Choice lists, so their
+// movie pages open. Same fields as CURATED.
 const LISTED_ONLY = [
   [17473, "The Room", 2003, [18, 10749], "en", 99, "R", 3.9, 1100, 6],
   [26914, "Troll 2", 1990, [27, 35, 14], "en", 95, "PG-13", 3.4, 700, 4],

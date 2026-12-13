@@ -1,8 +1,9 @@
 /**
- * Live Editor's Choice data: the published shelf (public), one published
- * list, and for editors their status, the drafts and a single draft.
+ * Live Editor's Choice data: the shelf (public: published lists, then the
+ * built-in ones), one list, and for editors their status, the drafts and a
+ * single draft.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/src/context/AuthContext";
 import {
   subscribeDraft,
@@ -12,9 +13,9 @@ import {
   subscribePublishedList,
 } from "@/src/data/editorial";
 import type { EditorialList } from "@/src/data/types";
+import { builtInList, withBuiltIns } from "@/src/editorial/builtIn";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
-import { rememberShelf } from "@/src/lib/shelfHint";
 
 interface Shelf {
   ready: boolean;
@@ -38,14 +39,12 @@ export function usePublishedLists(): Shelf {
       getFirebase().db,
       (lists) => {
         lastShelf = lists;
-        rememberShelf(lists.length > 0);
         setState({ ready: true, lists, error: null });
       },
       (e) => {
         // Until the database rules that include Editor's Choice are published,
         // reading the shelf is refused: show it as empty, not as broken.
         const refused = errorCode(e) === "permission-denied";
-        if (refused) rememberShelf(false);
         setState(
           refused
             ? { ready: true, lists: [], error: null }
@@ -80,6 +79,30 @@ export function usePublishedList(slug: string | undefined): One {
     );
   }, [slug]);
   return state;
+}
+
+/**
+ * Everything on the Editor's Choice shelf: the published lists in shelf
+ * order, then the built-in lists no published list replaces. Not ready until
+ * the published lists have loaded, so the shelf doesn't change under people.
+ */
+export function useEditorsChoice(): Shelf {
+  const shelf = usePublishedLists();
+  const lists = useMemo(() => withBuiltIns(shelf.lists), [shelf.lists]);
+  return { ...shelf, lists };
+}
+
+/**
+ * One list on the Editor's Choice shelf: the published list with this slug,
+ * or else the built-in one; null once loaded if there is neither.
+ */
+export function useEditorsChoiceList(slug: string | undefined): One {
+  const published = usePublishedList(slug);
+  const builtIn = builtInList(slug);
+  if (published.list || !builtIn) return published;
+  // A built-in list needn't wait for the database when the shelf it came
+  // from already showed nothing replaces it; if loading fails, show it anyway.
+  return published.ready || lastShelf ? { ready: true, list: builtIn, error: null } : published;
 }
 
 export type EditorStatus = "loading" | "signed-out" | "editor" | "not-editor";

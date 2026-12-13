@@ -1,6 +1,6 @@
 /**
  * The editor's desk: every Editor's Choice list (drafts and published), the
- * shelf order, new lists and the starter drafts.
+ * shelf order, new lists, and copies of the built-in lists to edit.
  */
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -17,7 +17,7 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { createDraft, RANK_STEP, setShelfOrder } from "@/src/data/editorial";
 import type { EditorialList } from "@/src/data/types";
-import { STARTER_LISTS, type StarterList } from "@/src/editorial/starters";
+import { BUILT_IN_LISTS, type BuiltInList } from "@/src/editorial/builtIn";
 import { useDrafts, usePublishedLists } from "@/src/hooks/useEditorial";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { contentOf, countFilms, listStatus, type ListStatus } from "@/src/lib/editorial";
@@ -45,7 +45,7 @@ function Desk() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const published = useMemo(() => new Map(shelf.lists.map((l) => [l.slug, l])), [shelf.lists]);
-  const starters = STARTER_LISTS.filter((s) => !drafts.lists.some((d) => d.slug === s.slug));
+  const starters = BUILT_IN_LISTS.filter((s) => !drafts.lists.some((d) => d.slug === s.slug));
   const nextRank = drafts.lists.reduce((max, l) => Math.max(max, l.rank + RANK_STEP), 0);
   const curator = profile?.displayName ?? "";
 
@@ -60,7 +60,7 @@ function Desk() {
     router.push({ pathname: "/editor/[slug]", params: { slug: input.slug } });
   };
 
-  const fromStarter = async (starter: StarterList) => {
+  const fromStarter = async (starter: BuiltInList) => {
     setBusy(starter.slug);
     try {
       const { slug, ...content } = starter;
@@ -103,7 +103,7 @@ function Desk() {
             Editor’s Choice
           </AppText>
           <AppText style={{ maxWidth: 680, color: colors.text }}>
-            Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf, at the top of Discover and in the Editor’s Choice tab, for everyone.
+            Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf for everyone, ahead of the built-in lists. The first lists on the shelf are also highlighted on Discover.
           </AppText>
         </View>
         <View style={styles.headerButtons}>
@@ -121,10 +121,10 @@ function Desk() {
         ) : drafts.error ? (
           <ErrorState message={drafts.error} />
         ) : drafts.lists.length === 0 ? (
-          <EmptyState icon="edit-note" title="No lists yet" message="Start one from scratch, or begin with one of the starter drafts below." />
+          <EmptyState icon="edit-note" title="No lists yet" message="Start one from scratch, or edit a copy of one of the built-in lists below." />
         ) : (
           <View style={{ gap: spacing.sm }} testID="editor-lists">
-            <AppText variant="caption">In shelf order. Published lists appear in this order on Discover and in Editor’s Choice.</AppText>
+            <AppText variant="caption">In shelf order. Published lists appear in this order in Editor’s Choice, before the built-in lists.</AppText>
             {drafts.lists.map((list, index) => (
               <DraftRow
                 key={list.slug}
@@ -144,9 +144,11 @@ function Desk() {
         <View style={{ gap: spacing.md }} testID="starter-lists">
           <View style={{ gap: 4 }}>
             <AppText variant="title" accessibilityRole="header">
-              Starter drafts
+              Built-in lists
             </AppText>
-            <AppText variant="muted">Ready-made lists to review, edit and publish. Creating a draft doesn’t publish anything.</AppText>
+            <AppText variant="muted">
+              Already on the shelf for everyone. To change one, create a draft from it: the draft is private until you publish it, and then it replaces the built-in version.
+            </AppText>
           </View>
           {starters.map((starter) => (
             <Card key={starter.slug} testID={`starter-${starter.slug}`}>

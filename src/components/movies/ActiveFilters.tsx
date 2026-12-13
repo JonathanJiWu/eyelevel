@@ -6,7 +6,6 @@ import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useStreaming } from "@/src/context/StreamingContext";
 import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useProvidersLabel } from "@/src/hooks/useWatch";
-import { collectionById } from "@/src/lib/collections";
 import { titleCase } from "@/src/lib/text";
 import {
   DECADE_OPTIONS,
@@ -33,8 +32,6 @@ export function ActiveFilters({ filters, onChange }: { filters: MovieFilters; on
   const showToggle = streaming.ready && streaming.services.length > 0;
   const onMine = isProvidersFilter(filters, streaming.services, streaming.region);
   const chips: { key: string; label: string; clear: Partial<MovieFilters>; exclude?: boolean }[] = [];
-  const collection = collectionById(filters.collection);
-  if (collection) chips.push({ key: "collection", label: collection.title, clear: { collection: null } });
   if (filters.sort !== DEFAULT_FILTERS.sort) {
     chips.push({ key: "sort", label: SORT_OPTIONS.find((o) => o.key === filters.sort)?.label ?? filters.sort, clear: { sort: DEFAULT_FILTERS.sort } });
   }

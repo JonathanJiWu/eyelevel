@@ -128,10 +128,9 @@ test("Discover doesn't jump while Editor's Choice loads, so clicks land where th
   const first = visible(page.getByTestId(/^movie-card-\d+$/)).first();
   await expect(first).toBeVisible();
   const { y } = (await first.boundingBox())!;
-  // Nothing is published here and this device has never seen the shelf, so no
-  // space is held for it while it loads...
-  expect(await page.getByTestId("editors-choice-loading").count()).toBe(0);
-  // ...and the films stay put once it has answered (within a second or two).
+  // Its row holds its place while it loads, so the films stay put once it has
+  // answered (within a second or two).
+  await expect(page.getByTestId("editors-choice-picks")).toBeVisible();
   await page.waitForTimeout(2_500);
   expect((await first.boundingBox())!.y).toBe(y);
 });

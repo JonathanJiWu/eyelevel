@@ -4,11 +4,11 @@ import { View } from "react-native";
 import { EditorialListView } from "@/src/components/editorial/EditorialListView";
 import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
 import { useTheme } from "@/src/context/ThemeContext";
-import { usePublishedList } from "@/src/hooks/useEditorial";
+import { useEditorsChoiceList } from "@/src/hooks/useEditorial";
 
 export default function EditorialListScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { ready, list, error } = usePublishedList(slug);
+  const { ready, list, error } = useEditorsChoiceList(slug);
   const { colors } = useTheme();
   const router = useRouter();
   if (!ready) {

@@ -13,7 +13,6 @@ import { useCurated } from "@/src/hooks/useCurated";
 import { rememberLabel, useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useWatchProviders, useWatchRegions } from "@/src/hooks/useWatch";
 import { lookupApi } from "@/src/lib/api";
-import { COLLECTIONS } from "@/src/lib/collections";
 import { titleCase } from "@/src/lib/text";
 import {
   CERTIFICATIONS,
@@ -259,21 +258,6 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         <ChipRow>
           {SORT_OPTIONS.map((o) => (
             <Chip key={o.key} label={o.label} selected={draft.sort === o.key} onPress={() => set({ sort: o.key })} testID={`sort-${o.key}`} />
-          ))}
-        </ChipRow>
-      </Section>
-
-      <Section title="Collection" hint="Hand-picked lists. The other filters narrow them down.">
-        <ChipRow>
-          <Chip label="Any film" selected={!draft.collection} onPress={() => set({ collection: null })} testID="collection-any" />
-          {COLLECTIONS.map((c) => (
-            <Chip
-              key={c.id}
-              label={c.title}
-              selected={draft.collection === c.id}
-              onPress={() => set({ collection: draft.collection === c.id ? null : c.id })}
-              testID={`collection-${c.id}`}
-            />
           ))}
         </ChipRow>
       </Section>

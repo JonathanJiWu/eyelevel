@@ -38,6 +38,7 @@ test.describe("editor's choice", () => {
       await expect(page.getByTestId("editor-desk")).toBeVisible();
       await expect(page.getByTestId(`starter-${WW2}`)).toBeVisible();
       await expect(page.getByTestId("starter-coming-of-age-canon")).toBeVisible();
+      await expect(page.getByTestId("starter-so-bad-its-good")).toBeVisible();
     });
 
     await test.step("start from the World War II starter, edit it and publish it", async () => {
@@ -158,15 +159,21 @@ test.describe("editor's choice", () => {
       const { context: guestContext, page: guest } = await newPage(browser);
       const guestErrors = trackErrors(guest);
       await guest.goto("/");
-      const hero = guest.getByTestId("editors-choice-hero");
-      await expect(hero.getByTestId(`editorial-feature-${COLD_WAR}`)).toContainText("Cold War Cinema");
-      await expect(hero.getByTestId(`editorial-card-${WW2}`)).toContainText("World War II in Cinema");
-      await expect(hero.getByTestId("editors-choice-all")).toContainText("All 2 lists");
+      // Published lists come first, in the desk's order; the third is the first built-in list left.
+      const picks = guest.getByTestId("editors-choice-picks");
+      await expect(picks.locator('[data-testid^="editors-choice-pick-"]')).toHaveCount(3);
+      await expect(picks.getByTestId(`editors-choice-pick-${COLD_WAR}`)).toContainText("Cold War Cinema");
+      await expect(picks.getByTestId(`editors-choice-pick-${WW2}`)).toContainText("World War II in Cinema");
+      await expect(picks.getByTestId("editors-choice-pick-lost-money-won-hearts")).toBeVisible();
+      // The published World War II list replaces the built-in one: 2 published + 10 built-in.
+      await expect(guest.getByTestId("editors-choice-all")).toContainText("All 12 lists");
 
       await visible(guest.getByTestId("tab-editors-choice")).click();
       await expect(guest).toHaveURL(/\/editors-choice$/);
       const shelf = guest.getByTestId("editors-choice-shelf");
       await expect(shelf.getByTestId(`editorial-card-${COLD_WAR}`)).toBeVisible();
+      await expect(shelf.locator('[data-testid^="editorial-card-"]')).toHaveCount(12);
+      await expect(shelf.locator('[data-testid^="editorial-card-"]').first()).toHaveAttribute("data-testid", `editorial-card-${COLD_WAR}`);
       await shelf.getByTestId(`editorial-card-${WW2}`).click();
 
       await expect(guest).toHaveURL(new RegExp(`/editors-choice/${WW2}$`));
@@ -190,7 +197,7 @@ test.describe("editor's choice", () => {
       await guestContext.close();
     });
 
-    await test.step("on a phone the feature and the list fit the screen", async () => {
+    await test.step("on a phone Editor’s Choice and the list fit the screen", async () => {
       const phone = await browser.newContext({ viewport: { width: 375, height: 812 } });
       const small = patchPage(await phone.newPage());
       for (const path of ["/", "/editors-choice", `/editors-choice/${WW2}`]) {
@@ -208,7 +215,7 @@ test.describe("editor's choice", () => {
       await expect(header).toBeInViewport();
       await small.goto("/");
       await expect(visible(small.getByTestId("tab-editors-choice"))).toContainText("Picks");
-      await expect(small.getByTestId(`editorial-feature-${COLD_WAR}`)).toBeVisible();
+      await expect(small.getByTestId(`editors-choice-pick-${COLD_WAR}`)).toBeVisible();
       await small.screenshot({ path: "test-results/editorial-phone-discover.png" });
       await phone.close();
     });
@@ -246,12 +253,14 @@ test.describe("editor's choice", () => {
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page).toHaveURL(/\/editor$/);
       await expect(page.getByTestId(`draft-${COLD_WAR}`)).toHaveCount(0);
-      // Leave the shelf empty for the other tests.
+      // Leave only the built-in lists on the shelf: the built-in World War II list is back.
       await page.goto(`/editor/${WW2}`);
       await page.getByTestId("delete-list").click();
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page).toHaveURL(/\/editor$/);
       await expect(page.getByTestId(`starter-${WW2}`)).toBeVisible();
+      await page.goto(`/editors-choice/${WW2}`);
+      await expect(visible(page.getByTestId("editorial-list"))).toContainText("Editor’s Choice · A chronological history");
     });
 
     expect(errors).toEqual([]);

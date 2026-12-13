@@ -1,12 +1,7 @@
 import { devices, type Page } from "@playwright/test";
-import { expect, patchPage, test, trackErrors } from "./helpers";
+import { expect, patchPage, test, trackErrors, visible } from "./helpers";
 
 const grid = (page: Page) => page.getByTestId("movie-grid");
-/** The ids of the films in the grid, in order. */
-const gridIds = (page: Page) =>
-  grid(page)
-    .locator('[data-testid^="movie-card-"]')
-    .evaluateAll((cards) => cards.map((card) => Number(card.getAttribute("data-testid")!.replace("movie-card-", ""))));
 
 test.describe("lenses", () => {
   test("with a mouse, arrows scroll the lens row a page at a time and hide at its ends", async ({ page }) => {
@@ -88,42 +83,20 @@ test.describe("lenses", () => {
     await context.close();
   });
 
-  test("a collection shows its hand-picked films in its own order, and other filters narrow it", async ({ page }) => {
+  test("hand-picked lists are Editor’s Choice lists, not lenses or filters", async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto("/");
-    // Off screen to the right at first: clicking scrolls it into view.
-    await page.getByTestId("lens-non-english-25").click();
-    await expect(page).toHaveURL(/collection=non-english-25/);
-    await expect(page.getByRole("heading", { name: "The non-English 25" })).toBeVisible();
-    // The blurb, on the lens and under the heading.
-    await expect(page.getByText("Essential world cinema, from M to Parasite")).toHaveCount(2);
-    await expect(page.getByTestId("lens-non-english-25")).toHaveAttribute("aria-selected", "true");
-    // The collection's order (the films this TMDB has): Bicycle Thieves, Tokyo Story, Seven Samurai,
-    // The 400 Blows, Breathless, In the Mood for Love, City of God, Parasite.
-    await expect.poll(() => gridIds(page)).toEqual([5156, 18148, 346, 147, 269, 843, 598, 496243]);
-    await expect(page.getByTestId("result-count")).toHaveText("8 films");
-    await expect(page.getByTestId("end-of-results")).toBeVisible();
-
-    // Narrow it down in the filter sheet, where the collection is chosen too.
+    await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
+    await expect(page.getByTestId("lens-internet-hated-it")).toHaveCount(1);
+    await expect(page.getByTestId("lens-so-bad-its-good")).toHaveCount(0);
+    await expect(page.getByTestId("lens-non-english-25")).toHaveCount(0);
     await page.getByTestId("open-filters").click();
-    const sheet = page.getByTestId("filter-sheet");
-    await expect(sheet.getByTestId("collection-non-english-25")).toHaveAttribute("aria-checked", "true");
-    await sheet.getByTestId("language-ja").click();
-    await sheet.getByTestId("filters-apply").click();
-    await expect(page).toHaveURL(/language=ja/);
-    await expect(page.getByRole("heading", { name: "The non-English 25" })).toBeVisible();
-    await expect.poll(() => gridIds(page)).toEqual([18148, 346]);
-
-    // The chip removes the collection and keeps the other filters.
-    await page.getByRole("button", { name: "Remove filter The non-English 25" }).click();
-    await expect(page).not.toHaveURL(/collection=/);
-    await expect(page).toHaveURL(/language=ja/);
-    await expect(page.getByRole("heading", { name: "The non-English 25" })).toHaveCount(0);
-
-    // A shared link opens the collection, sorted as asked.
+    await expect(page.getByTestId("filter-sheet")).toBeVisible();
+    await expect(page.getByTestId("collection-any")).toHaveCount(0);
+    // A link from when they were a Discover filter opens the list.
     await page.goto("/?collection=non-english-25&sort=title");
-    await expect(page.getByRole("heading", { name: "The non-English 25" })).toBeVisible();
-    await expect.poll(() => gridIds(page)).toEqual([5156, 269, 598, 843, 496243, 346, 147, 18148]);
+    await expect(page).toHaveURL(/\/editors-choice\/non-english-25$/);
+    await expect(visible(page.getByTestId("editorial-list")).getByTestId("editorial-title")).toHaveText("The Non-English 25");
     expect(errors).toEqual([]);
   });
 

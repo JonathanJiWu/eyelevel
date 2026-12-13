@@ -38,7 +38,7 @@ import {
 } from "@/src/data/editorial";
 import { refs, toEditorialList } from "@/src/data/refs";
 import type { EditorialContent, EditorialList } from "@/src/data/types";
-import { STARTER_LISTS } from "@/src/editorial/starters";
+import { BUILT_IN_LISTS } from "@/src/editorial/builtIn";
 import { addFilm, cleanContent, contentOf, countFilms, sameContent, updateFilm } from "@/src/lib/editorial";
 
 jest.setTimeout(60_000);
@@ -316,9 +316,9 @@ describe("editor workflow (data layer)", () => {
     expect(shelf.map((l) => l.slug)).toEqual(["charlie", "alpha"]);
   });
 
-  test("both starter lists pass the rules as drafts and when published", async () => {
+  test("every built-in list passes the rules as a draft and when published", async () => {
     const ed = userDb("ed");
-    for (const [i, { slug, ...starter }] of STARTER_LISTS.entries()) {
+    for (const [i, { slug, ...starter }] of BUILT_IN_LISTS.entries()) {
       await createDraft(ed, { slug, content: { ...starter, curator: "Ed" }, rank: i * RANK_STEP });
       const draft = await readDraft(ed, slug);
       expect(draft.filmCount).toBe(countFilms(starter));
@@ -326,7 +326,7 @@ describe("editor workflow (data layer)", () => {
       await publishDraft(ed, draft, contentOf(draft));
     }
     const shelf = await first<EditorialList[]>((ok, err) => subscribePublished(guestDb(), ok, err));
-    expect(shelf.map((l) => l.slug)).toEqual(STARTER_LISTS.map((s) => s.slug));
+    expect(shelf.map((l) => l.slug)).toEqual(BUILT_IN_LISTS.map((s) => s.slug));
   });
 });
 

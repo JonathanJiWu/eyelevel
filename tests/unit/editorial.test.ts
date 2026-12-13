@@ -1,5 +1,6 @@
 import { EDITORIAL_LIMITS as L, type EditorialContent, type EditorialFilm, type EditorialList } from "@/src/data/types";
-import { STARTER_LISTS } from "@/src/editorial/starters";
+import { BUILT_IN_LISTS, builtInList, withBuiltIns } from "@/src/editorial/builtIn";
+import { COMING_OF_AGE, WORLD_WAR_II } from "@/src/editorial/chronologies";
 import {
   addFilm,
   addSection,
@@ -263,36 +264,77 @@ describe("editing", () => {
   });
 });
 
-describe("starter lists", () => {
+describe("built-in lists", () => {
   const firstYear = (period: string) => Number(/\d{4}/.exec(period)?.[0]);
+  const chronologies = [WORLD_WAR_II, COMING_OF_AGE];
 
-  it.each(STARTER_LISTS.map((s) => [s.slug, s] as const))("%s is complete and already in its saved form", (_slug, starter) => {
-    const { slug, ...content } = starter;
+  it.each(BUILT_IN_LISTS.map((l) => [l.slug, l] as const))("%s is complete and already in its saved form", (_slug, list) => {
+    const { slug, ...content } = list;
     expect(validateSlug(slug)).toBeNull();
     expect(cleanContent(content)).toEqual(contentOf(content));
-    expect(starter.title && starter.kicker && starter.dek).toBeTruthy();
-    expect(starter.curator).toBe(""); // filled in with the editor's name when a draft is created
-    const films = allFilms(starter);
-    expect(new Set(films.map((f) => f.movieId)).size).toBe(films.length);
+    expect(list.title && list.kicker && list.dek).toBeTruthy();
+    expect(list.curator).toBe(""); // filled in with the editor's name when a draft is made from it
+    const films = allFilms(list);
+    expect(films.length).toBeGreaterThan(0);
     expect(films.length).toBeLessThanOrEqual(L.films);
+    expect(new Set(films.map((f) => f.movieId)).size).toBe(films.length);
     for (const f of films) {
-      expect([f.title, f.posterPath, f.backdropPath, f.year, f.depicts, f.note].every(Boolean)).toBe(true);
+      expect([f.title, f.posterPath, f.backdropPath, f.releaseDate, f.year, f.originalLanguage].every(Boolean)).toBe(true);
+      expect(f.genreIds.length).toBeGreaterThan(0);
     }
-    for (const section of starter.sections) {
+    // The cover is one of the list's films and has a still.
+    expect(coverFilm(list)?.movieId).toBe(list.coverMovieId);
+  });
+
+  it("each has its own slug", () => {
+    const slugs = BUILT_IN_LISTS.map((l) => l.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    expect(slugs).toHaveLength(11);
+  });
+
+  it.each(chronologies.map((l) => [l.slug, l] as const))("%s has a note on every film and chapters in time order", (_slug, list) => {
+    for (const f of allFilms(list)) expect(f.depicts && f.note).toBeTruthy();
+    for (const section of list.sections) {
       expect(section.title && section.period && section.note).toBeTruthy();
       expect(section.films.length).toBeGreaterThan(0);
     }
-    // Chapters run forward in time.
-    const starts = starter.sections.map((s) => firstYear(s.period));
+    const starts = list.sections.map((s) => firstYear(s.period));
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
-    // The cover is one of the list's films and has a still.
-    expect(coverFilm(starter)?.movieId).toBe(starter.coverMovieId);
+  });
+
+  it("the hand-picked lists are one run of films with no chapters", () => {
+    const handPicked = BUILT_IN_LISTS.filter((l) => !chronologies.includes(l));
+    expect(handPicked).toHaveLength(9);
+    for (const list of handPicked) {
+      expect(hasChapters(list)).toBe(false);
+      expect(countFilms(list)).toBeGreaterThanOrEqual(14);
+    }
   });
 
   it("the World War II list runs from the interwar years to the aftermath", () => {
-    const ww2 = STARTER_LISTS.find((s) => s.slug === "world-war-ii-in-cinema")!;
-    expect(ww2.sections[0].period).toBe("1918–1939");
-    expect(ww2.sections.at(-1)?.title).toBe("Aftermath");
-    expect(countFilms(ww2)).toBeGreaterThanOrEqual(60);
+    expect(WORLD_WAR_II.sections[0].period).toBe("1918–1939");
+    expect(WORLD_WAR_II.sections.at(-1)?.title).toBe("Aftermath");
+    expect(countFilms(WORLD_WAR_II)).toBeGreaterThanOrEqual(60);
+  });
+
+  it("go on the shelf after the published lists, unless a published list replaces one", () => {
+    const shelf = withBuiltIns([]);
+    expect(shelf.map((l) => l.slug)).toEqual(BUILT_IN_LISTS.map((l) => l.slug));
+    for (const list of shelf) {
+      expect(list.filmCount).toBe(countFilms(list));
+      expect(list.rank).toBeGreaterThan(L.rank);
+      expect(list.publishedAt).toBeNull();
+    }
+    const ww2 = builtInList("world-war-ii-in-cinema")!;
+    const published: EditorialList[] = [
+      { ...ww2, slug: "cold-war-cinema", title: "Cold War Cinema", rank: 0 },
+      { ...ww2, kicker: "A history in 69 films", rank: 10 },
+    ];
+    const merged = withBuiltIns(published);
+    expect(merged.map((l) => l.slug)).toEqual(["cold-war-cinema", ...BUILT_IN_LISTS.map((l) => l.slug)]);
+    expect(merged[1].kicker).toBe("A history in 69 films");
+    expect(builtInList("so-bad-its-good")?.title).toBe("So Bad It’s Good");
+    expect(builtInList("nope")).toBeNull();
+    expect(builtInList(undefined)).toBeNull();
   });
 });

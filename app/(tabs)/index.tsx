@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter, useScrollToTop } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
-import { EditorialHero } from "@/src/components/editorial/EditorialHero";
+import { EditorsChoiceStrip } from "@/src/components/editorial/EditorsChoiceStrip";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { MovieCard } from "@/src/components/movies/MovieCard";
@@ -13,6 +13,7 @@ import { Container } from "@/src/components/ui/Layout";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { snapshotFromMovie } from "@/src/data/library";
+import { builtInList } from "@/src/editorial/builtIn";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
@@ -25,7 +26,6 @@ import { useFinePointer } from "@/src/hooks/usePointer";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { useProvidersLabel } from "@/src/hooks/useWatch";
-import { collectionById } from "@/src/lib/collections";
 import { participantFromSharedIndex, popularAmongFriends } from "@/src/lib/compare";
 import {
   countActiveFilters,
@@ -93,6 +93,15 @@ export default function DiscoverScreen() {
       }),
     [],
   );
+
+  // Hand-picked lists used to be a Discover filter (?collection=…); they are
+  // Editor's Choice lists now, so old links go to the list.
+  const oldCollection = rawParams.collection;
+  useEffect(() => {
+    if (typeof oldCollection === "string" && builtInList(oldCollection)) {
+      router.replace({ pathname: "/editors-choice/[slug]", params: { slug: oldCollection } });
+    }
+  }, [oldCollection, router]);
 
   // Debounce typing (no request per keystroke).
   useEffect(() => {
@@ -164,8 +173,6 @@ export default function DiscoverScreen() {
 
   const labels = useFilterLabels(filters);
   const activeLens = useMemo(() => lenses.find((l) => sameFilters(parseFilters(l.params), filters)) ?? null, [lenses, filters]);
-  // A collection keeps its heading when other filters narrow it down.
-  const collection = collectionById(filters.collection);
   // One facet on its own (e.g. a link from a movie page) gets its own heading.
   const single = countActiveFilters(filters) === 1 && filters.sort === "relevance";
   const { countryName } = useReferenceData();
@@ -174,9 +181,7 @@ export default function DiscoverScreen() {
     ? ["Search", `Results for “${query.trim()}”`]
     : activeLens
       ? ["Lens", activeLens.title]
-      : collection
-        ? ["Collection", collection.title]
-        : single && filters.people.length === 1
+      : single && filters.people.length === 1
         ? ["Filmography", personFilterLabel(filters.people[0], labels.person(filters.people[0].id))]
         : single && filters.keywords.length === 1 && labels.keyword(filters.keywords[0])
           ? ["Theme", titleCase(labels.keyword(filters.keywords[0])!)]
@@ -192,7 +197,7 @@ export default function DiscoverScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      {!searching && !hasActiveCriteria(filters) ? <EditorialHero /> : null}
+      {!searching && !hasActiveCriteria(filters) ? <EditorsChoiceStrip /> : null}
       {!searching ? (
         <LensRow
           lenses={lenses}
@@ -215,7 +220,7 @@ export default function DiscoverScreen() {
             </AppText>
           ) : null}
         </View>
-        {!searching && (activeLens ?? collection) ? <AppText variant="muted">{(activeLens ?? collection)!.blurb}</AppText> : null}
+        {!searching && activeLens ? <AppText variant="muted">{activeLens.blurb}</AppText> : null}
       </View>
       {feed.meta?.fuzzy ? <Notice>Few exact matches for “{query.trim()}”, so we included close spellings.</Notice> : null}
       {feed.meta?.truncated && feed.meta.mode === "search" ? (

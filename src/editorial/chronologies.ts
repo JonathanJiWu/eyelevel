@@ -1,18 +1,14 @@
 /**
- * Starter drafts for Editor's Choice, offered in the editor portal. Nothing
- * here is public until an editor creates a draft from it, reviews it and
- * publishes it.
+ * The long-form Editor's Choice lists: chapters in time order, and a note on
+ * every film. Built in, so they are on the shelf for everyone (see
+ * builtIn.ts).
  *
  * Film data (TMDB ids, posters, backdrops) was looked up on TMDB and checked
  * against each title and year; "depicts" and "note" are the editor's text.
  */
-import type { EditorialContent } from "@/src/data/types";
+import type { BuiltInList } from "./builtIn";
 
-export interface StarterList extends EditorialContent {
-  slug: string;
-}
-
-const WORLD_WAR_II: StarterList = {
+export const WORLD_WAR_II: BuiltInList = {
   slug: "world-war-ii-in-cinema",
   title: "World War II in Cinema",
   kicker: "A chronological history",
@@ -148,7 +144,7 @@ const WORLD_WAR_II: StarterList = {
   ],
 };
 
-const COMING_OF_AGE: StarterList = {
+export const COMING_OF_AGE: BuiltInList = {
   slug: "coming-of-age-canon",
   title: "The Coming-of-Age Canon",
   kicker: "Growing up on film",
@@ -240,6 +236,3 @@ const COMING_OF_AGE: StarterList = {
     },
   ],
 };
-
-/** Offered in this order; the shelf order follows it. */
-export const STARTER_LISTS: StarterList[] = [WORLD_WAR_II, COMING_OF_AGE];

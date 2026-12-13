@@ -2,9 +2,7 @@
  * Movie data operations used by the API routes.
  */
 import { LruCache } from "@/src/lib/cache";
-import { collectionById, type CollectionDefinition } from "@/src/lib/collections";
 import {
-  browsesListedFilms,
   DEFAULT_WATCH_REGION,
   discoverLimitMessage,
   FilterValidationError,
@@ -21,7 +19,7 @@ import {
 } from "@/src/lib/filters";
 import { dedupeMovies, MIN_QUERY_LENGTH, movieMatchScore, normalizeQuery, rankByRelevance, SEARCH_SCAN_PAGES, searchVariants } from "@/src/lib/search";
 import type { Genre, Language, MovieDetails, MovieFacts, MoviePage, MovieSummary } from "@/src/types/movies";
-import { sortLanguages, toGenres, toLanguages, toMovieDetails, toMovieFacts, toMovieSummaries, toMovieSummary, toPersonCredits } from "./normalize";
+import { sortLanguages, toGenres, toLanguages, toMovieDetails, toMovieFacts, toMovieSummaries, toPersonCredits } from "./normalize";
 import { tmdbGet, TmdbError, TTL } from "./tmdb";
 import { __resetWatchCaches, getWatchAvailability, peekWatchAvailability } from "./watch";
 
@@ -64,16 +62,14 @@ function pageInfo(raw: RawPage) {
 }
 
 /**
- * Browse with filters (TMDB discover). With people filters or a collection
- * the candidates are filmographies or the collection's films instead
- * (discover can't tell a director from a producer, and knows nothing of
- * hand-picked lists), paged by cursor like filtered search. Filters that
- * TMDB can't combine in one query (several countries, age ratings, or
- * separate decades or lengths) run as several queries, merged and paged by
- * cursor too.
+ * Browse with filters (TMDB discover). With people filters the candidates are
+ * their filmographies instead (discover can't tell a director from a
+ * producer), paged by cursor like filtered search. Filters that TMDB can't
+ * combine in one query (several countries, age ratings, or separate decades
+ * or lengths) run as several queries, merged and paged by cursor too.
  */
 export async function discoverMovies(filters: MovieFilters, page: number, start: number | null = null): Promise<MoviePage> {
-  if (browsesListedFilms(filters)) return listedMovies(filters, null, page, start ?? (page - 1) * PAGE_SIZE);
+  if (filters.people.length) return peopleMovies(filters, null, page, start ?? (page - 1) * PAGE_SIZE);
   const tooMany = discoverLimitMessage(filters);
   if (tooMany) throw new FilterValidationError(tooMany);
   const queries = toTmdbDiscoverQueries(filters);
@@ -238,13 +234,10 @@ function sortMovies(movies: MovieSummary[], sort: MovieFilters["sort"]): MovieSu
 
 /** Movie facts (runtime, US age rating). `null` = TMDB no longer has the movie. */
 const factsCache = new LruCache<MovieFacts | null>(20000);
-/** Summaries of the films in collections. `null` = TMDB no longer has the movie. */
-const listedCache = new LruCache<MovieSummary | null>(2000);
 
-/** Test helper: forget cached movie facts, collection films and streaming offers. */
+/** Test helper: forget cached movie facts and streaming offers. */
 export function __resetMovieCaches() {
   factsCache.clear();
-  listedCache.clear();
   __resetWatchCaches();
 }
 
@@ -268,40 +261,6 @@ export async function getMovieFacts(id: number): Promise<MovieFacts | null> {
     if (stale !== undefined) return stale;
     throw error;
   }
-}
-
-/**
- * One film of a collection, as a summary, or null if TMDB doesn't have it.
- * The same request gives its facts, so filters on a collection need no more
- * lookups. Cached (popularity and votes move, so not as long as facts).
- */
-async function getListedMovie(id: number): Promise<MovieSummary | null> {
-  const key = String(id);
-  const cached = listedCache.get(key);
-  if (cached !== undefined) return cached;
-  try {
-    const raw = await tmdbGet(`/movie/${id}`, { append_to_response: "release_dates,keywords" }, TTL.details, { cache: false });
-    const movie = toMovieSummary(raw);
-    listedCache.set(key, movie, TTL.details);
-    factsCache.set(key, movie ? toMovieFacts(raw) : null, TTL.reference);
-    return movie;
-  } catch (error) {
-    if (error instanceof TmdbError && error.status === 404) {
-      listedCache.set(key, null, TTL.details);
-      factsCache.set(key, null, TTL.details);
-      return null;
-    }
-    const stale = listedCache.getStale(key);
-    if (stale !== undefined) return stale;
-    throw error;
-  }
-}
-
-/** A collection's films in its order, without any TMDB no longer has. */
-async function collectionFilms(collection: CollectionDefinition): Promise<MovieSummary[]> {
-  const limit = limiter(FACT_CONCURRENCY);
-  const films = await Promise.all(collection.films.map((id) => limit(() => getListedMovie(id))));
-  return dedupeMovies(films.filter((m): m is MovieSummary => m !== null));
 }
 
 /** Facts for each movie in order; `undefined` where the lookup budget ran out first. */
@@ -435,7 +394,7 @@ export async function searchMovies(
     throw new TmdbError(400, "invalid_query", `Search needs at least ${MIN_QUERY_LENGTH} characters.`);
   }
 
-  if (browsesListedFilms(filters)) return listedMovies(filters, query, page, start ?? (page - 1) * PAGE_SIZE);
+  if (filters.people.length) return peopleMovies(filters, query, page, start ?? (page - 1) * PAGE_SIZE);
 
   if (!searchNeedsAggregation(filters)) {
     const raw = await searchPage(query, page);
@@ -565,31 +524,25 @@ export async function personFilmography(person: PersonFilter): Promise<MovieSumm
 }
 
 /**
- * Films from lists the server builds itself, optionally matching a title
- * query, filtered and paged like search: a collection's films, or films made
- * by every selected person (in their roles), or both. Default order: the
- * collection's own, otherwise popularity.
+ * Films made by every selected person (in their roles), optionally matching
+ * a title query, filtered and paged like search. Default order: popularity.
  */
-async function listedMovies(filters: MovieFilters, rawQuery: string | null, page: number, start: number): Promise<MoviePage> {
-  const collection = collectionById(filters.collection);
-  const [listed, filmographies] = await Promise.all([
-    collection ? collectionFilms(collection) : null,
-    Promise.all(
-      filters.people.map((person) =>
-        personFilmography(person).catch((error) => {
-          if (error instanceof TmdbError && error.status === 404) return [] as MovieSummary[];
-          throw error;
-        }),
-      ),
+async function peopleMovies(filters: MovieFilters, rawQuery: string | null, page: number, start: number): Promise<MoviePage> {
+  const filmographies = await Promise.all(
+    filters.people.map((person) =>
+      personFilmography(person).catch((error) => {
+        if (error instanceof TmdbError && error.status === 404) return [] as MovieSummary[];
+        throw error;
+      }),
     ),
-  ]);
-  let movies = listed ?? [...filmographies[0]].sort((a, b) => b.popularity - a.popularity);
-  for (const list of listed ? filmographies : filmographies.slice(1)) {
+  );
+  let movies = filmographies.reduce((shared, list) => {
     const ids = new Set(list.map((m) => m.id));
-    movies = movies.filter((m) => ids.has(m.id));
-  }
+    return shared.filter((m) => ids.has(m.id));
+  });
   const query = rawQuery ? normalizeQuery(rawQuery) : "";
   if (query) movies = movies.filter((m) => movieMatchScore(query, m) >= 0.6);
+  movies = [...movies].sort((a, b) => b.popularity - a.popularity);
   const source: CandidateSource = {
     movies,
     more: async () => false,

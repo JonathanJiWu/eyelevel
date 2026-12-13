@@ -6,14 +6,16 @@ import { EditorialCard } from "@/src/components/editorial/EditorialCard";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { ScrollScreen } from "@/src/components/ui/Layout";
-import { EmptyState, ErrorState, Skeleton } from "@/src/components/ui/States";
+import { Skeleton } from "@/src/components/ui/States";
 import { useTheme } from "@/src/context/ThemeContext";
-import { useEditorStatus, usePublishedLists } from "@/src/hooks/useEditorial";
+import { useEditorsChoice, useEditorStatus } from "@/src/hooks/useEditorial";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { radius, spacing } from "@/src/theme/colors";
 
 export default function EditorsChoiceScreen() {
-  const { ready, lists, error } = usePublishedLists();
+  // Published lists first, then the built-in ones; if the published lists
+  // can't be loaded, the built-in ones still show.
+  const { ready, lists } = useEditorsChoice();
   const { status } = useEditorStatus();
   const { colors } = useTheme();
   const { isPhone, isWide } = useResponsive();
@@ -35,7 +37,7 @@ export default function EditorsChoiceScreen() {
               Programmed, not recommended
             </AppText>
             <AppText style={{ maxWidth: 720, fontSize: 16, lineHeight: 24, color: colors.text }}>
-              Histories, canons and deep dives put together by our editors. Every list has an order and a reason, and each film comes with a note on why it’s there.
+              Histories, canons, cult favorites and deep dives, picked by hand. Every list has an order and a reason.
             </AppText>
           </View>
           {status === "editor" ? (
@@ -53,17 +55,6 @@ export default function EditorsChoiceScreen() {
               </View>
             ))}
           </View>
-        ) : error && !lists.length ? (
-          <ErrorState message={error} />
-        ) : !lists.length ? (
-          <EmptyState
-            icon="workspace-premium"
-            title="The first lists are on their way"
-            message="Our editors are putting the finishing touches on the first programmes. Check back soon."
-            actionLabel={status === "editor" ? "Open the editor’s desk" : undefined}
-            onAction={status === "editor" ? () => router.push("/editor") : undefined}
-            testID="editors-choice-empty"
-          />
         ) : (
           <View style={[styles.grid, { gap }]} testID="editors-choice-shelf">
             {lists.map((list) => (
