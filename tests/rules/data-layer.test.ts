@@ -11,6 +11,7 @@ import { resolve } from "path";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import {
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -24,6 +25,9 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { deleteUserData } from "@/src/data/account";
+import { addComment, countDiary, deleteComment, deleteLog, fetchDiaryPage, fetchLogsForMovie, getEntry, logFilm, setEntryLike, updateLog } from "@/src/data/diary";
+import { writeFeed } from "@/src/data/feed";
+import { fetchImportedLogIds, importedListId, planImport, saveImport, type ImportOptions, type Matches } from "@/src/data/imports";
 import { acceptFriendRequest, cancelFriendRequest, declineFriendRequest, FriendError, removeFriend, sendFriendRequest } from "@/src/data/friends";
 import {
   clearActivity,
@@ -62,7 +66,10 @@ import {
   type SharedIndex,
   type SharedMovie,
 } from "@/src/data/types";
+import { watchedEvent } from "@/src/lib/feed";
+import { filmsToMatch, parseLetterboxd, type ParsedImport } from "@/src/lib/imports";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
+import type { MatchedFilm } from "@/src/types/movies";
 
 jest.setTimeout(60_000);
 
@@ -953,6 +960,14 @@ describe("deleteUserData", () => {
     await withState(alice, (s) => setRating(alice.db, "alice", s, heat, 4));
     await sendFriendRequest(alice.db, "alice", "bob");
     await acceptFriendRequest(bob.db, "bob", "alice"); // friendship alice_bob
+    // The diary: alice's log with bob's comment; alice's comment on bob's log
+    // (bob's log and his own comment on it must survive); alice's feed.
+    const aliceLog = await withState(alice, (s) => logFilm(alice.db, "alice", s, jaws, { rating: 4, review: "Still scary." }));
+    await addComment(bob.db, "alice", aliceLog, "bob", "Classic.");
+    const bobLog = await withState(bob, (s) => logFilm(bob.db, "bob", s, up, { rating: 5 }));
+    await addComment(alice.db, "bob", bobLog, "alice", "Agreed.");
+    await addComment(bob.db, "bob", bobLog, "bob", "Thanks!");
+    await writeFeed(alice.db, "alice", [watchedEvent(jaws, Date.now())]);
     await sendFriendRequest(alice.db, "alice", "carol"); // outgoing, pending
     await sendFriendRequest(dave.db, "dave", "alice"); // incoming, pending
     await sendFriendRequest(carol.db, "carol", "bob");
@@ -964,9 +979,11 @@ describe("deleteUserData", () => {
   async function expectNothingLeftOfAlice() {
     expect(await adminGet("profiles/alice")).toBeUndefined();
     expect(await adminGet("users/alice")).toBeUndefined();
-    for (const sub of ["watchlists", "library", "activity", "shared"]) {
+    for (const sub of ["watchlists", "library", "activity", "shared", "diary"]) {
       expect(await adminIds(`users/alice/${sub}`)).toEqual([]);
     }
+    const comments = await asAdmin(async (db) => (await getDocs(collectionGroup(db, "comments"))).docs.map((d) => d.data()));
+    expect(comments.filter((c) => c.author === "alice" || c.entryOwner === "alice")).toEqual([]);
     const claims = await asAdmin(async (db) => (await getDocs(query(collection(db, "usernames"), where("uid", "==", "alice")))).size);
     expect(claims).toBe(0);
     const involvesAlice = (id: string) => id.split("_").includes("alice");
@@ -979,6 +996,10 @@ describe("deleteUserData", () => {
     expect(await adminIds("friendRequests")).toEqual(["dave_carol"]);
     expect(await adminIds("profiles")).toEqual(["bob", "carol", "dave"]);
     expect(await adminIds("users/bob/watchlists")).toHaveLength(1);
+    const [bobLog] = await adminIds("users/bob/diary");
+    expect(bobLog).toBeDefined();
+    const left = await asAdmin(async (db) => (await getDocs(collection(db, `users/bob/diary/${bobLog}/comments`))).docs.map((d) => d.data().text));
+    expect(left).toEqual(["Thanks!"]);
   }
 
   test("removes all of a user's docs, including username claim, profile, friendships and requests", async () => {
@@ -1019,5 +1040,217 @@ describe("deleteUserData", () => {
     expect(await adminGet("usernames/alice")).toMatchObject({ uid: "erin" });
     expect(await adminGet("profiles/erin")).toMatchObject({ usernameLower: "alice" });
     await expectNothingLeftOfAlice();
+  });
+});
+
+describe("diary", () => {
+  async function friends(a: Account, b: Account) {
+    await sendFriendRequest(a.db, a.uid, b.uid);
+    await acceptFriendRequest(b.db, b.uid, a.uid);
+  }
+
+  test("logging a film writes the entry, the film's library entry, activity and the shared index", async () => {
+    const alice = await signUp("alice");
+    const id = await withState(alice, (s) => logFilm(alice.db, "alice", s, matrix, { watchedOn: "2026-12-01", rating: 4.5, liked: true, review: "Whoa.", tags: ["cinema", "Rewatch"] }));
+    expect(await getEntry(alice.db, "alice", id)).toMatchObject({
+      movieId: 603,
+      title: "The Matrix",
+      watchedOn: "2026-12-01",
+      rating: 4.5,
+      liked: true,
+      rewatch: false,
+      review: "Whoa.",
+      tags: ["cinema", "rewatch"],
+      visibility: "friends",
+      source: "eyelevel",
+      likes: {},
+    });
+    expect(entryOf(await loadState(alice.db, "alice"), matrix)).toMatchObject({ watched: true, rating: 4.5, liked: true });
+    expect(await activityTypes(alice)).toContain("logged");
+    const shared = await expectSharedIndexInSync(alice);
+    expect(shared.movies["603"]).toMatchObject({ w: true, r: 4.5 });
+  });
+
+  test("editing a log changes the film's rating and heart too; deleting it takes its comments along", async () => {
+    const alice = await signUp("alice");
+    const bob = await signUp("bob");
+    await friends(alice, bob);
+    const id = await withState(alice, (s) => logFilm(alice.db, "alice", s, heat, { rating: 3 }));
+    const entry = (await getEntry(alice.db, "alice", id))!;
+    await withState(alice, (s) => updateLog(alice.db, "alice", s, entry, { rating: 4, liked: true, visibility: "private" }));
+    expect(await getEntry(alice.db, "alice", id)).toMatchObject({ rating: 4, liked: true, visibility: "private", watchedOn: entry.watchedOn });
+    expect(entryOf(await loadState(alice.db, "alice"), heat)).toMatchObject({ rating: 4, liked: true });
+    await expectSharedIndexInSync(alice);
+    // Private now: bob can't read or comment on it.
+    await assertFails(getDoc(refs.diaryEntry(bob.db, "alice", id)));
+    await expect(addComment(bob.db, "alice", id, "bob", "Hi")).rejects.toMatchObject({ code: "permission-denied" });
+    const now = (await getEntry(alice.db, "alice", id))!;
+    await withState(alice, (s) => updateLog(alice.db, "alice", s, now, { visibility: "friends" }));
+    await addComment(bob.db, "alice", id, "bob", "Great one.");
+    await deleteLog(alice.db, "alice", id);
+    expect(await adminIds("users/alice/diary")).toEqual([]);
+    expect(await adminIds(`users/alice/diary/${id}/comments`)).toEqual([]);
+    // The film stays watched.
+    expect(entryOf(await loadState(alice.db, "alice"), heat)).toMatchObject({ watched: true });
+  });
+
+  test("friends page through the shared part of a diary and count it; others can't", async () => {
+    const alice = await signUp("alice");
+    const bob = await signUp("bob");
+    const carol = await signUp("carol");
+    await friends(alice, bob);
+    for (const [film, day, visibility] of [
+      [matrix, "2026-12-01", "friends"],
+      [heat, "2026-12-03", "friends"],
+      [matrix, "2026-12-02", "friends"],
+      [alien, "2026-12-04", "private"],
+    ] as const) {
+      await withState(alice, (s) => logFilm(alice.db, "alice", s, film, { watchedOn: day, visibility }));
+    }
+    const first = await fetchDiaryPage(bob.db, "alice", { asFriend: true, pageSize: 2 });
+    expect(first.entries.map((e) => e.watchedOn)).toEqual(["2026-12-03", "2026-12-02"]);
+    expect(first.more).toBe(true);
+    const second = await fetchDiaryPage(bob.db, "alice", { asFriend: true, pageSize: 2, after: first.last });
+    expect(second.entries.map((e) => e.watchedOn)).toEqual(["2026-12-01"]);
+    expect(second.more).toBe(false);
+    expect(await countDiary(bob.db, "alice", { asFriend: true })).toBe(3);
+    expect(await countDiary(alice.db, "alice", { asFriend: false })).toBe(4);
+    expect(await countDiary(alice.db, "alice", { asFriend: false, from: "2026-12-03" })).toBe(2);
+    expect(await fetchLogsForMovie(bob.db, "alice", matrix.movieId, true)).toHaveLength(2);
+    expect(await fetchLogsForMovie(bob.db, "alice", alien.movieId, true)).toHaveLength(0);
+    await expect(fetchDiaryPage(carol.db, "alice", { asFriend: true })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(fetchDiaryPage(bob.db, "alice", { asFriend: false })).rejects.toMatchObject({ code: "permission-denied" });
+  });
+
+  test("a friend likes and comments; only the comment's author or the entry's owner removes it", async () => {
+    const alice = await signUp("alice");
+    const bob = await signUp("bob");
+    const dave = await signUp("dave");
+    await friends(alice, bob);
+    await friends(alice, dave);
+    const id = await withState(alice, (s) => logFilm(alice.db, "alice", s, up, { rating: 5, review: "Cried." }));
+    await setEntryLike(bob.db, "alice", id, "bob", true);
+    const liked = (await getEntry(alice.db, "alice", id))!;
+    expect(Object.keys(liked.likes)).toEqual(["bob"]);
+    expect(liked.lastLikedAt).not.toBeNull();
+    await setEntryLike(bob.db, "alice", id, "bob", false);
+    expect((await getEntry(alice.db, "alice", id))!.likes).toEqual({});
+    await addComment(bob.db, "alice", id, "bob", "  Me too.  ");
+    await expect(addComment(bob.db, "alice", id, "bob", "   ")).rejects.toBeInstanceOf(LibraryError);
+    const [comment] = (await getDocs(refs.comments(alice.db, "alice", id))).docs;
+    expect(comment.data()).toMatchObject({ author: "bob", entryOwner: "alice", text: "Me too." });
+    await expect(deleteComment(dave.db, "alice", id, comment.id)).rejects.toMatchObject({ code: "permission-denied" });
+    await deleteComment(alice.db, "alice", id, comment.id);
+    expect(await adminIds(`users/alice/diary/${id}/comments`)).toEqual([]);
+  });
+});
+
+describe("imports", () => {
+  const files = [
+    {
+      name: "diary.csv",
+      text: [
+        "Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date",
+        "2024-01-02,The Matrix,1999,https://boxd.it/aaa1,4.5,,cinema,2024-01-01",
+        "2024-02-02,Heat,1995,https://boxd.it/bbb2,3,Yes,,2024-02-01",
+      ].join("\n"),
+    },
+    {
+      name: "reviews.csv",
+      text: ["Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date", "2024-02-02,Heat,1995,https://boxd.it/bbb2,3,Yes,Long but great.,,2024-02-01"].join("\n"),
+    },
+    {
+      name: "ratings.csv",
+      text: ["Date,Name,Year,Letterboxd URI,Rating", "2024-01-02,The Matrix,1999,https://boxd.it/f1,4.5", "2024-03-01,Up,2009,https://boxd.it/f2,5"].join("\n"),
+    },
+    {
+      name: "watchlist.csv",
+      text: ["Date,Name,Year,Letterboxd URI", "2024-04-01,Jaws,1975,https://boxd.it/f3", "2024-04-02,Alien,1979,https://boxd.it/f4", "2024-04-03,Nowhere Film,2099,https://boxd.it/f5"].join("\n"),
+    },
+    {
+      name: "lists/favourites.csv",
+      text: [
+        "Letterboxd list export v7",
+        "Date,Name,Tags,URL,Description",
+        "2024-05-01,Favourites,,https://letterboxd.com/someone/list/favourites/,The best.",
+        "",
+        "Position,Name,Year,URL,Description",
+        "1,Heat,1995,https://boxd.it/f6,",
+        "2,The Matrix,1999,https://boxd.it/f7,",
+      ].join("\n"),
+    },
+  ];
+  const known: Record<string, MovieSnapshot> = { "the matrix": matrix, heat, up, jaws, alien };
+  const matched = (m: MovieSnapshot): MatchedFilm => ({
+    id: m.movieId,
+    title: m.title,
+    posterPath: m.posterPath,
+    releaseDate: m.releaseDate,
+    year: m.year,
+    genreIds: m.genreIds,
+    voteAverage: m.voteAverage,
+    originalLanguage: m.originalLanguage,
+  });
+  const matchesFor = (parsed: ParsedImport): Matches =>
+    Object.fromEntries(filmsToMatch(parsed).map((f) => [f.key, known[f.title.toLowerCase()] ? matched(known[f.title.toLowerCase()]) : null]));
+  const everything: ImportOptions = { logs: true, films: true, watchlist: true, lists: true, visibility: "friends" };
+
+  test("a Letterboxd import goes through the rules, keeps what's here, and adds nothing the second time", async () => {
+    const alice = await signUp("alice");
+    const bob = await signUp("bob");
+    await sendFriendRequest(alice.db, "alice", "bob");
+    await acceptFriendRequest(bob.db, "bob", "alice");
+    // A rating given here stays.
+    await withState(alice, (s) => setRating(alice.db, "alice", s, up, 2));
+    const parsed = parseLetterboxd(files, "2026-12-13");
+    const matches = matchesFor(parsed);
+    const plan = planImport(await loadState(alice.db, "alice"), parsed, matches, everything, await fetchImportedLogIds(alice.db, "alice", "letterboxd"));
+    const progress: number[] = [];
+    await saveImport(alice.db, "alice", plan, (done) => progress.push(done));
+    expect(progress[progress.length - 1]).toBe(plan.newLists.length + plan.entries.length + plan.logs.length + 1);
+
+    const diary = await fetchDiaryPage(alice.db, "alice", { asFriend: false });
+    expect(diary.entries.map((e) => [e.id, e.title, e.watchedOn, e.rating, e.rewatch, e.source, e.tags])).toEqual([
+      ["lb-bbb2", "Heat", "2024-02-01", 3, true, "letterboxd", []],
+      ["lb-aaa1", "The Matrix", "2024-01-01", 4.5, false, "letterboxd", ["cinema"]],
+    ]);
+    expect(diary.entries[0].review).toBe("Long but great.");
+    expect(diary.entries[0].createdAt!.toMillis()).toBeLessThan(Date.now() - 86_400_000);
+
+    const state = await loadState(alice.db, "alice");
+    expect(entryOf(state, up)).toMatchObject({ rating: 2, watched: true });
+    expect(entryOf(state, matrix)).toMatchObject({ rating: 4.5, watched: true });
+    // The Watchlist made at sign-up takes the watchlist; Favourites is new.
+    const watchlist = state.lists.find((l) => l.name === "Watchlist")!;
+    const favourites = state.lists.find((l) => l.name === "Favourites")!;
+    expect(favourites).toMatchObject({ id: importedListId("letterboxd", { kind: "list", file: "lists/favourites.csv" }), description: "The best.", visibility: "friends" });
+    expect(entryOf(state, jaws)?.listIds).toEqual([watchlist.id]);
+    expect(entryOf(state, heat)?.listIds).toEqual([favourites.id]);
+    expect(plan.notFound.map((f) => f.title)).toEqual(["Nowhere Film"]);
+    await expectSharedIndexInSync(alice);
+    expect(await activityTypes(alice)).toContain("imported");
+    // Friends see the imported diary.
+    expect((await fetchDiaryPage(bob.db, "alice", { asFriend: true })).entries).toHaveLength(2);
+
+    // The same export again: nothing new.
+    const again = planImport(await loadState(alice.db, "alice"), parsed, matches, everything, await fetchImportedLogIds(alice.db, "alice", "letterboxd"));
+    expect(again).toMatchObject({ logs: [], entries: [], newLists: [], alreadyLogged: 2, films: 0 });
+    await saveImport(alice.db, "alice", again);
+    expect(await adminIds("users/alice/diary")).toEqual(["lb-aaa1", "lb-bbb2"]);
+    expect((await loadState(alice.db, "alice")).lists).toHaveLength(2);
+    await expectSharedIndexInSync(alice);
+  });
+
+  test("an import kept to yourself: private entries and lists, nothing for friends", async () => {
+    const alice = await signUp("alice");
+    const bob = await signUp("bob");
+    await sendFriendRequest(alice.db, "alice", "bob");
+    await acceptFriendRequest(bob.db, "bob", "alice");
+    const parsed = parseLetterboxd(files, "2026-12-13");
+    const plan = planImport(await loadState(alice.db, "alice"), parsed, matchesFor(parsed), { ...everything, visibility: "private" }, new Set());
+    await saveImport(alice.db, "alice", plan);
+    expect((await fetchDiaryPage(bob.db, "alice", { asFriend: true })).entries).toEqual([]);
+    const shared = await expectSharedIndexInSync(alice);
+    expect(Object.values(shared.lists).map((l) => l.n)).toEqual(["Watchlist"]);
   });
 });

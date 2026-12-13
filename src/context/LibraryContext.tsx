@@ -5,10 +5,14 @@
  */
 import { onSnapshot, Timestamp } from "firebase/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { deleteLog as deleteLogOp, logFilm as logFilmOp, updateLog as updateLogOp } from "@/src/data/diary";
+import { writeFeed } from "@/src/data/feed";
+import { fetchImportedLogIds, planImport, saveImport, type ImportOptions, type ImportPlan, type Matches } from "@/src/data/imports";
 import {
   createList as createListOp,
   deleteList as deleteListOp,
   LibraryError,
+  setLiked as setLikedOp,
   setMovieLists as setMovieListsOp,
   setRating as setRatingOp,
   setWatched as setWatchedOp,
@@ -17,11 +21,26 @@ import {
   type LibraryState,
   type ListInput,
 } from "@/src/data/library";
-import { refs, toLibraryEntry, toSharedIndex, toWatchlist } from "@/src/data/refs";
-import { DEFAULT_PRIVACY, type LibraryEntry, type MovieSnapshot, type SharedIndex, type Watchlist } from "@/src/data/types";
+import { refs, toLibraryEntry, toSharedFeed, toSharedIndex, toWatchlist } from "@/src/data/refs";
+import {
+  DEFAULT_PRIVACY,
+  LIMITS,
+  type DiaryEntry,
+  type DiaryInput,
+  type FeedEvent,
+  type LibraryEntry,
+  type MovieSnapshot,
+  type SharedFeed,
+  type SharedIndex,
+  type Watchlist,
+} from "@/src/data/types";
+import { cleanDiaryInput } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
+import { dropEvents, importedEvent, likedEvent, listedEvent, logEvent, putEvent, ratedEvent, sameEvents, shareableEvents, watchedEvent } from "@/src/lib/feed";
 import { getFirebase } from "@/src/lib/firebase";
+import type { ParsedImport } from "@/src/lib/imports";
 import { computeSharedIndex, sameSharedIndex } from "@/src/lib/sharedIndex";
+import { sanitizeText } from "@/src/lib/validation";
 import { useAuth } from "./AuthContext";
 
 export interface ListSummary extends Watchlist {
@@ -47,6 +66,65 @@ interface LibraryValue {
   removeFromList: (movie: MovieSnapshot, listId: string) => Promise<void>;
   setWatched: (movie: MovieSnapshot, watched: boolean) => Promise<void>;
   setRating: (movie: MovieSnapshot, rating: number | null) => Promise<void>;
+  /** The heart (liking a film also marks it watched). */
+  setLiked: (movie: MovieSnapshot, liked: boolean) => Promise<void>;
+  /** Logs a viewing in the diary; returns the entry's id. */
+  logFilm: (movie: MovieSnapshot, input: Partial<DiaryInput>) => Promise<string>;
+  updateLog: (entry: DiaryEntry, input: Partial<DiaryInput>) => Promise<void>;
+  deleteLog: (entry: DiaryEntry) => Promise<void>;
+  /** What friends see of you in their feeds, newest first. */
+  feed: FeedEvent[];
+  /**
+   * "blocked" until the database rules with the diary and feed are
+   * published (the diary, likes and comments can't be used before then).
+   */
+  feedStatus: FeedStatus;
+  /** Your lists, library and privacy settings as they are now (to preview an import). */
+  currentState: () => LibraryState;
+  /**
+   * Saves an import (see `planImport`) and tells friends about it; returns
+   * what was saved.
+   */
+  runImport: (parsed: ParsedImport, matches: Matches, options: ImportOptions, onProgress?: (done: number, total: number) => void) => Promise<ImportPlan>;
+}
+
+export type FeedStatus = "loading" | "ready" | "blocked";
+
+type Film = Pick<MovieSnapshot, "movieId" | "title" | "posterPath" | "year">;
+const film = (movie: Film) => ({ movieId: movie.movieId, title: movie.title, posterPath: movie.posterPath, year: movie.year });
+
+/** The lists a film is in now. */
+function listIdsOf(state: LibraryState, movieId: number): string[] {
+  const known = new Set(state.lists.map((l) => l.id));
+  return (state.library.find((e) => e.movieId === movieId)?.listIds ?? []).filter((id) => known.has(id));
+}
+
+/** A list as it will be stored, for the feed (before its listener catches up). */
+function newListFor(id: string, input: ListInput): Watchlist {
+  const now = Timestamp.now();
+  return {
+    id,
+    name: sanitizeText(input.name, LIMITS.listName),
+    description: "",
+    visibility: input.visibility === "friends" ? "friends" : "private",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** The feed after a film went into some lists and out of others. */
+function listFeedChange(movie: Film, before: readonly string[], after: readonly string[], lists: readonly Watchlist[]) {
+  const added = after.filter((id) => !before.includes(id));
+  const removed = before.filter((id) => !after.includes(id));
+  const at = Date.now();
+  return (events: FeedEvent[]) => {
+    let next = dropEvents(events, removed.map((id) => `listed:${id}:${movie.movieId}`));
+    for (const id of added) {
+      const list = lists.find((l) => l.id === id);
+      if (list) next = putEvent(next, listedEvent(film(movie), list, at));
+    }
+    return next;
+  };
 }
 
 const LibraryContext = createContext<LibraryValue | null>(null);
@@ -58,16 +136,26 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [lists, setLists] = useState<Watchlist[]>([]);
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
   const [storedIndex, setStoredIndex] = useState<SharedIndex | null>(null);
+  const [storedFeed, setStoredFeed] = useState<SharedFeed | null>(null);
+  const [feedStatus, setFeedStatus] = useState<FeedStatus>("loading");
   const [loaded, setLoaded] = useState({ lists: false, library: false, index: false });
-  const [pendingWrites, setPendingWrites] = useState({ lists: false, library: false, index: false });
+  const [pendingWrites, setPendingWrites] = useState({ lists: false, library: false, index: false, feed: false });
   const [error, setError] = useState<string | null>(null);
   const uid = user?.uid ?? null;
   const privacy = userDoc?.privacy ?? DEFAULT_PRIVACY;
+  // The stored feed as of the latest snapshot or write, and changes waiting
+  // for it to load.
+  const feedRef = useRef<FeedEvent[]>([]);
+  const queuedFeed = useRef<{ change: (events: FeedEvent[]) => FeedEvent[]; after?: Partial<LibraryState> }[]>([]);
 
   useEffect(() => {
     setLists([]);
     setLibrary([]);
     setStoredIndex(null);
+    setStoredFeed(null);
+    setFeedStatus("loading");
+    feedRef.current = [];
+    queuedFeed.current = [];
     setLoaded({ lists: false, library: false, index: false });
     setError(null);
     if (!uid || !accountReady) return;
@@ -104,6 +192,19 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         },
         () => setLoaded((s) => ({ ...s, index: true })),
       ),
+      onSnapshot(
+        refs.sharedFeed(db, uid),
+        { includeMetadataChanges: true },
+        (snap) => {
+          const feed = toSharedFeed(snap);
+          feedRef.current = feed?.events ?? [];
+          setStoredFeed(feed);
+          setFeedStatus("ready");
+          setPendingWrites((s) => ({ ...s, feed: snap.metadata.hasPendingWrites }));
+        },
+        // Refused until the rules that include the feed are published.
+        () => setFeedStatus("blocked"),
+      ),
     ];
     return () => unsubs.forEach((u) => u());
   }, [uid, accountReady]);
@@ -115,6 +216,54 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     stateRef.current = { lists, library, privacy };
   });
+
+  // Actions triggered while the library is still loading (e.g. right after
+  // signing up) wait for it instead of failing.
+  const readyRef = useRef(ready);
+  const uidRef = useRef(uid);
+  useLayoutEffect(() => {
+    readyRef.current = ready;
+    uidRef.current = uid;
+  });
+
+  // What friends see in their feeds. Written after each change, on its own
+  // and best-effort: a feed that can't be written never fails the change.
+  const feedStatusRef = useRef<FeedStatus>(feedStatus);
+  useLayoutEffect(() => {
+    feedStatusRef.current = feedStatus;
+  });
+  const pushFeed = useCallback((change: (events: FeedEvent[]) => FeedEvent[], after?: Partial<LibraryState>) => {
+    const id = uidRef.current;
+    if (!id || feedStatusRef.current === "blocked") return;
+    // Until the stored feed has loaded, changes wait (so they add to it
+    // rather than replace it).
+    if (feedStatusRef.current === "loading") {
+      queuedFeed.current.push({ change, after });
+      return;
+    }
+    const state = { ...stateRef.current, ...after };
+    const next = shareableEvents(change(feedRef.current), state.privacy, state.lists);
+    if (sameEvents(next, feedRef.current)) return;
+    feedRef.current = next;
+    writeFeed(getFirebase().db, id, next).catch((e) => console.warn("[feed] couldn't update", e));
+  }, []);
+  useEffect(() => {
+    if (feedStatus === "loading") return;
+    const queued = queuedFeed.current;
+    queuedFeed.current = [];
+    for (const { change, after } of queued) pushFeed(change, after);
+  }, [feedStatus, pushFeed]);
+
+  // Keep the feed to what's shared now (after a privacy change, a list made
+  // private or renamed, or a change on another device).
+  useEffect(() => {
+    if (!uid || !ready || feedStatus !== "ready") return;
+    if (pendingWrites.lists || pendingWrites.feed) return;
+    const events = storedFeed?.events ?? [];
+    if (sameEvents(shareableEvents(events, privacy, lists), events)) return;
+    const timer = setTimeout(() => pushFeed((e) => e), 1200);
+    return () => clearTimeout(timer);
+  }, [uid, ready, feedStatus, pendingWrites, storedFeed, privacy, lists, pushFeed]);
 
   // Self-heal the friends-visible index (e.g. after edits on another device
   // or a privacy change). Only runs when everything is synced with the server.
@@ -153,14 +302,6 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const listIds = useMemo(() => new Set(lists.map((l) => l.id)), [lists]);
   const defaultList = summaries[0] ?? null;
 
-  // Actions triggered while the library is still loading (e.g. right after
-  // signing up) wait for it instead of failing.
-  const readyRef = useRef(ready);
-  const uidRef = useRef(uid);
-  useLayoutEffect(() => {
-    readyRef.current = ready;
-    uidRef.current = uid;
-  });
   const waiters = useRef<(() => void)[]>([]);
   useEffect(() => {
     if (!ready) return;
@@ -185,53 +326,147 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const createList = useCallback(
-    async (input: ListInput, addMovie?: { movie: MovieSnapshot; keepListIds: string[] }) =>
-      createListOp(
-        getFirebase().db,
-        await requireUid(),
-        stateRef.current,
-        input,
-        addMovie ? { movie: addMovie.movie, listIds: addMovie.keepListIds } : undefined,
-      ),
-    [requireUid],
+    async (input: ListInput, addMovie?: { movie: MovieSnapshot; keepListIds: string[] }) => {
+      const id = await requireUid();
+      const before = stateRef.current;
+      const listId = await createListOp(getFirebase().db, id, before, input, addMovie ? { movie: addMovie.movie, listIds: addMovie.keepListIds } : undefined);
+      if (addMovie) {
+        const lists = [...before.lists, newListFor(listId, input)];
+        pushFeed(listFeedChange(addMovie.movie, listIdsOf(before, addMovie.movie.movieId), [...addMovie.keepListIds, listId], lists), { lists });
+      }
+      return listId;
+    },
+    [requireUid, pushFeed],
   );
   const updateList = useCallback(
-    async (listId: string, input: ListInput) => updateListOp(getFirebase().db, await requireUid(), stateRef.current, listId, input),
-    [requireUid],
+    async (listId: string, input: ListInput) => {
+      await updateListOp(getFirebase().db, await requireUid(), stateRef.current, listId, input);
+      // Renamed or made private: the feed follows.
+      const changed = newListFor(listId, input);
+      const lists = stateRef.current.lists.map((l) => (l.id === listId ? { ...l, name: changed.name, visibility: changed.visibility } : l));
+      pushFeed((events) => events, { lists });
+    },
+    [requireUid, pushFeed],
   );
-  const deleteList = useCallback(async (listId: string) => deleteListOp(getFirebase().db, await requireUid(), stateRef.current, listId), [requireUid]);
+  const deleteList = useCallback(
+    async (listId: string) => {
+      await deleteListOp(getFirebase().db, await requireUid(), stateRef.current, listId);
+      pushFeed((events) => events.filter((e) => e.listId !== listId), { lists: stateRef.current.lists.filter((l) => l.id !== listId) });
+    },
+    [requireUid, pushFeed],
+  );
   const setMovieLists = useCallback(
-    async (movie: MovieSnapshot, ids: string[]) => setMovieListsOp(getFirebase().db, await requireUid(), stateRef.current, movie, ids),
-    [requireUid],
+    async (movie: MovieSnapshot, ids: string[]) => {
+      const id = await requireUid();
+      const before = stateRef.current;
+      await setMovieListsOp(getFirebase().db, id, before, movie, ids);
+      pushFeed(listFeedChange(movie, listIdsOf(before, movie.movieId), ids, before.lists));
+    },
+    [requireUid, pushFeed],
   );
   const setWatched = useCallback(
-    async (movie: MovieSnapshot, watched: boolean) => setWatchedOp(getFirebase().db, await requireUid(), stateRef.current, movie, watched),
-    [requireUid],
+    async (movie: MovieSnapshot, watched: boolean) => {
+      const id = await requireUid();
+      const was = stateRef.current.library.find((e) => e.movieId === movie.movieId)?.watched ?? false;
+      await setWatchedOp(getFirebase().db, id, stateRef.current, movie, watched);
+      if (was === watched) return;
+      pushFeed((events) => (watched ? putEvent(events, watchedEvent(film(movie), Date.now())) : dropEvents(events, [`watched:${movie.movieId}`])));
+    },
+    [requireUid, pushFeed],
   );
   const setRating = useCallback(
-    async (movie: MovieSnapshot, rating: number | null) => setRatingOp(getFirebase().db, await requireUid(), stateRef.current, movie, rating),
-    [requireUid],
+    async (movie: MovieSnapshot, rating: number | null) => {
+      const id = await requireUid();
+      const was = stateRef.current.library.find((e) => e.movieId === movie.movieId)?.rating ?? null;
+      await setRatingOp(getFirebase().db, id, stateRef.current, movie, rating);
+      if (was === rating) return;
+      pushFeed((events) => (rating === null ? dropEvents(events, [`rated:${movie.movieId}`]) : putEvent(events, ratedEvent(film(movie), rating, Date.now()))));
+    },
+    [requireUid, pushFeed],
+  );
+  const setLiked = useCallback(
+    async (movie: MovieSnapshot, liked: boolean) => {
+      const id = await requireUid();
+      const was = stateRef.current.library.find((e) => e.movieId === movie.movieId)?.liked ?? false;
+      await setLikedOp(getFirebase().db, id, stateRef.current, movie, liked);
+      if (was === liked) return;
+      pushFeed((events) => (liked ? putEvent(events, likedEvent(film(movie), Date.now())) : dropEvents(events, [`liked:${movie.movieId}`])));
+    },
+    [requireUid, pushFeed],
+  );
+
+  const logFilm = useCallback(
+    async (movie: MovieSnapshot, raw: Partial<DiaryInput>) => {
+      const id = await requireUid();
+      const input = cleanDiaryInput(raw);
+      const entryId = await logFilmOp(getFirebase().db, id, stateRef.current, movie, input);
+      if (input.visibility === "friends") pushFeed((events) => putEvent(events, logEvent({ ...film(movie), ...input, id: entryId }, Date.now())));
+      return entryId;
+    },
+    [requireUid, pushFeed],
+  );
+  const updateLog = useCallback(
+    async (entry: DiaryEntry, raw: Partial<DiaryInput>) => {
+      const id = await requireUid();
+      const input = cleanDiaryInput({ ...entry, ...raw }, { visibility: entry.visibility });
+      await updateLogOp(getFirebase().db, id, stateRef.current, entry, input);
+      const eventId = `log:${entry.id}`;
+      pushFeed((events) => {
+        if (input.visibility !== "friends") return dropEvents(events, [eventId]);
+        // An edit keeps its place in the feed.
+        const at = events.find((e) => e.id === eventId)?.at ?? entry.createdAt?.toMillis() ?? Date.now();
+        return putEvent(events, logEvent({ ...entry, ...input }, at));
+      });
+    },
+    [requireUid, pushFeed],
+  );
+  const deleteLog = useCallback(
+    async (entry: DiaryEntry) => {
+      await deleteLogOp(getFirebase().db, await requireUid(), entry.id);
+      pushFeed((events) => dropEvents(events, [`log:${entry.id}`]));
+    },
+    [requireUid, pushFeed],
+  );
+  const currentState = useCallback(() => stateRef.current, []);
+  const runImport = useCallback(
+    async (parsed: ParsedImport, matches: Matches, options: ImportOptions, onProgress?: (done: number, total: number) => void) => {
+      const id = await requireUid();
+      const { db } = getFirebase();
+      // Planned from the latest state, so nothing is imported twice.
+      const before = options.logs && parsed.logs.length ? await fetchImportedLogIds(db, id, parsed.source) : new Set<string>();
+      const plan = planImport(stateRef.current, parsed, matches, options, before);
+      await saveImport(db, id, plan, onProgress);
+      if (plan.films > 0 && options.visibility === "friends") {
+        pushFeed((events) => putEvent(events, importedEvent(parsed.source, plan.films, Date.now())), { lists: plan.after.lists });
+      }
+      return plan;
+    },
+    [requireUid, pushFeed],
   );
 
   const quickAdd = useCallback(
     async (movie: MovieSnapshot) => {
       const id = await requireUid();
       const { db } = getFirebase();
-      const known = new Set(stateRef.current.lists.map((l) => l.id));
-      const current = stateRef.current.library.find((e) => e.movieId === movie.movieId);
-      const existing = (current?.listIds ?? []).filter((l) => known.has(l));
+      const before = stateRef.current;
+      const existing = listIdsOf(before, movie.movieId);
       const target = summariesRef.current[0] ?? null;
       if (!target) {
         // No lists yet: create "Watchlist" and add the movie in one batch.
-        const newId = await createListOp(db, id, stateRef.current, { name: "Watchlist", visibility: "friends" }, { movie, listIds: existing });
+        const newId = await createListOp(db, id, before, { name: "Watchlist", visibility: "friends" }, { movie, listIds: existing });
         const now = Timestamp.now();
         const created: ListSummary = { id: newId, name: "Watchlist", description: "", visibility: "friends", createdAt: now, updatedAt: now, count: 1, posters: [movie.posterPath] };
+        const lists = [...before.lists, created];
+        pushFeed(listFeedChange(movie, existing, [...existing, newId], lists), { lists });
         return created;
       }
-      if (!existing.includes(target.id)) await setMovieListsOp(db, id, stateRef.current, movie, [...existing, target.id]);
+      if (!existing.includes(target.id)) {
+        await setMovieListsOp(db, id, before, movie, [...existing, target.id]);
+        pushFeed(listFeedChange(movie, existing, [...existing, target.id], before.lists));
+      }
       return target;
     },
-    [requireUid],
+    [requireUid, pushFeed],
   );
 
   const removeFromList = useCallback(
@@ -239,9 +474,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const current = stateRef.current.library.find((e) => e.movieId === movie.movieId);
       if (!current) return;
       await setMovieListsOp(getFirebase().db, await requireUid(), stateRef.current, movie, current.listIds.filter((l) => l !== listId));
+      pushFeed((events) => dropEvents(events, [`listed:${listId}:${movie.movieId}`]));
     },
-    [requireUid],
+    [requireUid, pushFeed],
   );
+
+  const feed = useMemo(() => storedFeed?.events ?? [], [storedFeed]);
 
   const value = useMemo<LibraryValue>(
     () => ({
@@ -260,8 +498,40 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       removeFromList,
       setWatched,
       setRating,
+      setLiked,
+      logFilm,
+      updateLog,
+      deleteLog,
+      feed,
+      feedStatus,
+      currentState,
+      runImport,
     }),
-    [ready, error, summaries, library, byMovie, listIds, defaultList, createList, updateList, deleteList, setMovieLists, quickAdd, removeFromList, setWatched, setRating],
+    [
+      ready,
+      error,
+      summaries,
+      library,
+      byMovie,
+      listIds,
+      defaultList,
+      createList,
+      updateList,
+      deleteList,
+      setMovieLists,
+      quickAdd,
+      removeFromList,
+      setWatched,
+      setRating,
+      setLiked,
+      logFilm,
+      updateLog,
+      deleteLog,
+      feed,
+      feedStatus,
+      currentState,
+      runImport,
+    ],
   );
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;

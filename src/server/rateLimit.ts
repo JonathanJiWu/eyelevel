@@ -122,6 +122,28 @@ export async function takeShared(key: string, config: SharedConfig, now = Date.n
   }
 }
 
+// ---------------------------------------------------------------------------
+// Imports: one request can ask TMDB about up to 50 films, so film lookups
+// for imports have their own, per-film budget (a big Letterboxd history fits
+// in the burst; after that, a steady trickle).
+// ---------------------------------------------------------------------------
+const importBuckets = new Map<string, { tokens: number; updatedAt: number }>();
+
+export function takeImportBudget(key: string, films: number, now = Date.now()): LimitResult {
+  const capacity = envNumber("IMPORT_RATE_LIMIT_BURST", 4000);
+  const refillPerSecond = envNumber("IMPORT_RATE_LIMIT_PER_SECOND", 10);
+  const bucket = importBuckets.get(key) ?? { tokens: capacity, updatedAt: now };
+  bucket.tokens = Math.min(capacity, bucket.tokens + (Math.max(0, now - bucket.updatedAt) / 1000) * refillPerSecond);
+  bucket.updatedAt = now;
+  importBuckets.set(key, bucket);
+  if (bucket.tokens < films) return { ok: false, retryAfter: Math.ceil((films - bucket.tokens) / refillPerSecond) };
+  bucket.tokens -= films;
+  if (importBuckets.size > 10_000) {
+    for (const k of [...importBuckets.keys()].slice(0, 5_000)) importBuckets.delete(k);
+  }
+  return { ok: true };
+}
+
 /** Both layers: the local bucket first (no network), then the shared window if configured. */
 export async function checkRateLimit(key: string): Promise<LimitResult> {
   const local = takeToken(key);
@@ -132,5 +154,6 @@ export async function checkRateLimit(key: string): Promise<LimitResult> {
 
 export function __resetRateLimits() {
   buckets.clear();
+  importBuckets.clear();
   lastWarning = 0;
 }

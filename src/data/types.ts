@@ -8,9 +8,18 @@
  *   users/{uid}/watchlists/{listId}    owner only
  *   users/{uid}/library/{movieId}      one doc per movie the user saved/watched/rated (owner only)
  *   users/{uid}/activity/{id}          owner-only activity log
+ *   users/{uid}/diary/{entryId}        the diary: one entry per viewing (date, rating,
+ *                                      like, rewatch, review). Friends can read the
+ *                                      entries marked "friends", like them and comment
+ *   users/{uid}/diary/{id}/comments/{commentId}
+ *                                      comments on a diary entry (its owner and the
+ *                                      owner's friends)
  *   users/{uid}/shared/index           friends-readable summary of ONLY what the
  *                                      owner chose to share (friends-visible lists,
  *                                      optionally watched status and ratings)
+ *   users/{uid}/shared/feed            friends-readable recent activity (logs, ratings,
+ *                                      likes, list additions) that the owner shares:
+ *                                      friends' feeds are made from these
  *   friendRequests/{fromUid}_{toUid}   pending requests (sender + recipient can read)
  *   friendships/{uidA}_{uidB}          accepted friendships, uidA < uidB (members can read)
  *   editors/{uid}                      who may curate Editor's Choice (added by the site
@@ -106,9 +115,11 @@ export interface LibraryEntry extends MovieSnapshot {
   listIds: string[];
   watched: boolean;
   watchedAt: Timestamp | null;
-  /** 1–5 stars, or null when unrated. */
+  /** ½–5 stars in halves (0.5–5), or null when unrated. */
   rating: number | null;
   ratedAt: Timestamp | null;
+  /** The heart: the viewer loved it. */
+  liked: boolean;
   addedAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -120,6 +131,10 @@ export type ActivityType =
   | "unrated"
   | "watched"
   | "unwatched"
+  | "liked"
+  | "unliked"
+  | "logged"
+  | "imported"
   | "list_created"
   | "list_updated"
   | "list_deleted"
@@ -133,8 +148,110 @@ export interface Activity {
   listId: string | null;
   listName: string | null;
   rating: number | null;
+  /** For "imported": how many films. */
+  count: number | null;
   createdAt: Timestamp | null;
 }
+
+// ---------------------------------------------------------------------------
+// Diary
+// ---------------------------------------------------------------------------
+
+/** Where a diary entry came from: logged here, or imported. */
+export type DiarySource = "eyelevel" | "letterboxd" | "imdb";
+
+/** What the person logging a film says about one viewing. */
+export interface DiaryInput {
+  /** The day it was watched, YYYY-MM-DD. */
+  watchedOn: string;
+  /** ½–5 stars (0.5–5), or null. */
+  rating: number | null;
+  liked: boolean;
+  rewatch: boolean;
+  review: string;
+  spoilers: boolean;
+  tags: string[];
+  visibility: Visibility;
+}
+
+/** One viewing of a film, Letterboxd style. */
+export interface DiaryEntry extends DiaryInput {
+  id: string;
+  /** Whose diary it is. */
+  uid: string;
+  movieId: number;
+  title: string;
+  posterPath: string | null;
+  year: number | null;
+  source: DiarySource;
+  /** Friends who liked the entry, with when (epoch ms). */
+  likes: Record<string, number>;
+  lastLikedAt: Timestamp | null;
+  /** When it was logged (for imports, when it was logged there). */
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface DiaryComment {
+  id: string;
+  author: string;
+  /** Whose diary the entry is in. */
+  entryOwner: string;
+  entryId: string;
+  text: string;
+  createdAt: Timestamp | null;
+}
+
+/**
+ * Something a person did that their friends see in their feed. Kept in
+ * users/{uid}/shared/feed, newest first. Only what the owner shares goes in:
+ * logs marked "friends", and ratings, watches, likes and list additions as
+ * their privacy settings and list visibility allow.
+ */
+export type FeedEventType = "log" | "watched" | "rated" | "liked" | "listed" | "imported";
+
+export interface FeedEvent {
+  /** Stable per thing, so a change replaces the old event: "log:<entryId>", "rated:<movieId>"… */
+  id: string;
+  type: FeedEventType;
+  /** When (epoch ms). */
+  at: number;
+  movieId: number | null;
+  title: string | null;
+  posterPath: string | null;
+  year: number | null;
+  rating: number | null;
+  liked: boolean;
+  rewatch: boolean;
+  /** "log": the day watched (YYYY-MM-DD). */
+  watchedOn: string | null;
+  /** "log": the start of the review. */
+  review: string | null;
+  spoilers: boolean;
+  /** "log": the diary entry, to open, like and comment on. */
+  entryId: string | null;
+  listId: string | null;
+  listName: string | null;
+  /** "imported": from where, and how many films. */
+  source: DiarySource | null;
+  count: number | null;
+}
+
+export interface SharedFeed {
+  version: 1;
+  events: FeedEvent[];
+  updatedAt: Timestamp | null;
+}
+
+export const DIARY_LIMITS = {
+  review: 6000,
+  tags: 20,
+  tag: 40,
+  likes: 500,
+  comment: 1000,
+  feedEvents: 50,
+  reviewExcerpt: 280,
+} as const;
 
 /** Compact per-movie entry in the friends-visible shared index. */
 export interface SharedMovie {

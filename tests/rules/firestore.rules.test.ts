@@ -17,9 +17,11 @@ import {
 import {
   arrayUnion,
   collection,
+  collectionGroup,
   deleteDoc,
   deleteField,
   doc,
+  FieldPath,
   getDoc,
   getDocs,
   limit,
@@ -192,6 +194,43 @@ const activityData = (overrides: DocumentData = {}): DocumentData => ({
   listId: "list1",
   listName: "Watchlist",
   rating: null,
+  createdAt: serverTimestamp(),
+  ...overrides,
+});
+
+const feedData = (overrides: DocumentData = {}): DocumentData => ({
+  version: 1,
+  events: [{ id: "watched:603", type: "watched", at: 1, movieId: 603, title: "The Matrix" }],
+  updatedAt: serverTimestamp(),
+  ...overrides,
+});
+
+/** A diary entry as logFilm writes it. */
+const diaryData = (overrides: DocumentData = {}): DocumentData => ({
+  movieId: 603,
+  title: "The Matrix",
+  posterPath: "/x.jpg",
+  year: 1999,
+  watchedOn: "2026-12-01",
+  rating: 4.5,
+  liked: true,
+  rewatch: false,
+  review: "Still holds up.",
+  spoilers: false,
+  tags: ["cinema"],
+  visibility: "friends",
+  source: "eyelevel",
+  likes: {},
+  lastLikedAt: null,
+  createdAt: serverTimestamp(),
+  updatedAt: serverTimestamp(),
+  ...overrides,
+});
+
+const commentData = (author: string, entryOwner: string, overrides: DocumentData = {}): DocumentData => ({
+  author,
+  entryOwner,
+  text: "Great pick.",
   createdAt: serverTimestamp(),
   ...overrides,
 });
@@ -741,7 +780,10 @@ describe("library entries", () => {
   test.each<[string, DocumentData]>([
     ["rating 1", { rating: 1 }],
     ["rating 5", { rating: 5 }],
+    ["a half-star rating", { rating: 3.5 }],
+    ["rating ½", { rating: 0.5 }],
     ["rating null", { rating: null }],
+    ["a like", { liked: true, watched: true, watchedAt: Timestamp.now() }],
     ["50 listIds", { listIds: Array.from({ length: 50 }, (_, i) => `list${i}`) }],
     ["no listIds (watched only)", { listIds: [], watched: true, watchedAt: Timestamp.now() }],
     ["null optional fields", { posterPath: null, releaseDate: null, year: null, originalLanguage: null }],
@@ -755,7 +797,9 @@ describe("library entries", () => {
     ["a fractional movieId", () => entryData(603, { movieId: 603.5 })],
     ["rating 0", () => entryData(603, { rating: 0 })],
     ["rating 6", () => entryData(603, { rating: 6 })],
-    ["a fractional rating", () => entryData(603, { rating: 3.5 })],
+    ["rating 5.5", () => entryData(603, { rating: 5.5 })],
+    ["a rating between half stars", () => entryData(603, { rating: 3.3 })],
+    ["a non-bool liked", () => entryData(603, { liked: "yes" })],
     ["a string rating", () => entryData(603, { rating: "4" })],
     ["51 listIds", () => entryData(603, { listIds: Array.from({ length: 51 }, (_, i) => `list${i}`) })],
     ["listIds as a string", () => entryData(603, { listIds: "list1" })],
@@ -799,8 +843,17 @@ describe("activity", () => {
     "list_updated",
     "list_deleted",
     "friend_added",
+    "liked",
+    "unliked",
+    "logged",
+    "imported",
   ])("a valid %s entry can be created", async (type) => {
     await assertSucceeds(setDoc(doc(activity()), activityData({ type })));
+  });
+
+  test("a half-star rating and an import count are fine", async () => {
+    await assertSucceeds(setDoc(doc(activity()), activityData({ type: "rated", rating: 3.5 })));
+    await assertSucceeds(setDoc(doc(activity()), activityData({ type: "imported", movieId: null, title: "Letterboxd", listId: null, listName: null, count: 120 })));
   });
 
   test("entries cannot be updated, not even by the owner", async () => {
@@ -820,6 +873,9 @@ describe("activity", () => {
     ["a client-side createdAt", { createdAt: Timestamp.now() }],
     ["an extra key", { extra: 1 }],
     ["rating 6", { type: "rated", rating: 6 }],
+    ["a rating between half stars", { type: "rated", rating: 2.2 }],
+    ["a negative count", { type: "imported", count: -1 }],
+    ["a fractional count", { type: "imported", count: 1.5 }],
     ["a string movieId", { movieId: "603" }],
     ["a 61-char listName", { listName: "x".repeat(61) }],
   ])("rejects an entry with %s", async (_label, overrides) => {
@@ -1139,5 +1195,228 @@ describe("legacy v1 user docs", () => {
 
   test("overwriting the doc without merge (dropping legacy fields) is denied", async () => {
     await assertFails(setDoc(ref(), userData()));
+  });
+});
+
+describe("users/{uid}/shared/feed", () => {
+  const FEED = "users/alice/shared/feed";
+
+  beforeEach(async () => {
+    await seedAccount("alice");
+    await seedAccount("bob");
+    await seedAccount("carol");
+    await seedFriendship("alice", "bob");
+  });
+
+  test("the owner writes and reads it; friends read it; others can't", async () => {
+    const alice = userDb("alice");
+    await assertSucceeds(setDoc(doc(alice, FEED), feedData()));
+    await assertSucceeds(setDoc(doc(alice, FEED), feedData({ events: [] })));
+    await assertSucceeds(getDoc(doc(alice, FEED)));
+    await assertSucceeds(getDoc(doc(userDb("bob"), FEED)));
+    await assertFails(getDoc(doc(userDb("carol"), FEED)));
+    await assertFails(getDoc(doc(guestDb(), FEED)));
+    await assertSucceeds(deleteDoc(doc(alice, FEED)));
+  });
+
+  test("a friend can't write it", async () => {
+    const bob = userDb("bob");
+    await assertFails(setDoc(doc(bob, FEED), feedData()));
+    await seedDoc(FEED, feedData({ updatedAt: PAST }));
+    await assertFails(updateDoc(doc(bob, FEED), { events: [], updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(bob, FEED)));
+  });
+
+  test.each<[string, () => DocumentData]>([
+    ["version 2", () => feedData({ version: 2 })],
+    ["events as a map", () => feedData({ events: { a: 1 } })],
+    ["51 events", () => feedData({ events: Array.from({ length: 51 }, (_, i) => ({ id: `e${i}`, type: "watched", at: i, movieId: i + 1 })) })],
+    ["a client-side updatedAt", () => feedData({ updatedAt: Timestamp.now() })],
+    ["no updatedAt", () => without(feedData(), "updatedAt")],
+    ["an extra key", () => feedData({ owner: "alice" })],
+  ])("rejects a feed with %s", async (_label, data) => {
+    await assertFails(setDoc(doc(userDb("alice"), FEED), data()));
+  });
+});
+
+describe("diary entries", () => {
+  const ENTRY = "users/alice/diary/e1";
+  const seedEntry = (overrides: DocumentData = {}, path = ENTRY) => seedDoc(path, diaryData({ createdAt: PAST, updatedAt: PAST, ...overrides }));
+  const like = (who: string, at: unknown = serverTimestamp()) => [new FieldPath("likes", who), at, "lastLikedAt", serverTimestamp()] as const;
+
+  beforeEach(async () => {
+    await seedAccount("alice");
+    await seedAccount("bob");
+    await seedAccount("carol");
+    await seedFriendship("alice", "bob");
+  });
+
+  test("the owner logs a film, stamped now", async () => {
+    await assertSucceeds(setDoc(doc(userDb("alice"), ENTRY), diaryData()));
+  });
+
+  test("a log made here can't be backdated; an imported one keeps when it was logged", async () => {
+    const alice = userDb("alice");
+    await assertFails(setDoc(doc(alice, ENTRY), diaryData({ createdAt: PAST })));
+    await assertSucceeds(setDoc(doc(alice, ENTRY), diaryData({ source: "letterboxd", createdAt: PAST })));
+    await assertSucceeds(setDoc(doc(alice, "users/alice/diary/e2"), diaryData({ source: "imdb", createdAt: PAST })));
+    await assertFails(setDoc(doc(alice, "users/alice/diary/e3"), diaryData({ source: "letterboxd", createdAt: Timestamp.fromMillis(Date.now() + 3_600_000) })));
+  });
+
+  test.each<[string, DocumentData]>([
+    ["rating ½", { rating: 0.5 }],
+    ["no rating", { rating: null }],
+    ["a private entry", { visibility: "private" }],
+    ["a 6000-char review", { review: "x".repeat(6000), spoilers: true }],
+    ["20 tags", { tags: Array.from({ length: 20 }, (_, i) => `t${i}`) }],
+    ["no poster or year", { posterPath: null, year: null }],
+  ])("accepts an entry with %s", async (_label, overrides) => {
+    await assertSucceeds(setDoc(doc(userDb("alice"), ENTRY), diaryData(overrides)));
+  });
+
+  test.each<[string, () => DocumentData]>([
+    ["a rating between half stars", () => diaryData({ rating: 3.3 })],
+    ["rating 5.5", () => diaryData({ rating: 5.5 })],
+    ["a string rating", () => diaryData({ rating: "4" })],
+    ["a watched date that isn't YYYY-MM-DD", () => diaryData({ watchedOn: "1/12/2026" })],
+    ["a 6001-char review", () => diaryData({ review: "x".repeat(6001) })],
+    ["21 tags", () => diaryData({ tags: Array.from({ length: 21 }, (_, i) => `t${i}`) })],
+    ["visibility 'public'", () => diaryData({ visibility: "public" })],
+    ["an unknown source", () => diaryData({ source: "netflix" })],
+    ["likes already on it", () => diaryData({ likes: { bob: PAST } })],
+    ["a lastLikedAt", () => diaryData({ lastLikedAt: PAST })],
+    ["a client-side updatedAt", () => diaryData({ updatedAt: Timestamp.now() })],
+    ["an extra key", () => diaryData({ notes: "secret" })],
+    ["a missing field", () => without(diaryData(), "spoilers")],
+    ["an empty title", () => diaryData({ title: "" })],
+    ["a non-bool liked", () => diaryData({ liked: "yes" })],
+    ["movieId 0", () => diaryData({ movieId: 0 })],
+  ])("rejects an entry with %s", async (_label, data) => {
+    await assertFails(setDoc(doc(userDb("alice"), ENTRY), data()));
+  });
+
+  test("nobody else writes in someone's diary, friends included", async () => {
+    await assertFails(setDoc(doc(userDb("bob"), ENTRY), diaryData()));
+    await seedEntry();
+    await assertFails(updateDoc(doc(userDb("bob"), ENTRY), { rating: 1, updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(userDb("bob"), ENTRY)));
+  });
+
+  test("the owner edits what they said about the viewing, and nothing else", async () => {
+    await seedEntry({ likes: { bob: PAST }, lastLikedAt: PAST });
+    const ref = doc(userDb("alice"), ENTRY);
+    await assertSucceeds(updateDoc(ref, { rating: 3, review: "Changed my mind", tags: [], visibility: "private", watchedOn: "2026-11-30", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { rating: 2 }));
+    await assertFails(updateDoc(ref, { movieId: 604, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { source: "letterboxd", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { createdAt: Timestamp.now(), updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { likes: {}, updatedAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test("friends read the entries shared with them; private ones and non-friends can't", async () => {
+    await seedEntry();
+    await seedEntry({ visibility: "private" }, "users/alice/diary/p1");
+    const bob = userDb("bob");
+    await assertSucceeds(getDoc(doc(bob, ENTRY)));
+    await assertFails(getDoc(doc(bob, "users/alice/diary/p1")));
+    await assertFails(getDoc(doc(userDb("carol"), ENTRY)));
+    // A friend's query must ask for the shared entries only.
+    await assertFails(getDocs(collection(bob, "users/alice/diary")));
+    const shared = await assertSucceeds(getDocs(query(collection(bob, "users/alice/diary"), where("visibility", "==", "friends"), orderBy("watchedOn", "desc"))));
+    expect(shared.docs.map((d) => d.id)).toEqual(["e1"]);
+    const mine = await assertSucceeds(getDocs(collection(userDb("alice"), "users/alice/diary")));
+    expect(mine.size).toBe(2);
+  });
+
+  test("a friend likes and unlikes an entry, touching only their own like", async () => {
+    await seedEntry();
+    const ref = doc(userDb("bob"), ENTRY);
+    await assertSucceeds(updateDoc(ref, ...like("bob")));
+    expect(Object.keys((await readAsAdmin(ENTRY))?.likes ?? {})).toEqual(["bob"]);
+    await assertSucceeds(updateDoc(ref, new FieldPath("likes", "bob"), deleteField()));
+    expect((await readAsAdmin(ENTRY))?.likes).toEqual({});
+    // Someone else's like, a backdated one, one without lastLikedAt, or other changes: no.
+    await assertFails(updateDoc(ref, ...like("carol")));
+    await assertFails(updateDoc(ref, ...like("bob", PAST)));
+    await assertFails(updateDoc(ref, new FieldPath("likes", "bob"), serverTimestamp()));
+    await assertFails(updateDoc(ref, ...like("bob"), "rating", 1));
+  });
+
+  test("private entries can't be liked, and non-friends can't like", async () => {
+    await seedEntry({ visibility: "private" });
+    await assertFails(updateDoc(doc(userDb("bob"), ENTRY), ...like("bob")));
+    await seedEntry();
+    await assertFails(updateDoc(doc(userDb("carol"), ENTRY), ...like("carol")));
+    // Nor can the owner like their own.
+    await assertFails(updateDoc(doc(userDb("alice"), ENTRY), ...like("alice")));
+  });
+});
+
+describe("diary comments", () => {
+  const ENTRY = "users/alice/diary/e1";
+  const PRIVATE = "users/alice/diary/p1";
+  const comments = (db: Firestore, entry = ENTRY) => collection(db, `${entry}/comments`);
+
+  beforeEach(async () => {
+    for (const uid of ["alice", "bob", "carol", "dave"]) await seedAccount(uid);
+    await seedFriendship("alice", "bob");
+    await seedFriendship("alice", "dave");
+    await seedDoc(ENTRY, diaryData({ createdAt: PAST, updatedAt: PAST }));
+    await seedDoc(PRIVATE, diaryData({ visibility: "private", createdAt: PAST, updatedAt: PAST }));
+  });
+
+  test("friends and the owner comment on an entry friends can see", async () => {
+    await assertSucceeds(setDoc(doc(comments(userDb("bob"))), commentData("bob", "alice")));
+    await assertSucceeds(setDoc(doc(comments(userDb("alice"))), commentData("alice", "alice")));
+  });
+
+  test("only the owner comments on a private entry; nobody on a missing one; non-friends never", async () => {
+    await assertSucceeds(setDoc(doc(comments(userDb("alice"), PRIVATE)), commentData("alice", "alice")));
+    await assertFails(setDoc(doc(comments(userDb("bob"), PRIVATE)), commentData("bob", "alice")));
+    await assertFails(setDoc(doc(comments(userDb("bob"), "users/alice/diary/gone")), commentData("bob", "alice")));
+    await assertFails(setDoc(doc(comments(userDb("alice"), "users/alice/diary/gone")), commentData("alice", "alice")));
+    await assertFails(setDoc(doc(comments(userDb("carol"))), commentData("carol", "alice")));
+  });
+
+  test.each<[string, () => DocumentData]>([
+    ["someone else as the author", () => commentData("dave", "alice")],
+    ["the wrong entry owner", () => commentData("bob", "bob")],
+    ["no text", () => commentData("bob", "alice", { text: "" })],
+    ["1001 characters", () => commentData("bob", "alice", { text: "x".repeat(1001) })],
+    ["a client-side createdAt", () => commentData("bob", "alice", { createdAt: Timestamp.now() })],
+    ["an extra key", () => commentData("bob", "alice", { likes: 0 })],
+  ])("rejects a comment with %s", async (_label, data) => {
+    await assertFails(setDoc(doc(comments(userDb("bob"))), data()));
+  });
+
+  test("friends read the comments on entries they can see", async () => {
+    await seedDoc(`${ENTRY}/comments/c1`, { author: "bob", entryOwner: "alice", text: "Hi", createdAt: PAST });
+    await seedDoc(`${PRIVATE}/comments/c2`, { author: "alice", entryOwner: "alice", text: "Note", createdAt: PAST });
+    await assertSucceeds(getDocs(comments(userDb("dave"))));
+    await assertFails(getDocs(comments(userDb("dave"), PRIVATE)));
+    await assertFails(getDocs(comments(userDb("carol"))));
+    await assertSucceeds(getDocs(comments(userDb("alice"), PRIVATE)));
+  });
+
+  test("comments can't be edited; their author or the entry's owner deletes them", async () => {
+    await seedDoc(`${ENTRY}/comments/c1`, { author: "bob", entryOwner: "alice", text: "Hi", createdAt: PAST });
+    await seedDoc(`${ENTRY}/comments/c2`, { author: "bob", entryOwner: "alice", text: "Hi again", createdAt: PAST });
+    await assertFails(updateDoc(doc(comments(userDb("bob")), "c1"), { text: "Edited" }));
+    await assertFails(deleteDoc(doc(comments(userDb("dave")), "c1")));
+    await assertSucceeds(deleteDoc(doc(comments(userDb("bob")), "c1")));
+    await assertSucceeds(deleteDoc(doc(comments(userDb("alice")), "c2")));
+  });
+
+  test("everyone finds the comments on their own entries and the ones they wrote, not others'", async () => {
+    await seedDoc("users/bob/diary/b1", diaryData({ createdAt: PAST, updatedAt: PAST }));
+    await seedDoc(`${ENTRY}/comments/c1`, { author: "bob", entryOwner: "alice", text: "Hi", createdAt: PAST });
+    await seedDoc("users/bob/diary/b1/comments/c2", { author: "alice", entryOwner: "bob", text: "Yes", createdAt: PAST });
+    const onMine = await assertSucceeds(getDocs(query(collectionGroup(userDb("alice"), "comments"), where("entryOwner", "==", "alice"), orderBy("createdAt", "desc"))));
+    expect(onMine.docs.map((d) => d.id)).toEqual(["c1"]);
+    const written = await assertSucceeds(getDocs(query(collectionGroup(userDb("bob"), "comments"), where("author", "==", "bob"))));
+    expect(written.docs.map((d) => d.id)).toEqual(["c1"]);
+    await assertFails(getDocs(query(collectionGroup(userDb("carol"), "comments"), where("entryOwner", "==", "alice"))));
+    await assertFails(getDocs(query(collectionGroup(userDb("dave"), "comments"), where("entryOwner", "==", "alice"))));
   });
 });

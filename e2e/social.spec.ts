@@ -7,7 +7,7 @@ const PARASITE = 496243;
 const MATRIX = 603;
 
 async function findPerson(page: Page, user: TestUser) {
-  await page.goto("/friends");
+  await page.goto("/friends?view=people");
   await page.getByTestId("people-search").fill(user.username);
   const row = page.getByTestId("people-results").getByTestId(`user-row-${user.username}`);
   await expect(row).toBeVisible();
@@ -51,19 +51,19 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await expect(bobRow.getByRole("button", { name: "Add friend" })).toHaveCount(0);
 
   // Bob sees the request (live) with a badge, and accepts it.
-  await bob.page.goto("/friends");
+  await bob.page.goto("/friends?view=people");
   await expect(visible(bob.page.getByTestId("tab-friends"))).toHaveAttribute("aria-label", "Friends, 1 pending friend request");
   const request = bob.page.getByTestId("incoming-requests").getByTestId(`user-row-${alice.user.username}`);
   await request.getByRole("button", { name: "Accept" }).click();
   await expect(toast(bob.page)).toContainText(`You and ${alice.user.displayName} are now friends`);
   await expect(bob.page.getByTestId("friends-list")).toContainText(alice.user.displayName);
   // Alice's friends list updates in real time.
-  await alice.page.goto("/friends");
+  await alice.page.goto("/friends?view=people");
   await expect(alice.page.getByTestId("friends-list")).toContainText(bob.user.displayName);
   await expect(alice.page.getByTestId("friends-list")).toContainText("1 movie in common");
 
   // Bob sees Alice's friends-visible list, never the private one.
-  await bob.page.goto("/friends");
+  await bob.page.goto("/friends?view=people");
   await bob.page.getByTestId("friends-list").getByRole("link", { name: new RegExp(alice.user.displayName) }).click();
   await expect(bob.page.getByTestId("shared-list-Watchlist")).toBeVisible();
   await expect(bob.page.getByTestId("shared-list-Secret")).toHaveCount(0);
@@ -90,7 +90,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await expect(bob.page.getByTestId("friends-who-saved")).toHaveCount(0);
 
   // Comparison.
-  await bob.page.goto("/friends");
+  await bob.page.goto("/friends?view=people");
   await bob.page.getByTestId(`compare-${alice.user.username}`).click();
   await expect(bob.page.getByTestId("match-score")).toHaveText("33% match");
   const results = bob.page.getByTestId("compare-results");
@@ -130,7 +130,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await carol.page.goto("/profile");
   await carol.page.getByTestId("toggle-discoverable").click();
   await expect(toast(carol.page)).toContainText("Privacy settings saved");
-  await alice.page.goto("/friends");
+  await alice.page.goto("/friends?view=people");
   await alice.page.getByTestId("people-search").fill(carol.user.username);
   await expect(alice.page.getByTestId("people-no-results")).toBeVisible();
   // Discoverable again, but not accepting requests.
@@ -146,7 +146,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   const bobForCarol = await findPerson(carol.page, bob.user);
   await bobForCarol.getByRole("button", { name: "Add friend" }).click();
   await expect(bobForCarol.getByRole("button", { name: "Cancel request" })).toBeVisible();
-  await bob.page.goto("/friends");
+  await bob.page.goto("/friends?view=people");
   await bob.page.getByTestId("incoming-requests").getByRole("button", { name: "Decline" }).click();
   await expect(toast(bob.page)).toContainText("Request declined");
   await expect(bobForCarol.getByRole("button", { name: "Add friend" })).toBeVisible();
@@ -156,7 +156,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await bobRow2.getByRole("button", { name: "Friends" }).click();
   await alice.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(alice.page)).toContainText(`Removed ${bob.user.displayName} from your friends`);
-  await bob.page.goto("/friends");
+  await bob.page.goto("/friends?view=people");
   await expect(bob.page.getByTestId("friends-list")).not.toContainText(alice.user.displayName);
 
   await Promise.all([alice.context.close(), bob.context.close(), carol.context.close()]);

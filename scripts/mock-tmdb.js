@@ -4,7 +4,9 @@
  *
  * Mirrors the real API's endpoints, parameters, pagination (20/page, max 500
  * pages) and error shapes:
- *   GET /3/movie/popular, /3/discover/movie, /3/search/movie,
+ *   GET /3/movie/popular, /3/discover/movie, /3/search/movie (with year /
+ *       primary_release_year), /3/find/:imdb_id?external_source=imdb_id
+ *       (a film's IMDb id is "tt" + its id, zero-padded to 7 digits),
  *       /3/movie/:id (append_to_response=credits,videos,recommendations,release_dates,keywords,watch/providers),
  *       /3/movie/:id/watch/providers, /3/watch/providers/movie, /3/watch/providers/regions,
  *       /3/genre/movie/list, /3/configuration/languages
@@ -917,7 +919,19 @@ function handler(req, res) {
       rateLimited.add(query);
       return send(res, 429, { success: false, status_code: 25, status_message: "Your request count (#) is over the allowed limit of (40)." }, { "Retry-After": "1" });
     }
-    return send(res, 200, paginate(search(query), page));
+    // year: any release that year; primary_release_year: the first release.
+    // The mock has one release date per film, so both filter by it.
+    const year = Number(url.searchParams.get("primary_release_year") || url.searchParams.get("year")) || null;
+    const found = search(query).filter((m) => !year || (m.release_date || "").startsWith(`${year}-`));
+    return send(res, 200, paginate(found, page));
+  }
+  const find = /^\/3\/find\/([^/]+)$/.exec(path);
+  if (find) {
+    const empty = { movie_results: [], person_results: [], tv_results: [], tv_episode_results: [], tv_season_results: [] };
+    const imdb = /^tt(\d{5,10})$/.exec(decodeURIComponent(find[1]));
+    if (url.searchParams.get("external_source") !== "imdb_id" || !imdb) return send(res, 200, empty);
+    const movie = BY_ID.get(Number(imdb[1]));
+    return send(res, 200, movie ? { ...empty, movie_results: [summary(movie)] } : empty);
   }
   const detail = /^\/3\/movie\/(\d+)$/.exec(path);
   if (detail) {

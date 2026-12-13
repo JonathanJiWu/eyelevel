@@ -4,9 +4,10 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Image, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
+import { FilmDiary } from "@/src/components/diary/FilmDiary";
+import { HalfStarRating, LikeHeart } from "@/src/components/diary/Stars";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
-import { RatingStars } from "@/src/components/movies/RatingStars";
 import { WhereToWatch } from "@/src/components/movies/WhereToWatch";
 import { AppText } from "@/src/components/ui/AppText";
 import { AvatarStack } from "@/src/components/ui/Avatar";
@@ -17,6 +18,7 @@ import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
 import { ErrorState, LoadingState } from "@/src/components/ui/States";
 import { snapshotFromMovie } from "@/src/data/library";
 import { useAuth } from "@/src/context/AuthContext";
+import { useDiary } from "@/src/context/DiaryContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
@@ -30,6 +32,7 @@ import { friendlyError } from "@/src/lib/errors";
 import { CERTIFICATIONS, maxYear, MIN_YEAR } from "@/src/lib/filters";
 import { tmdbImage } from "@/src/lib/images";
 import { discoverHref, useTabNavigation } from "@/src/lib/navigation";
+import { ratingWords, starText } from "@/src/lib/ratings";
 import { titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
@@ -73,12 +76,13 @@ export default function MovieScreen() {
   const library = useLibrary();
   const social = useSocial();
   const { openPicker, quickSave, savingId } = useSaveMovie();
+  const diary = useDiary();
   const { toast } = useFeedback();
   const { languageName, countryName } = useReferenceData();
   const [movie, setMovie] = useState<MovieDetails | null>(null);
   const [error, setError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState<"watched" | "rating" | null>(null);
+  const [busy, setBusy] = useState<"watched" | "rating" | "like" | null>(null);
   const hideBarsOnScroll = useHideBarsOnScroll();
 
   useEffect(() => {
@@ -195,7 +199,21 @@ export default function MovieScreen() {
     setBusy("rating");
     try {
       await library.setRating(snapshot, value);
-      toast(value ? `Rated ${value} star${value > 1 ? "s" : ""}` : "Rating cleared");
+      toast(value ? `Rated ${ratingWords(value)}` : "Rating cleared");
+    } catch (e) {
+      toast(friendlyError(e), { type: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleLike = async () => {
+    if (!(await requireUser())) return;
+    setBusy("like");
+    try {
+      const liked = !entry?.liked;
+      await library.setLiked(snapshot, liked);
+      toast(liked ? `Liked “${movie.title}”` : "Like removed");
     } catch (e) {
       toast(friendlyError(e), { type: "error" });
     } finally {
@@ -324,10 +342,19 @@ export default function MovieScreen() {
               </AppText>
             ) : null}
 
-            <View style={{ gap: 4 }}>
-              <AppText variant="label">Your rating</AppText>
-              <RatingStars value={entry?.rating ?? null} onChange={rate} disabled={busy === "rating"} />
+            <View style={[styles.yours, { borderColor: colors.border }]} testID="your-film">
+              <View style={{ gap: 4 }}>
+                <AppText variant="label">{entry?.rating ? `Your rating · ${ratingWords(entry.rating)}` : "Your rating"}</AppText>
+                <HalfStarRating value={entry?.rating ?? null} onChange={rate} disabled={busy === "rating"} />
+              </View>
+              <View style={{ gap: 4, alignItems: "center" }}>
+                <AppText variant="label">{entry?.liked ? "Liked" : "Like"}</AppText>
+                <LikeHeart liked={entry?.liked ?? false} onToggle={toggleLike} disabled={busy === "like"} testID="like-film" label={entry?.liked ? "Unlike this film" : "Like this film"} />
+              </View>
+              <Button title="Log or review" icon="edit-calendar" variant="secondary" onPress={() => diary.openLog(snapshot)} testID="log-film" style={{ marginLeft: "auto" }} />
             </View>
+
+            {user ? <FilmDiary movieId={movie.id} /> : null}
 
             <WhereToWatch movieId={movie.id} title={movie.title} />
 
@@ -352,7 +379,7 @@ export default function MovieScreen() {
                     </AppText>
                     {s.listNames.length ? ` · in ${s.listNames.join(", ")}` : ""}
                     {s.watched ? " · watched" : ""}
-                    {s.rating ? ` · rated ${"★".repeat(s.rating)}` : ""}
+                    {s.rating ? ` · rated ${starText(s.rating)}` : ""}
                   </AppText>
                 ))}
               </Card>
@@ -584,6 +611,15 @@ const styles = StyleSheet.create({
   creditSmall: { fontFamily: fonts.sansSemiBold, fontSize: 14, lineHeight: 20 },
   linkRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  yours: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    gap: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   friendsHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   factsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   fact: { minWidth: 140, flexGrow: 1, flexBasis: 160, gap: 2 },

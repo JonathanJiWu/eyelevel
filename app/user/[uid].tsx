@@ -3,6 +3,8 @@ import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
+import { DiaryRow } from "@/src/components/diary/EntryViews";
+import { RatingSpread } from "@/src/components/diary/RatingSpread";
 import { RelationshipActions } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
@@ -10,8 +12,9 @@ import { Button } from "@/src/components/ui/Button";
 import { Card, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
+import { fetchDiaryPage } from "@/src/data/diary";
 import { getProfileCached } from "@/src/data/profile";
-import type { Profile } from "@/src/data/types";
+import type { DiaryEntry, Profile } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSocial } from "@/src/context/SocialContext";
@@ -128,6 +131,7 @@ function UserContent() {
               )}
             </LinkPressable>
           ) : null}
+          <FriendDiary uid={profile.uid} name={profile.displayName} />
           <SectionHeader title="Shared lists" subtitle={lists.length ? undefined : "Nothing shared yet."} />
           {lists.length === 0 ? (
             <EmptyState icon="visibility-off" title="No shared lists" message={`${profile.displayName} hasn't shared any lists with friends yet.`} />
@@ -158,6 +162,56 @@ function UserContent() {
         </>
       )}
     </View>
+  );
+}
+
+/** A friend's latest logs and how they rate, with a link to their whole diary. */
+function FriendDiary({ uid, name }: { uid: string; name: string }) {
+  const social = useSocial();
+  const library = useLibrary();
+  const router = useRouter();
+  const [recent, setRecent] = useState<DiaryEntry[] | null>(null);
+  const [more, setMore] = useState(false);
+  const blocked = library.feedStatus === "blocked";
+  useEffect(() => {
+    if (blocked) return;
+    let cancelled = false;
+    fetchDiaryPage(getFirebase().db, uid, { asFriend: true, pageSize: 5 })
+      .then((page) => {
+        if (cancelled) return;
+        setRecent(page.entries);
+        setMore(page.more);
+      })
+      .catch(() => !cancelled && setRecent([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, blocked]);
+  const ratings = useMemo(
+    () => Object.values(social.friend(uid)?.index?.movies ?? {}).map((m) => (typeof m.r === "number" ? m.r : null)),
+    [social, uid],
+  );
+  if (blocked || (recent !== null && !recent.length && !ratings.some((r) => r !== null))) return null;
+  return (
+    <Card testID="friend-diary">
+      <View style={styles.matchHead}>
+        <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+          Diary
+        </AppText>
+        {recent?.length ? (
+          <Button title={more ? "See all" : "Open"} size="sm" variant="ghost" onPress={() => router.push({ pathname: "/diary/[uid]", params: { uid } })} testID="friend-diary-open" />
+        ) : null}
+      </View>
+      <View style={{ marginTop: spacing.sm }}>
+        <RatingSpread ratings={ratings} label={`${name}’s ratings`} />
+      </View>
+      <View style={{ marginTop: spacing.md }}>
+        {recent === null ? <AppText variant="muted">Loading…</AppText> : null}
+        {recent?.map((entry) => (
+          <DiaryRow key={entry.id} entry={entry} />
+        ))}
+      </View>
+    </Card>
   );
 }
 

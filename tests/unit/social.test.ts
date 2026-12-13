@@ -26,6 +26,7 @@ const entry = (movieId: number, listIds: string[], extra: Partial<LibraryEntry> 
   watchedAt: null,
   rating: null,
   ratedAt: null,
+  liked: false,
   addedAt: ts(5),
   updatedAt: ts(5),
   ...extra,

@@ -3,10 +3,10 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
+import { HalfStarRating } from "@/src/components/diary/Stars";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
 import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
 import { Poster } from "@/src/components/movies/Poster";
-import { RatingStars } from "@/src/components/movies/RatingStars";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
@@ -243,7 +243,7 @@ function ListContent() {
                   <AppText variant="caption">
                     {[entry.year, entry.voteAverage ? `★ ${entry.voteAverage.toFixed(1)} TMDB` : null].filter(Boolean).join(" · ")}
                   </AppText>
-                  {entry.rating ? <RatingStars value={entry.rating} size={14} /> : null}
+                  {entry.rating ? <HalfStarRating value={entry.rating} size={14} /> : null}
                   <StreamingBadge offers={watch.availability[entry.movieId]} services={streaming.services} testID={`list-streaming-${entry.movieId}`} />
                   {entry.watched ? (
                     <AppText variant="caption" color={colors.success}>

@@ -6,6 +6,7 @@ import type { Server } from "http";
 import type { AddressInfo } from "net";
 import { GET as genresRoute } from "@/app/api/genres+api";
 import { GET as healthRoute } from "@/app/api/health+api";
+import { POST as importMatchRoute } from "@/app/api/import/match+api";
 import { GET as languagesRoute } from "@/app/api/languages+api";
 import { GET as detailsRoute } from "@/app/api/movie/[id]+api";
 import { GET as discoverRoute } from "@/app/api/movies/discover+api";
@@ -452,5 +453,68 @@ describe("caching, retries and failure handling", () => {
     expect((await genresRoute(req("/api/genres", { "x-forwarded-for": "198.51.100.1" }))).status).toBe(200);
     // A spoofed first hop doesn't escape the limit: the proxy-appended last hop is used.
     expect((await genresRoute(req("/api/genres", { "x-forwarded-for": "1.2.3.4, 203.0.113.7" }))).status).toBe(429);
+  });
+});
+
+describe("POST /api/import/match", () => {
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    importMatchRoute(
+      new Request("http://localhost/api/import/match", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      }),
+    );
+  type Matched = { matches: Record<string, { id: number; title: string; posterPath: string | null; year: number | null } | null>; complete: boolean };
+
+  it("finds films by IMDb id or by title and year, and says which aren't there", async () => {
+    const res = await post({
+      films: [
+        { key: "imdb:tt0000603", imdbId: "tt0000603", title: "The Matrix", year: 1999 },
+        { key: "lb:the matrix|1999", title: "The Matrix", year: 1999 },
+        { key: "lb:amelie|2001", title: "Amelie", year: 2001 },
+        { key: "lb:dune|2021", title: "Dune", year: 2021 },
+        { key: "lb:dune|", title: "Dune: Part Two", year: null },
+        { key: "lb:nothing like it|2001", title: "Nothing Like It", year: 2001 },
+        { key: "imdb:tt9999999", imdbId: "tt9999999" },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const { matches, complete } = await json<Matched>(res);
+    expect(complete).toBe(true);
+    expect(matches["imdb:tt0000603"]).toMatchObject({ id: 603, title: "The Matrix", posterPath: "/p603.svg", year: 1999 });
+    expect(matches["lb:the matrix|1999"]?.id).toBe(603);
+    expect(matches["lb:amelie|2001"]?.id).toBe(194);
+    expect(matches["lb:dune|2021"]?.id).toBe(438631);
+    expect(matches["lb:dune|"]?.id).toBe(372754);
+    expect(matches["lb:nothing like it|2001"]).toBeNull();
+    expect(matches["imdb:tt9999999"]).toBeNull();
+    // Lookups by IMDb id don't search; nothing is cached for others.
+    expect((await stats()).byPath["/3/find/tt0000603"]).toBe(1);
+  });
+
+  it("refuses what isn't a list of films", async () => {
+    expect((await post("not json")).status).toBe(400);
+    expect((await post({ films: [] })).status).toBe(400);
+    expect((await post({ films: [{ key: "k" }] })).status).toBe(400);
+    expect((await post("x".repeat(70_000))).status).toBe(400);
+    const plain = await importMatchRoute(new Request("http://localhost/api/import/match", { method: "POST", body: "{}" }));
+    expect(plain.status).toBe(400);
+  });
+
+  it("limits how many films a client looks up at a time", async () => {
+    process.env.IMPORT_RATE_LIMIT_BURST = "60";
+    try {
+      const films = (n: number, from = 0) => ({ films: Array.from({ length: n }, (_, i) => ({ key: `k${from + i}`, imdbId: `tt${9_000_000 + from + i}` })) });
+      const me = { "x-forwarded-for": "203.0.113.9" };
+      expect((await post(films(50), me)).status).toBe(200);
+      const limited = await post(films(50, 50), me);
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect((await post(films(10), { "x-forwarded-for": "198.51.100.9" })).status).toBe(200);
+    } finally {
+      delete process.env.IMPORT_RATE_LIMIT_BURST;
+    }
   });
 });

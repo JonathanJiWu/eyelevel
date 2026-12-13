@@ -119,6 +119,7 @@ export function legacyEntries(watchlist: unknown[] | undefined, listId: string):
       watchedAt: null,
       rating: null,
       ratedAt: null,
+      liked: false,
       addedAt: null,
       updatedAt: null,
     });

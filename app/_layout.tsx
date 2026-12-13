@@ -9,6 +9,7 @@ import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
 import { AutoHideStackHeader, HeaderActions, Wordmark } from "@/src/components/AppChrome";
 import { AutoHideBarsProvider } from "@/src/components/AutoHideBars";
 import { AuthProvider } from "@/src/context/AuthContext";
+import { DiaryProvider } from "@/src/context/DiaryContext";
 import { FeedbackProvider } from "@/src/context/FeedbackContext";
 import { LibraryProvider } from "@/src/context/LibraryContext";
 import { ReferenceDataProvider } from "@/src/context/ReferenceDataContext";
@@ -49,6 +50,9 @@ function ThemedStack() {
           <Stack.Screen name="movie/[id]" options={{ title: "Movie" }} />
           <Stack.Screen name="list/[id]" options={{ title: "Watchlist" }} />
           <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />
+          <Stack.Screen name="log/[uid]/[id]" options={{ title: "Diary entry" }} />
+          <Stack.Screen name="diary/[uid]" options={{ title: "Diary" }} />
+          <Stack.Screen name="import" options={{ title: "Import" }} />
           <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list" }} />
           <Stack.Screen name="compare" options={{ title: "Compare watchlists" }} />
           <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice" }} />
@@ -91,7 +95,9 @@ export default function RootLayout() {
                 <LibraryProvider>
                   <SocialProvider>
                     <SaveMovieProvider>
-                      <ThemedStack />
+                      <DiaryProvider>
+                        <ThemedStack />
+                      </DiaryProvider>
                     </SaveMovieProvider>
                   </SocialProvider>
                 </LibraryProvider>

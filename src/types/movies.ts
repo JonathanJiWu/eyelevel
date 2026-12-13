@@ -21,6 +21,9 @@ export interface MovieSummary {
   originalLanguage: string | null;
 }
 
+/** A film from an IMDb or Letterboxd export, as found in the movie database. */
+export type MatchedFilm = Pick<MovieSummary, "id" | "title" | "posterPath" | "releaseDate" | "year" | "genreIds" | "voteAverage" | "originalLanguage">;
+
 export interface Genre {
   id: number;
   name: string;

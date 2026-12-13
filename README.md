@@ -6,7 +6,7 @@
 
 <a href="https://eyelevel-pi.vercel.app"><img src="https://img.shields.io/badge/Open_eyelevel-eyelevel--pi.vercel.app-E3A53C?style=for-the-badge&labelColor=1A1307" height="40" alt="Open eyelevel at eyelevel-pi.vercel.app"></a>
 
-Free in any browser, on a phone or a computer. Browse and search without an account; sign up to keep watchlists, rate films and compare with friends.
+Free in any browser, on a phone or a computer. Browse and search without an account; sign up to keep watchlists and a film diary, rate films and follow what your friends watch.
 
 <a href="https://eyelevel-pi.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.jpg"><img src="docs/screenshots/discover-light.jpg" width="560" alt="eyelevel's Discover page on a computer: a search bar, a slim row of three Editor's Choice lists (World War II in Cinema; Lost Money, Won Hearts; The Non-English 25), a row of lenses such as Hidden gems, The canon and Neo-noir, and a grid of films now showing"></picture></a>
 <a href="https://eyelevel-pi.vercel.app/movie/27205"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/movie-dark.jpg"><img src="docs/screenshots/movie-light.jpg" width="206" alt="A movie page on a phone: Inception's backdrop, poster, tagline, year, rating, runtime and TMDB score"></picture></a>
@@ -24,7 +24,9 @@ Open **[eyelevel-pi.vercel.app](https://eyelevel-pi.vercel.app)** and:
 - **See where it's streaming.** Every film shows where to stream, rent or buy it in your country. Turn on **On my services** to see only what you can watch tonight.
 - **Follow Editor's Choice.** Hand-picked watchlists with an order and a reason, from a 69-film history of World War II to *So Bad It's Good*. The editors feature a few on Discover; all of them are in their own tab.
 - **Keep watchlists.** Make as many lists as you like, mark films watched and rate them.
-- **Watch with friends.** Add friends, browse the lists they share and find the films you both want to see.
+- **Keep a film diary.** Log each viewing with the day, a rating in half stars, a heart and a review (with a spoiler warning if needed). Your profile adds up what you've watched and how you rate.
+- **Bring your history.** Import your diary, ratings, likes, watchlist and lists from Letterboxd, or your ratings, watchlist and lists from IMDb.
+- **Watch with friends.** See what your friends have been watching, like and comment on their reviews, browse the lists they share and find the films you both want to see.
 
 ## About
 
@@ -41,12 +43,15 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 - **Editor's Choice**: hand-picked watchlists with an order and a reason, in their own tab, with three of them in a slim row at the top of Discover: the ones the editors feature, or else the first on the shelf. Lists an editor publishes come first. Eleven are built in. Two are long-form histories, divided into chapters, with an editor's note on every film and when and where its story takes place: *World War II in Cinema*, from the interwar years to the aftermath in 69 films, and *The Coming-of-Age Canon* in 34 films. Nine are lists that no filter could find: *Lost Money, Won Hearts* (flops that became favorites), *The Non-English 25* (from *M* to *Parasite*), *Hated on Release*, *Critics Loved It. Crowds Didn't.*, *Japan Loves These* (the biggest hits at Japan's box office), *The Sequel Was Better*, *Only '90s Kids Know*, *Scarred Us as Kids* and *So Bad It's Good*. Viewers can save films and track how many they've seen.
 - **Editor's desk** (`/editor`): editors write and publish Editor's Choice lists from the site. They can search TMDB to add films, write notes, arrange chapters and films, set the cover still, preview, publish, unpublish and order the shelf, or start from a copy of a built-in list, which replaces the built-in version once published. Changes save automatically. The site owner decides who is an editor in the Firebase console.
 - **Discover programme** (`/editor/programme`): editors also program everything above the films on Discover, the same way: a draft only editors see, a preview, then publish. They choose which Editor's Choice lists Discover features and in what order, and which built-in lists stay on the shelf; they add, rename, reorder and remove lenses, and set each lens's filters with the same filter sheet as Discover, seeing how many films it finds; and they write the heading over the films (*Tonight's programme · Now showing* until they change it) with an optional note under it. Unpublishing puts the built-in programme back.
-- **Watchlists**: create, rename, describe, delete and organize several lists; add a movie to more than one list; mark movies watched; rate them 1–5 stars; sort and filter inside a list; undo a removal; see your activity history.
+- **Watchlists**: create, rename, describe, delete and organize several lists; add a movie to more than one list; mark movies watched; rate them from ½ to 5 stars and give them a heart; sort and filter inside a list; undo a removal; see your activity history.
+- **Diary**: log a film from its page (*Log or review*) with the day you watched it, a rating in half stars, a heart, whether it was a rewatch, a review with an optional spoiler warning, tags, and who can see it (friends or only you). Each log has its own page, where you can change or delete it. A film's page lists your own logs of it and your friends' reviews. Your diary (`/diary/<you>`) goes month by month, newest first, with a Reviews view, the number of logs in all and this year, and a bar chart of your ratings.
+- **Friends' activity**: the Friends tab opens on what your friends have been doing: their logs and reviews, ratings, hearts, films added to shared lists and imports, newest first. Spoilers stay hidden in the feed. Like a friend's log or comment on it; *Likes & comments* shows what came back on yours. Only logs marked *Friends* are shared, and what you share follows your privacy settings.
+- **Import from Letterboxd and IMDb** (`/import`, on the web): choose Letterboxd's export `.zip` (no need to unzip it) or IMDb's ratings, watchlist and list `.csv` files. The files are read in your browser and never uploaded; only each film's title, year and IMDb id are sent to find it in TMDB. A preview shows what was found and what will be added, and you choose the parts to bring over (diary, ratings and likes, watchlist, lists) and who can see the logs. Ratings you've already given here stay as they are, IMDb's 1–10 become ½–5 stars, and TV series are left out. Importing the same export again adds nothing twice.
 - **Friends**: find people by username or name; send, cancel, accept and decline requests; remove friends. Updates arrive live, with a badge for new requests.
 - **Watching together**: see which friends saved or watched a movie, browse friends' shared lists, compare with one friend (both want it, only you, only them, watched together, ratings) or with several friends at once (what *everyone* wants to watch), with a match score.
 - **Accounts**: sign up with email and password or continue with Google; GitHub and Facebook sign-in are built in and appear once they are set up (see [DEPLOYMENT.md](DEPLOYMENT.md#15-turn-on-github-and-facebook-sign-in)). A GitHub or Facebook account whose email already has an eyelevel account is connected to it after one usual sign-in. Stay signed in, reset a forgotten password by email, verify your email, change your password, or delete your account and all its data.
-- **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language.
-- **Privacy**: each list is *Private* or *Friends*. You choose whether friends see your watched history and ratings, and whether people can find you or send you requests. Your email is never shown to anyone. A plain-language [privacy page](https://eyelevel-pi.vercel.app/privacy) explains what is stored, who can see it and how to delete it.
+- **Profiles**: display name, unique `@username`, bio, avatar color, favorite genres and preferred language. Your profile and your friends' pages show their latest logs and how they rate.
+- **Privacy**: each list and each diary log is *Private* or *Friends*. You choose whether friends see your watched history and ratings, and whether people can find you or send you requests. Your email is never shown to anyone. A plain-language [privacy page](https://eyelevel-pi.vercel.app/privacy) explains what is stored, who can see it and how to delete it.
 - **An indie-cinema look**: Instrument Serif titles, typewriter metadata, a warm projection-booth dark theme and a matinee-paper light theme, and a faint film grain.
 - Layouts for phone, tablet and desktop (on phones, the top bars slide away while you scroll down and come back when you scroll up), accessible labels, and loading, empty and error states throughout.
 
@@ -66,12 +71,12 @@ eyelevel is a React Native app built with Expo Router. The same code runs as a w
 ```
 Browser or native app
   ├─ Firebase Auth ........... sign-in, sessions, password reset
-  ├─ Cloud Firestore ......... profiles, streaming services, lists, saved movies, friendships, Editor's Choice, the Discover programme (checked by firestore.rules)
+  ├─ Cloud Firestore ......... profiles, streaming services, lists, saved movies, diaries and comments, friends' activity, friendships, Editor's Choice, the Discover programme (checked by firestore.rules)
   └─ /api/* (the app server) . movie data: caching, retries, rate limiting, clean JSON
                                  └─ TMDB API (the key stays on the server)
 ```
 
-Server routes (all read-only, cached and rate limited):
+Server routes (all cached and rate limited, and none of them writes anything):
 
 | Route | Returns |
 | --- | --- |
@@ -84,14 +89,15 @@ Server routes (all read-only, cached and rate limited):
 | `GET /api/watch/availability?region=US&ids=` | Where up to 50 movies stream, are free, rent or sell in one country |
 | `GET /api/watch/providers?region=US` / `watch/regions` | The streaming services in a country, and the countries with where-to-watch data |
 | `GET /api/genres` / `languages` / `countries` / `health` | Reference data and a health check |
+| `POST /api/import/match` | Finds up to 50 imported films in TMDB, by IMDb id or by title and year, for the importer. Film lookups have their own per-visitor budget, sized for a large history |
 
 Project layout:
 
 - `app/`: screens (one file per route); `app/api/`: server routes
-- `src/context/`: app state for auth, watchlists, friends, theme, toasts and dialogs
-- `src/data/`: the Firestore data model (`types.ts`), atomic writes, migration of old accounts
+- `src/context/`: app state for auth, watchlists, the diary, friends, theme, toasts and dialogs
+- `src/data/`: the Firestore data model (`types.ts`), atomic writes, the diary and friends' activity, imports, migration of old accounts
 - `src/server/`: TMDB client, search and filtering, rate limiting, HTTP helpers (server only)
-- `src/lib/`: filters, search ranking, comparisons, validation, sign-in providers, API client
+- `src/lib/`: filters, search ranking, comparisons, ratings, the diary and activity feed, the Letterboxd and IMDb parsers, validation, sign-in providers, API client
 - `server/`: the Node server and the Content-Security-Policy builder; `api/index.js`: the Vercel function
 - `firestore.rules`, `firestore.indexes.json`: database access rules and indexes
 - `e2e/`, `tests/`: end-to-end, unit, API and security-rules tests
@@ -101,6 +107,10 @@ Project layout:
 **Discover programme.** The top of Discover works the same way, with one document: the draft in `programmeDrafts/discover` (editors only) and the published copy in `programme/discover` (anyone). It holds the heading, the lenses (each a title, a line under it and Discover URL filters, with TMDB ids for themes and studios), the featured Editor's Choice lists and the built-in lists left off the shelf. Without a published programme, Discover shows the built-in heading and the lenses from `/api/lenses` (`src/server/lenses.ts`, resolved against TMDB); a new programme starts as a copy of them. The app cleans the document when it writes it and again when it reads it (`src/lib/programme.ts`), and Discover only shows lenses with a title and filters of their own. If the database is slow, Discover shows the built-in programme after a few seconds and switches when the published one arrives.
 
 **Privacy by design.** Friends never read each other's private data. Each user's app keeps one friends-readable *shared index* document that holds only what that user chose to share, and the security rules let friends read that document and nothing else.
+
+**Diary and friends' activity.** Each log is a document in `users/{uid}/diary`, with its comments under it. The rules let friends read only the logs marked `friends` (and only with queries that ask for just those), add or remove only their own like, and comment; the owner can delete any comment on their logs. A log's own writes are checked down to each field: half-star ratings, dates, a review of up to 6,000 characters, at most 20 tags. Friends' activity comes from one more friends-readable document per user, `users/{uid}/shared/feed`, holding their 50 latest events in a shape the rules check. So the feed costs one read per friend, not a query across everyone's diaries. The app updates it after each change it describes, leaving out what the user doesn't share; if that update fails, the change itself still stands.
+
+**Import.** The importer reads the Letterboxd `.zip` (with [fflate](https://github.com/101arrowz/fflate)) or IMDb's `.csv` files in the browser (`src/lib/imports.ts`), sends only titles, years and IMDb ids to `/api/import/match`, plans every change without writing anything (`planImport` in `src/data/imports.ts`), then writes it in batches. Imported logs and lists get ids from the export (a log's Letterboxd link, a list's file name), so importing the same export again finds what's already there instead of adding it twice.
 
 **Security.**
 
@@ -166,9 +176,9 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 
 ## Testing
 
-- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios (telling namesakes apart), lenses, where to watch, Editor's Choice list editing and the built-in lists, the Discover programme, search ranking, validation, rate limiting, the Content-Security-Policy, how a tab is reached from any page, and the real API routes against a mock TMDB server.
+- **Unit and API tests** (`tests/unit`): filters, filmographies, themes, studios (telling namesakes apart), lenses, where to watch, Editor's Choice list editing and the built-in lists, the Discover programme, search ranking, half-star ratings, the diary and friends' activity, the Letterboxd and IMDb parsers and import planning, matching imported films, validation, rate limiting, the Content-Security-Policy, how a tab is reached from any page, and the real API routes against a mock TMDB server.
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
-- **End-to-end tests** (`e2e/`): sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses (and the arrows that scroll them with a mouse), filmographies and credit links, the logo, avatar and other links between pages (including pages opened from a link, Back, new tabs and tapping the current tab), where to watch and streaming services (signed out and signed in), Editor's Choice from its row on Discover and the built-in lists to the editor's desk (signed out and signed in), programming Discover's featured lists, lenses and heading and what everyone then sees, infinite scroll, watchlists, friends and privacy boundaries, layouts at phone, tablet and desktop sizes (including the top bars hiding while scrolling on phones), and a check that the app never violates its Content-Security-Policy, on desktop and on emulated phones. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
+- **End-to-end tests** (`e2e/`): sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses (and the arrows that scroll them with a mouse), filmographies and credit links, the logo, avatar and other links between pages (including pages opened from a link, Back, new tabs and tapping the current tab), where to watch and streaming services (signed out and signed in), Editor's Choice from its row on Discover and the built-in lists to the editor's desk (signed out and signed in), programming Discover's featured lists, lenses and heading and what everyone then sees, infinite scroll, watchlists, the diary (logging, reviews with spoilers, editing and deleting), friends' activity with likes and comments, importing from Letterboxd and IMDb (and importing again), friends and privacy boundaries, layouts at phone, tablet and desktop sizes (including the top bars hiding while scrolling on phones), and a check that the app never violates its Content-Security-Policy, on desktop and on emulated phones. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
 GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK.
 
@@ -178,7 +188,7 @@ The live site, <https://eyelevel-pi.vercel.app>, is deployed by Vercel from `mas
 
 To deploy your own copy, the quickest route is Vercel, which builds from this repository and redeploys on every push:
 
-1. Publish the Firestore rules and indexes: `npm run deploy:firestore -- --project eyelevel-2025`. Publish them again whenever `firestore.rules` changes, before the new app goes live: an app that writes a field the published rules don't allow yet (such as `streaming`) gets a permission error.
+1. Publish the Firestore rules and indexes: `npm run deploy:firestore -- --project eyelevel-2025`. Publish them again whenever `firestore.rules` or `firestore.indexes.json` changes, before the new app goes live: an app that writes a field the published rules don't allow yet (such as `streaming`) gets a permission error. Until the rules with the diary are published, the app keeps working: the diary, friends' activity and importing say they aren't available yet.
 2. Import the repository at <https://vercel.com/new>. The build settings come from `vercel.json`.
 3. Set the environment variables: the TMDB key, which stays on the server, and the six public Firebase web config values. Then deploy.
 4. Check the live site:

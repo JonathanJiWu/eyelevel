@@ -1,7 +1,8 @@
 /**
- * Friends, friend requests and friends' shared watchlist data.
- * Only each friend's shared index is read — never their private data —
- * and Firestore rules enforce that server-side.
+ * Friends, friend requests and what friends share: each friend's shared
+ * index (lists, and optionally what they watched and rated) and their recent
+ * activity (users/{uid}/shared/feed), from which the feed is made. Never
+ * their private data; Firestore rules enforce that server-side.
  */
 import { onSnapshot, query, where } from "firebase/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -13,8 +14,8 @@ import {
   sendFriendRequest,
 } from "@/src/data/friends";
 import { getProfileCached } from "@/src/data/profile";
-import { refs, toFriendRequest, toFriendship, toSharedIndex } from "@/src/data/refs";
-import type { FriendRequest, Friendship, Profile, SharedIndex } from "@/src/data/types";
+import { refs, toFriendRequest, toFriendship, toSharedFeed, toSharedIndex } from "@/src/data/refs";
+import type { FeedEvent, FriendRequest, Friendship, Profile, SharedIndex } from "@/src/data/types";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { useAuth } from "./AuthContext";
@@ -27,6 +28,10 @@ export interface FriendInfo {
   since: Friendship["createdAt"];
   index: SharedIndex | null;
   indexLoaded: boolean;
+  /** Their recent shared activity, newest first. */
+  feed: FeedEvent[];
+  /** Loaded, or refused (before the rules with the feed are published). */
+  feedLoaded: boolean;
 }
 
 export interface RequestInfo {
@@ -56,9 +61,16 @@ interface SocialValue {
   declineRequest: (uid: string) => Promise<void>;
   removeFriend: (uid: string) => Promise<void>;
   friendsWhoSaved: (movieId: number) => FriendSave[];
+  /**
+   * Friends who may have logged a film: it's in their recent activity, or
+   * they've shared that they watched or rated it.
+   */
+  friendsWhoSaw: (movieId: number) => FriendInfo[];
 }
 
 const SocialContext = createContext<SocialValue | null>(null);
+
+const NO_EVENTS: FeedEvent[] = [];
 
 export function SocialProvider({ children }: { children: React.ReactNode }) {
   const { user, accountReady } = useAuth();
@@ -69,6 +81,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState({ friends: false, incoming: false, outgoing: false });
   const [profiles, setProfiles] = useState<Record<string, Profile | null>>({});
   const [indexes, setIndexes] = useState<Record<string, SharedIndex | null>>({});
+  const [feeds, setFeeds] = useState<Record<string, FeedEvent[]>>({});
   const [error, setError] = useState<string | null>(null);
   const indexSubs = useRef(new Map<string, () => void>());
 
@@ -79,6 +92,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
     setLoaded({ friends: false, incoming: false, outgoing: false });
     setProfiles({});
     setIndexes({});
+    setFeeds({});
     setError(null);
     if (!uid || !accountReady) return;
     const { db } = getFirebase();
@@ -139,33 +153,41 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
     };
   }, [uid, friendIds, incomingRaw, outgoingRaw, profiles]);
 
-  // Live shared-index listeners for current friends.
+  // Live listeners for current friends' shared index and recent activity.
   useEffect(() => {
     if (!uid) return;
     const { db } = getFirebase();
     const subs = indexSubs.current;
     const wanted = new Set(friendIds);
+    const without = <T,>(current: Record<string, T>, id: string) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    };
     for (const [id, unsub] of subs) {
       if (!wanted.has(id)) {
         unsub();
         subs.delete(id);
-        setIndexes((current) => {
-          const next = { ...current };
-          delete next[id];
-          return next;
-        });
+        setIndexes((current) => without(current, id));
+        setFeeds((current) => without(current, id));
       }
     }
     for (const id of wanted) {
       if (subs.has(id)) continue;
-      subs.set(
-        id,
-        onSnapshot(
-          refs.sharedIndex(db, id),
-          (snap) => setIndexes((current) => ({ ...current, [id]: toSharedIndex(snap) })),
-          () => setIndexes((current) => ({ ...current, [id]: null })),
-        ),
+      const unsubIndex = onSnapshot(
+        refs.sharedIndex(db, id),
+        (snap) => setIndexes((current) => ({ ...current, [id]: toSharedIndex(snap) })),
+        () => setIndexes((current) => ({ ...current, [id]: null })),
       );
+      const unsubFeed = onSnapshot(
+        refs.sharedFeed(db, id),
+        (snap) => setFeeds((current) => ({ ...current, [id]: toSharedFeed(snap)?.events ?? [] })),
+        () => setFeeds((current) => ({ ...current, [id]: [] })),
+      );
+      subs.set(id, () => {
+        unsubIndex();
+        unsubFeed();
+      });
     }
   }, [uid, friendIds]);
 
@@ -174,10 +196,18 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       friendships
         .map((f) => {
           const other = f.members[0] === uid ? f.members[1] : f.members[0];
-          return { uid: other, profile: profiles[other] ?? null, since: f.createdAt, index: indexes[other] ?? null, indexLoaded: other in indexes };
+          return {
+            uid: other,
+            profile: profiles[other] ?? null,
+            since: f.createdAt,
+            index: indexes[other] ?? null,
+            indexLoaded: other in indexes,
+            feed: feeds[other] ?? NO_EVENTS,
+            feedLoaded: other in feeds,
+          };
         })
         .sort((a, b) => (a.profile?.displayName ?? "").localeCompare(b.profile?.displayName ?? "")),
-    [friendships, profiles, indexes, uid],
+    [friendships, profiles, indexes, feeds, uid],
   );
 
   const incoming = useMemo(
@@ -229,6 +259,12 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
         }
         return out;
       },
+      friendsWhoSaw: (movieId) =>
+        friends.filter((friend) => {
+          if (friend.feed.some((e) => e.movieId === movieId && e.type === "log")) return true;
+          const movie = friend.index?.movies?.[String(movieId)];
+          return Boolean(movie && (movie.w === true || typeof movie.r === "number"));
+        }),
     }),
     [uid, loaded, error, friends, incoming, outgoing, relationship, requireUid],
   );

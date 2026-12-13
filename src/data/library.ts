@@ -14,6 +14,7 @@ import {
   type Firestore,
   type WriteBatch,
 } from "firebase/firestore";
+import { isRating } from "@/src/lib/ratings";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { sanitizeMultiline, sanitizeText } from "@/src/lib/validation";
 import type { MovieSummary } from "@/src/types/movies";
@@ -63,12 +64,12 @@ function writeSharedIndex(batch: WriteBatch, db: Firestore, uid: string, state: 
   });
 }
 
-function logActivity(
+export function logActivity(
   batch: WriteBatch,
   db: Firestore,
   uid: string,
   type: ActivityType,
-  extra: { movieId?: number; title?: string; listId?: string; listName?: string; rating?: number | null } = {},
+  extra: { movieId?: number; title?: string; listId?: string; listName?: string; rating?: number | null; count?: number } = {},
 ) {
   batch.set(doc(refs.activity(db, uid)), {
     type,
@@ -77,11 +78,13 @@ function logActivity(
     listId: extra.listId ?? null,
     listName: extra.listName ?? null,
     rating: extra.rating ?? null,
+    // Only written when there is one, like `liked` below.
+    ...(extra.count !== undefined ? { count: extra.count } : {}),
     createdAt: serverTimestamp(),
   });
 }
 
-function entryData(entry: LibraryEntry) {
+export function entryData(entry: LibraryEntry) {
   return {
     movieId: entry.movieId,
     title: entry.title,
@@ -96,20 +99,35 @@ function entryData(entry: LibraryEntry) {
     watchedAt: entry.watchedAt,
     rating: entry.rating,
     ratedAt: entry.ratedAt,
+    // Written only when set, so entries without a like stay valid under the
+    // database rules from before likes.
+    ...(entry.liked ? { liked: true } : {}),
     addedAt: entry.addedAt ?? serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
 }
 
-const keepEntry = (e: Pick<LibraryEntry, "listIds" | "watched" | "rating">) => e.listIds.length > 0 || e.watched || e.rating !== null;
+export const keepEntry = (e: Pick<LibraryEntry, "listIds" | "watched" | "rating" | "liked">) =>
+  e.listIds.length > 0 || e.watched || e.rating !== null || e.liked;
 
-function replaceEntry(library: LibraryEntry[], next: LibraryEntry | null, movieId: number): LibraryEntry[] {
+export function replaceEntry(library: LibraryEntry[], next: LibraryEntry | null, movieId: number): LibraryEntry[] {
   const rest = library.filter((e) => e.movieId !== movieId);
   return next && keepEntry(next) ? [...rest, next] : rest;
 }
 
-function newEntry(movie: MovieSnapshot): LibraryEntry {
-  return { ...movie, listIds: [], watched: false, watchedAt: null, rating: null, ratedAt: null, addedAt: null, updatedAt: null };
+export function newEntry(movie: MovieSnapshot): LibraryEntry {
+  return { ...movie, listIds: [], watched: false, watchedAt: null, rating: null, ratedAt: null, liked: false, addedAt: null, updatedAt: null };
+}
+
+/** Writes a library entry, or deletes it when nothing is left in it. */
+export function putEntry(batch: WriteBatch, db: Firestore, uid: string, next: LibraryEntry) {
+  if (keepEntry(next)) batch.set(refs.libraryEntry(db, uid, next.movieId), entryData(next));
+  else batch.delete(refs.libraryEntry(db, uid, next.movieId));
+}
+
+/** Also writes the friends-visible index for the state after a change. */
+export function putSharedIndex(batch: WriteBatch, db: Firestore, uid: string, state: LibraryState) {
+  writeSharedIndex(batch, db, uid, state);
 }
 
 // ---------------------------------------------------------------------------
@@ -276,8 +294,8 @@ export async function setWatched(db: Firestore, uid: string, state: LibraryState
 }
 
 export async function setRating(db: Firestore, uid: string, state: LibraryState, movie: MovieSnapshot, rating: number | null) {
-  if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
-    throw new LibraryError("Ratings are 1 to 5 stars.");
+  if (rating !== null && !isRating(rating)) {
+    throw new LibraryError("Ratings go from ½ to 5 stars, in half stars.");
   }
   const current = state.library.find((e) => e.movieId === movie.movieId) ?? newEntry(movie);
   if (current.rating === rating) return;
@@ -287,6 +305,27 @@ export async function setRating(db: Firestore, uid: string, state: LibraryState,
   else batch.delete(refs.libraryEntry(db, uid, movie.movieId));
   writeSharedIndex(batch, db, uid, { ...state, library: replaceEntry(state.library, next, movie.movieId) });
   logActivity(batch, db, uid, rating ? "rated" : "unrated", { movieId: movie.movieId, title: movie.title, rating });
+  await batch.commit();
+}
+
+/** The heart. Liking a film also marks it watched, as on Letterboxd. */
+export async function setLiked(db: Firestore, uid: string, state: LibraryState, movie: MovieSnapshot, liked: boolean) {
+  const current = state.library.find((e) => e.movieId === movie.movieId) ?? newEntry(movie);
+  if (current.liked === liked) return;
+  const watching = liked && !current.watched;
+  const next: LibraryEntry = {
+    ...current,
+    ...movie,
+    listIds: current.listIds,
+    liked,
+    watched: current.watched || liked,
+    watchedAt: watching ? Timestamp.now() : current.watchedAt,
+  };
+  const batch = writeBatch(db);
+  putEntry(batch, db, uid, next);
+  writeSharedIndex(batch, db, uid, { ...state, library: replaceEntry(state.library, next, movie.movieId) });
+  if (watching) logActivity(batch, db, uid, "watched", { movieId: movie.movieId, title: movie.title });
+  logActivity(batch, db, uid, liked ? "liked" : "unliked", { movieId: movie.movieId, title: movie.title });
   await batch.commit();
 }
 

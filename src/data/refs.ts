@@ -1,19 +1,26 @@
 import { collection, doc, type DocumentData, type DocumentSnapshot, type Firestore, Timestamp } from "firebase/firestore";
+import { cleanTags } from "@/src/lib/diary";
 import { cleanContent, countFilms } from "@/src/lib/editorial";
+import { cleanFeedEvents } from "@/src/lib/feed";
 import { cleanProgramme } from "@/src/lib/programme";
+import { cleanRating } from "@/src/lib/ratings";
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_PRIVACY,
+  DIARY_LIMITS,
   EDITORIAL_LIMITS,
   LIMITS,
   type Activity,
   type ActivityType,
+  type DiaryComment,
+  type DiaryEntry,
   type EditorialList,
   type FriendRequest,
   type Friendship,
   type LibraryEntry,
   type Profile,
   type Programme,
+  type SharedFeed,
   type SharedIndex,
   type StreamingSettings,
   type UserDoc,
@@ -33,7 +40,12 @@ export const refs = {
   library: (db: Firestore, uid: string) => collection(db, "users", uid, "library"),
   libraryEntry: (db: Firestore, uid: string, movieId: number) => doc(db, "users", uid, "library", String(movieId)),
   activity: (db: Firestore, uid: string) => collection(db, "users", uid, "activity"),
+  diary: (db: Firestore, uid: string) => collection(db, "users", uid, "diary"),
+  diaryEntry: (db: Firestore, uid: string, entryId: string) => doc(db, "users", uid, "diary", entryId),
+  comments: (db: Firestore, uid: string, entryId: string) => collection(db, "users", uid, "diary", entryId, "comments"),
+  comment: (db: Firestore, uid: string, entryId: string, commentId: string) => doc(db, "users", uid, "diary", entryId, "comments", commentId),
   sharedIndex: (db: Firestore, uid: string) => doc(db, "users", uid, "shared", "index"),
+  sharedFeed: (db: Firestore, uid: string) => doc(db, "users", uid, "shared", "feed"),
   friendRequests: (db: Firestore) => collection(db, "friendRequests"),
   friendRequest: (db: Firestore, id: string) => doc(db, "friendRequests", id),
   friendships: (db: Firestore) => collection(db, "friendships"),
@@ -128,7 +140,6 @@ export function toLibraryEntry(snap: DocumentSnapshot<DocumentData>): LibraryEnt
   const d = snap.data();
   const movieId = intOrNull(d.movieId) ?? Number(snap.id);
   if (!Number.isInteger(movieId) || movieId <= 0) return null;
-  const rating = intOrNull(d.rating);
   return {
     movieId,
     title: str(d.title, "Untitled"),
@@ -141,8 +152,9 @@ export function toLibraryEntry(snap: DocumentSnapshot<DocumentData>): LibraryEnt
     listIds: strList(d.listIds),
     watched: bool(d.watched, false),
     watchedAt: ts(d.watchedAt),
-    rating: rating && rating >= 1 && rating <= 5 ? rating : null,
+    rating: cleanRating(d.rating),
     ratedAt: ts(d.ratedAt),
+    liked: bool(d.liked, false),
     addedAt: ts(d.addedAt),
     updatedAt: ts(d.updatedAt),
   };
@@ -155,6 +167,10 @@ const ACTIVITY_TYPES: ActivityType[] = [
   "unrated",
   "watched",
   "unwatched",
+  "liked",
+  "unliked",
+  "logged",
+  "imported",
   "list_created",
   "list_updated",
   "list_deleted",
@@ -172,9 +188,63 @@ export function toActivity(snap: DocumentSnapshot<DocumentData>): Activity | nul
     title: strOrNull(d.title),
     listId: strOrNull(d.listId),
     listName: strOrNull(d.listName),
-    rating: intOrNull(d.rating),
+    rating: cleanRating(d.rating),
+    count: intOrNull(d.count),
     createdAt: ts(d.createdAt),
   };
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A diary entry (`uid`: whose diary). Unreadable entries come back as null. */
+export function toDiaryEntry(snap: DocumentSnapshot<DocumentData>, uid: string): DiaryEntry | null {
+  if (!snap.exists()) return null;
+  // A like just given has no server time yet: estimate it, so it shows at once.
+  const d = snap.data({ serverTimestamps: "estimate" });
+  const movieId = intOrNull(d.movieId);
+  if (!movieId || movieId <= 0 || typeof d.watchedOn !== "string" || !DATE.test(d.watchedOn)) return null;
+  const likes: Record<string, number> = {};
+  if (d.likes && typeof d.likes === "object") {
+    for (const [liker, at] of Object.entries(d.likes as Record<string, unknown>)) {
+      if (at instanceof Timestamp) likes[liker] = at.toMillis();
+      else if (typeof at === "number") likes[liker] = at;
+    }
+  }
+  const review = str(d.review).slice(0, DIARY_LIMITS.review);
+  return {
+    id: snap.id,
+    uid,
+    movieId,
+    title: str(d.title, "Untitled"),
+    posterPath: strOrNull(d.posterPath),
+    year: intOrNull(d.year),
+    watchedOn: d.watchedOn,
+    rating: cleanRating(d.rating),
+    liked: bool(d.liked, false),
+    rewatch: bool(d.rewatch, false),
+    review,
+    spoilers: Boolean(review) && bool(d.spoilers, false),
+    tags: cleanTags(d.tags),
+    visibility: d.visibility === "private" ? "private" : "friends",
+    source: d.source === "letterboxd" || d.source === "imdb" ? d.source : "eyelevel",
+    likes,
+    lastLikedAt: ts(d.lastLikedAt),
+    createdAt: ts(d.createdAt),
+    updatedAt: ts(d.updatedAt),
+  };
+}
+
+export function toComment(snap: DocumentSnapshot<DocumentData>, entryId: string): DiaryComment | null {
+  if (!snap.exists()) return null;
+  const d = snap.data({ serverTimestamps: "estimate" });
+  if (typeof d.author !== "string" || typeof d.text !== "string") return null;
+  return { id: snap.id, author: d.author, entryOwner: str(d.entryOwner), entryId, text: d.text.slice(0, DIARY_LIMITS.comment), createdAt: ts(d.createdAt) };
+}
+
+export function toSharedFeed(snap: DocumentSnapshot<DocumentData>): SharedFeed | null {
+  if (!snap.exists()) return null;
+  const d = snap.data();
+  return { version: 1, events: cleanFeedEvents(d.events), updatedAt: ts(d.updatedAt) };
 }
 
 export function toSharedIndex(snap: DocumentSnapshot<DocumentData>): SharedIndex | null {

@@ -3,7 +3,7 @@
  * input validation, cache headers and per-client rate limiting.
  */
 import { FilterValidationError } from "@/src/lib/filters";
-import { checkRateLimit } from "./rateLimit";
+import { checkRateLimit, takeImportBudget } from "./rateLimit";
 import { TmdbError } from "./tmdb";
 
 export class BadRequestError extends Error {
@@ -94,6 +94,22 @@ export function parseMovieId(value: string | undefined): number {
 // ---------------------------------------------------------------------------
 export { __resetRateLimits } from "./rateLimit";
 
+/** Thrown when an import asks about more films than its budget allows right now. */
+export class BudgetError extends Error {
+  retryAfter: number;
+  constructor(retryAfter: number) {
+    super("Too many films looked up at once. Please wait a moment.");
+    this.name = "BudgetError";
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** Spends `films` of this client's import budget, or throws BudgetError. */
+export function spendImportBudget(request: Request, films: number) {
+  const result = takeImportBudget(clientKey(request), films);
+  if (!result.ok) throw new BudgetError(result.retryAfter);
+}
+
 /**
  * Client address for rate limiting. Clients can put anything at the start of
  * X-Forwarded-For, so use the value added by the platform: Vercel's own
@@ -124,6 +140,9 @@ export async function handle(request: Request, fn: (url: URL) => Promise<Respons
   } catch (error) {
     if (error instanceof BadRequestError || error instanceof FilterValidationError) {
       return errorResponse(400, "invalid_request", error.message);
+    }
+    if (error instanceof BudgetError) {
+      return errorResponse(429, "rate_limited", error.message, { "Retry-After": String(error.retryAfter) });
     }
     if (error instanceof TmdbError) {
       const headers: Record<string, string> = {};

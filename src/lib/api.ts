@@ -17,6 +17,7 @@ import type {
   KeywordResult,
   Language,
   Lens,
+  MatchedFilm,
   MovieDetails,
   MoviePage,
   PersonResult,
@@ -30,6 +31,8 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    /** Seconds to wait before asking again (a 429's Retry-After). */
+    public readonly retryAfter: number | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -57,11 +60,16 @@ function buildUrl(path: string, params: Record<string, string | number | undefin
   return `${resolveBaseUrl()}${path}${query ? `?${query}` : ""}`;
 }
 
-async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
+async function request<T>(url: string, signal?: AbortSignal, post?: unknown): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
+      const response = await fetch(
+        url,
+        post === undefined
+          ? { signal, headers: { Accept: "application/json" } }
+          : { signal, method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(post) },
+      );
       const text = await response.text();
       let body: unknown = null;
       try {
@@ -71,10 +79,12 @@ async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
       }
       if (!response.ok) {
         const err = (body as { error?: { code?: string; message?: string } } | null)?.error;
+        const wait = Number(response.headers.get("Retry-After"));
         const apiError = new ApiError(
           response.status,
           err?.code ?? "http_error",
           err?.message ?? `Request failed (${response.status}).`,
+          Number.isFinite(wait) && wait > 0 ? wait : null,
         );
         // Retry once on transient upstream problems.
         if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt === 0) {
@@ -173,6 +183,86 @@ export const lookupApi = {
   },
   curated() {
     return apiGet<{ lenses: Lens[]; suggestions: FilterSuggestions }>("/api/lenses", {}, { ttl: DAY });
+  },
+};
+
+/** Most films per import match request (the server's limit). */
+export const IMPORT_MATCH_BATCH = 50;
+
+export interface MatchRequest {
+  key: string;
+  imdbId?: string | null;
+  title?: string | null;
+  year?: number | null;
+}
+
+/** Waits, unless the signal says stop. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error("Aborted"), { name: "AbortError" }));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/** Finding the films of IMDb and Letterboxd exports in the movie database. */
+export const importApi = {
+  /** `null` for a film that isn't there; films left out couldn't be looked up just now. */
+  match(films: MatchRequest[], signal?: AbortSignal) {
+    return request<{ matches: Record<string, MatchedFilm | null>; complete: boolean }>(buildUrl("/api/import/match", {}), signal, { films });
+  },
+
+  /**
+   * Looks up every film, a batch at a time (two at once), waiting when the
+   * server asks to and asking again about lookups that failed. Films still
+   * missing at the end couldn't be looked up just now.
+   */
+  async matchAll(films: MatchRequest[], options: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void; rounds?: number } = {}) {
+    const { signal, onProgress, rounds = 3 } = options;
+    const matches: Record<string, MatchedFilm | null> = {};
+    let pending = films;
+    onProgress?.(0, films.length);
+    for (let round = 0; round < rounds && pending.length; round++) {
+      const batches: MatchRequest[][] = [];
+      for (let i = 0; i < pending.length; i += IMPORT_MATCH_BATCH) batches.push(pending.slice(i, i + IMPORT_MATCH_BATCH));
+      const failed: MatchRequest[] = [];
+      let next = 0;
+      const worker = async () => {
+        while (next < batches.length) {
+          const batch = batches[next++];
+          for (let attempt = 0; ; attempt++) {
+            try {
+              const result = await importApi.match(batch, signal);
+              Object.assign(matches, result.matches);
+              failed.push(...batch.filter((f) => !(f.key in result.matches)));
+              break;
+            } catch (error) {
+              if ((error as Error)?.name === "AbortError") throw error;
+              // Too many at once: wait as long as the server says.
+              if (error instanceof ApiError && error.status === 429 && attempt < 20) {
+                await pause(Math.min(error.retryAfter ?? 5, 60) * 1000, signal);
+                continue;
+              }
+              if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429) throw error;
+              failed.push(...batch);
+              break;
+            }
+          }
+          onProgress?.(Object.keys(matches).length, films.length);
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      pending = failed;
+      if (pending.length && round < rounds - 1) await pause(1500 * (round + 1), signal);
+    }
+    return { matches, missing: pending };
   },
 };
 

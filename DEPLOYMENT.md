@@ -38,7 +38,9 @@ npx firebase-tools@15.37.0 login
 npm run deploy:firestore -- --project eyelevel-2025
 ```
 
-This publishes `firestore.rules` and `firestore.indexes.json` (two composite indexes for people search, plus indexing exemptions for the shared-index maps). **Rules are the authorization layer — deploy them before (or together with) the app.** Index builds can take a few minutes; people search returns an error until they finish.
+This publishes `firestore.rules` and `firestore.indexes.json`: composite indexes for people search, for friends reading a diary (logs marked *Friends*, newest first) and for the comments on your logs; one for finding a person's comments across diaries (used when deleting an account); and indexing exemptions for the shared-index maps, friends' activity, review text and likes. **Rules are the authorization layer — deploy them before (or together with) the app.** Index builds can take a few minutes; until they finish, people search, friends' diaries and *Likes & comments* return an error.
+
+The app checks whether the published rules include the diary. If they don't yet, it keeps everything else working and says the diary, friends' activity and importing aren't available yet.
 
 > Existing data is safe: the rules only *restrict* access. Legacy v1 documents (`users/{uid}` with `watchlist`, `name`, `friends`) are kept as-is and migrated on the user's next sign-in (see [Data migration](#data-migration)).
 
@@ -191,6 +193,7 @@ Then check by hand what needs a person (and email):
 | `API_RATE_LIMIT_BURST`, `API_RATE_LIMIT_PER_SECOND` | server runtime | no | Per-IP limiter in each instance (120 burst, 4/s) |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` + `KV_REST_API_TOKEN`) | server runtime | recommended on Vercel | Rate limit shared by all instances (secret token) |
 | `API_RATE_LIMIT_PER_WINDOW`, `API_RATE_LIMIT_WINDOW_SECONDS`, `API_RATE_LIMIT_TIMEOUT_MS` | server runtime | no | Shared limit: 300 requests / 60 s per IP; Redis timeout 500 ms |
+| `IMPORT_RATE_LIMIT_BURST`, `IMPORT_RATE_LIMIT_PER_SECOND` | server runtime | no | Films the importer may look up per IP in each instance: 4,000 at once, then 10 a second |
 | `CSP_REPORT_ONLY`, `CSP_REPORT_URI`, `CSP_DISABLED` | server runtime | no | Content-Security-Policy mode and reporting |
 | `CSP_EXTRA_CONNECT_SRC`, `CSP_EXTRA_IMG_SRC`, `CSP_EXTRA_SCRIPT_SRC`, `CSP_EXTRA_FRAME_SRC` | build time | no | Extra allowed origins (space-separated) |
 | `PORT`, `EXPO_DIST_DIR`, `TRUST_PROXY_HOPS` | `server/index.js` | no | Node server settings |

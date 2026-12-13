@@ -11,6 +11,7 @@ import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
+import { starText } from "@/src/lib/ratings";
 import { spacing } from "@/src/theme/colors";
 
 export default function SharedListScreen() {
@@ -79,7 +80,7 @@ function SharedListContent() {
               onQuickAdd={() =>
                 quickSave({ movieId: m.id, title: m.t, posterPath: m.p, releaseDate: null, year: m.y, genreIds: m.g ?? [], voteAverage: 0, originalLanguage: null })
               }
-              footnote={[m.w ? "watched" : null, m.r ? "★".repeat(m.r) : null].filter(Boolean).join(" · ") || undefined}
+              footnote={[m.w ? "watched" : null, m.r ? starText(m.r) : null].filter(Boolean).join(" · ") || undefined}
             />
           ))}
         </View>

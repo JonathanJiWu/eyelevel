@@ -15,6 +15,7 @@ import { useSocial } from "@/src/context/SocialContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { cleanSearchParams } from "@/src/lib/params";
 import { compareParticipants, participantFromLibrary, participantFromSharedIndex, type OverlapMovie } from "@/src/lib/compare";
+import { starText } from "@/src/lib/ratings";
 import { spacing } from "@/src/theme/colors";
 
 type Tab = "everyone" | "some" | "mine" | "theirs" | "watched" | "ratings";
@@ -150,7 +151,7 @@ function CompareContent() {
                   footnote={
                     tab === "ratings"
                       ? Object.entries(m.ratings)
-                          .map(([uid, r]) => `${names.get(uid) ?? "?"} ${r}★`)
+                          .map(([uid, r]) => `${names.get(uid) ?? "?"} ${starText(r)}`)
                           .join(" · ")
                       : tab === "watched"
                         ? `Watched by ${m.watchedBy.map((u) => names.get(u)).join(", ")}`

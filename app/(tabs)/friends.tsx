@@ -1,10 +1,13 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
+import { FriendFeed } from "@/src/components/diary/FriendFeed";
+import { Incoming } from "@/src/components/diary/Incoming";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import { Segmented } from "@/src/components/ui/Chip";
 import { Card, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -30,7 +33,46 @@ export default function FriendsScreen() {
   );
 }
 
+type FriendsView = "activity" | "incoming" | "people";
+const VIEWS: FriendsView[] = ["activity", "incoming", "people"];
+
+/**
+ * Activity (what friends have been watching), likes and comments on your
+ * logs, and the people: friends, requests and finding more.
+ */
 function FriendsContent() {
+  const social = useSocial();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ view?: string }>();
+  const { user } = useAuth();
+  const uid = user?.uid ?? "";
+  const chosen = VIEWS.find((v) => v === params.view);
+  // Activity first once there are friends (and no requests waiting). Decided
+  // once per visit, so accepting a request doesn't swap the view away.
+  const [initial, setInitial] = useState<{ uid: string; view: FriendsView } | null>(null);
+  if (social.ready && initial?.uid !== uid) setInitial({ uid, view: social.friends.length && !social.incoming.length ? "activity" : "people" });
+  const view: FriendsView = chosen ?? (initial?.uid === uid ? initial.view : "people");
+  const setView = (next: FriendsView) => router.setParams({ view: next });
+
+  if (!social.ready) return social.error ? <Notice tone="danger">{social.error}</Notice> : <LoadingState label="Loading friends…" />;
+  return (
+    <View style={{ gap: spacing.lg }}>
+      <Segmented
+        value={view}
+        onChange={setView}
+        testID="friends-views"
+        options={[
+          { value: "activity", label: "Activity" },
+          { value: "incoming", label: "Likes & comments" },
+          { value: "people", label: social.incoming.length ? `Friends · ${social.incoming.length} new` : "Friends" },
+        ]}
+      />
+      {view === "activity" ? <FriendFeed onFindFriends={() => setView("people")} /> : view === "incoming" ? <Incoming /> : <People />}
+    </View>
+  );
+}
+
+function People() {
   const social = useSocial();
   const library = useLibrary();
   const { user, profile } = useAuth();
@@ -42,8 +84,6 @@ function FriendsContent() {
     if (!f?.index) return null;
     return sharedSavedCount(me, participantFromSharedIndex(uid, "", f.index));
   };
-
-  if (!social.ready) return social.error ? <Notice tone="danger">{social.error}</Notice> : <LoadingState label="Loading friends…" />;
 
   return (
     <View style={{ gap: spacing.xl }}>

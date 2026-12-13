@@ -3,6 +3,8 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
+import { DiaryRow } from "@/src/components/diary/EntryViews";
+import { RatingSpread } from "@/src/components/diary/RatingSpread";
 import { StreamingSettingsCard } from "@/src/components/movies/StreamingSettingsCard";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
@@ -13,9 +15,10 @@ import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
+import { countDiary, subscribeRecentLogs } from "@/src/data/diary";
 import { isUsernameAvailable, UsernameTakenError } from "@/src/data/profile";
 import { refs, toActivity } from "@/src/data/refs";
-import { AVATAR_COLORS, LIMITS, type Activity } from "@/src/data/types";
+import { AVATAR_COLORS, LIMITS, type Activity, type DiaryEntry } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
@@ -25,9 +28,11 @@ import { useTheme, type ThemeMode } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { useEditorStatus } from "@/src/hooks/useEditorial";
 import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
+import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { type TabPath, useTabNavigation } from "@/src/lib/navigation";
+import { starText } from "@/src/lib/ratings";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -164,6 +169,7 @@ function ProfileContent() {
         </Notice>
       ) : null}
 
+      <DiaryCard />
       <EditorDeskCard />
       <PrivacyCard />
       <PreferencesCard />
@@ -184,7 +190,7 @@ function ProfileContent() {
           <Button title="Delete account" icon="delete-forever" variant="ghost" style={{}} onPress={() => setDeleting(true)} testID="delete-account" />
         </View>
         <AppText variant="caption" style={{ marginTop: spacing.sm }} color={colors.textMuted}>
-          Deleting your account permanently removes your profile, lists, ratings, friendships and activity.{" "}
+          Deleting your account permanently removes your profile, lists, ratings, diary, comments, friendships and activity.{" "}
           <TextLink href="/privacy" onPress={() => router.push("/privacy")} testID="privacy-link" style={{ color: colors.primary }}>
             How eyelevel handles your data
           </TextLink>
@@ -400,13 +406,26 @@ function ActivityText({ activity: a }: { activity: Activity }) {
     case "removed":
       return <>Removed {movie} from {listLink("a list")}</>;
     case "rated":
-      return <>Rated {movie} {"★".repeat(a.rating ?? 0)}</>;
+      return <>Rated {movie} {starText(a.rating)}</>;
     case "unrated":
       return <>Cleared your rating for {movie}</>;
     case "watched":
       return <>Watched {movie}</>;
     case "unwatched":
       return <>Marked {movie} as not watched</>;
+    case "liked":
+      return <>Liked {movie}</>;
+    case "unliked":
+      return <>Stopped liking {movie}</>;
+    case "logged":
+      return (
+        <>
+          Logged {movie}
+          {a.rating ? ` ${starText(a.rating)}` : ""}
+        </>
+      );
+    case "imported":
+      return <>Imported {a.count === 1 ? "1 film" : `${a.count ?? 0} films`}{a.title ? ` from ${a.title}` : ""}</>;
     case "list_created":
       return <>Created the list {listLink("")}</>;
     case "list_updated":
@@ -416,6 +435,75 @@ function ActivityText({ activity: a }: { activity: Activity }) {
     case "friend_added":
       return <>Made a new friend</>;
   }
+}
+
+/** Your diary at a glance: counts, how you rate, the latest logs. */
+function DiaryCard() {
+  const { user } = useAuth();
+  const library = useLibrary();
+  const router = useRouter();
+  const [recent, setRecent] = useState<DiaryEntry[] | null>(null);
+  const [counts, setCounts] = useState<{ total: number; year: number } | null>(null);
+  const uid = user?.uid ?? null;
+  const blocked = library.feedStatus === "blocked";
+  useEffect(() => {
+    if (!uid || blocked) return;
+    const { db } = getFirebase();
+    return subscribeRecentLogs(db, uid, 4, setRecent, () => setRecent([]));
+  }, [uid, blocked]);
+  // Counted again whenever the latest logs change.
+  const latest = recent?.map((e) => e.id).join(",");
+  useEffect(() => {
+    if (!uid || blocked || latest === undefined) return;
+    const { db } = getFirebase();
+    let cancelled = false;
+    Promise.all([countDiary(db, uid, { asFriend: false }), countDiary(db, uid, { asFriend: false, from: `${todayIso().slice(0, 4)}-01-01` })])
+      .then(([total, year]) => !cancelled && setCounts({ total, year }))
+      .catch(() => !cancelled && setCounts(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, blocked, latest]);
+  if (!uid) return null;
+  const openDiary = () => router.push({ pathname: "/diary/[uid]", params: { uid } });
+  return (
+    <Card testID="diary-card">
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: spacing.sm, flexWrap: "wrap" }}>
+        <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+          Diary
+        </AppText>
+        {counts ? (
+          <AppText variant="caption" testID="diary-card-counts">
+            {counts.total === 1 ? "1 log" : `${counts.total.toLocaleString()} logs`} · {counts.year.toLocaleString()} in {todayIso().slice(0, 4)}
+          </AppText>
+        ) : null}
+      </View>
+      {blocked ? (
+        <AppText variant="muted" style={{ marginTop: spacing.sm }}>
+          The diary isn’t available yet. Please check back later.
+        </AppText>
+      ) : (
+        <>
+          <View style={{ marginTop: spacing.md }}>
+            <RatingSpread ratings={library.library.map((e) => e.rating)} label="Your ratings" />
+          </View>
+          <View style={{ marginTop: spacing.md }}>
+            {recent === null ? <AppText variant="muted">Loading…</AppText> : null}
+            {recent?.length === 0 ? (
+              <AppText variant="muted">Log films from their pages: the day you watched, your rating, a heart and a review.</AppText>
+            ) : null}
+            {recent?.map((entry) => (
+              <DiaryRow key={entry.id} entry={entry} />
+            ))}
+          </View>
+        </>
+      )}
+      <View style={styles.buttons}>
+        {!blocked ? <Button title="Open diary" icon="menu-book" variant="secondary" onPress={openDiary} testID="open-diary" /> : null}
+        <Button title="Import from Letterboxd or IMDb" icon="file-upload" variant="outline" onPress={() => router.push("/import")} testID="open-import" />
+      </View>
+    </Card>
+  );
 }
 
 function ActivityCard() {
