@@ -7,19 +7,27 @@ let cached: { lenses: Lens[]; suggestions: FilterSuggestions } | null = null;
 
 export function useCurated() {
   const [data, setData] = useState(cached);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (cached || typeof window === "undefined") return;
     let cancelled = false;
-    lookupApi
-      .curated()
-      .then((result) => {
+    lookupApi.curated().then(
+      (result) => {
         cached = result;
         if (!cancelled) setData(result);
-      })
-      .catch(() => undefined);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
   }, []);
-  return { lenses: data?.lenses ?? [], suggestions: data?.suggestions ?? { themes: [], studios: [] } };
+  return {
+    lenses: data?.lenses ?? [],
+    suggestions: data?.suggestions ?? { themes: [], studios: [] },
+    /** True until the lenses arrive (or can't be fetched), so their space can be held. */
+    loading: !data && !failed,
+  };
 }

@@ -51,6 +51,26 @@ test.describe("lenses", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the films don't move when the lenses arrive after them", async ({ page }) => {
+    // Hold the lenses back until the films are on screen.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/lenses", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/");
+    const first = grid(page).locator('[data-testid^="movie-card-"]').first();
+    await expect(first).toBeVisible();
+    await expect(page.getByTestId("lenses-loading")).toBeVisible();
+    const { y } = (await first.boundingBox())!;
+
+    release();
+    await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
+    await expect(page.getByTestId("lenses-loading")).toHaveCount(0);
+    expect((await first.boundingBox())!.y).toBe(y);
+  });
+
   test("phones swipe the lens row instead: no arrows", async ({ browser }) => {
     const context = await browser.newContext({ ...devices["Pixel 7"] });
     const page = patchPage(await context.newPage());

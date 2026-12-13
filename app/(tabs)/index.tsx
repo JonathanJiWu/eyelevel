@@ -60,7 +60,7 @@ export default function DiscoverScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { columns, contentWidth, isPhone } = useResponsive();
-  const { lenses } = useCurated();
+  const { lenses, loading: lensesLoading } = useCurated();
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
 
@@ -196,6 +196,7 @@ export default function DiscoverScreen() {
       {!searching ? (
         <LensRow
           lenses={lenses}
+          loading={lensesLoading}
           active={activeLens?.id ?? null}
           onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
         />
@@ -390,13 +391,20 @@ export default function DiscoverScreen() {
 
 const LENS_WIDTH = 178;
 const LENS_GAP = 10;
+/**
+ * Every lens is as tall as the tallest can be (border, padding, eyebrow, two
+ * lines of title and two of blurb), so the row's height is known before the
+ * lenses arrive.
+ */
+const LENS_HEIGHT = 2 + 24 + 14 + 4 + 2 * 26 + 4 + 2 * 16;
 
 /**
  * Curated one-tap presets ("lenses"), styled like a festival programme. The
  * row scrolls sideways; with a mouse (no swipe), arrows at its ends scroll
- * it a page at a time.
+ * it a page at a time. Until the lenses arrive, empty ones hold their place,
+ * so the films below don't jump when they do.
  */
-function LensRow({ lenses, active, onSelect }: { lenses: Lens[]; active: string | null; onSelect: (lens: Lens) => void }) {
+function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[]; loading: boolean; active: string | null; onSelect: (lens: Lens) => void }) {
   const { colors } = useTheme();
   const finePointer = useFinePointer();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -410,6 +418,22 @@ function LensRow({ lenses, active, onSelect }: { lenses: Lens[]; active: string 
       }),
     [],
   );
+  if (loading) {
+    return (
+      <View style={{ gap: spacing.sm, marginTop: spacing.sm }} testID="lenses-loading" aria-hidden>
+        <AppText variant="eyebrow">Lenses</AppText>
+        <View style={styles.lensPlaceholders}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <View key={i} style={[styles.lens, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+              <Skeleton height={10} width={48} />
+              <Skeleton height={18} width="80%" style={{ marginTop: 6 }} />
+              <Skeleton height={10} width="65%" style={{ marginTop: 10 }} />
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
   if (!lenses.length) return null;
   const maxX = Math.max(0, view.content - view.width);
   const canGoBack = view.x > 1;
@@ -547,7 +571,9 @@ const styles = StyleSheet.create({
   },
   suggestion: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   titleRow: { flexDirection: "row", alignItems: "baseline", gap: 12 },
-  lens: { width: LENS_WIDTH, minHeight: 104, padding: 12, borderWidth: 1, borderRadius: radius.md, gap: 4 },
+  lens: { width: LENS_WIDTH, minHeight: LENS_HEIGHT, padding: 12, borderWidth: 1, borderRadius: radius.md, gap: 4 },
+  // Same height as the real row (a ScrollView with this padding).
+  lensPlaceholders: { flexDirection: "row", gap: LENS_GAP, paddingVertical: 2, overflow: "hidden" },
   lensTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26 },
   scrollArrow: {
     position: "absolute",
