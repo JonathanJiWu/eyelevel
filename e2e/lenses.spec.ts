@@ -60,15 +60,21 @@ test.describe("lenses", () => {
       await route.continue();
     });
     await page.goto("/");
-    const first = grid(page).locator('[data-testid^="movie-card-"]').first();
-    await expect(first).toBeVisible();
+    await expect(grid(page).locator('[data-testid^="movie-card-"]').first()).toBeVisible();
     await expect(page.getByTestId("lenses-loading")).toBeVisible();
-    const { y } = (await first.boundingBox())!;
+    // How far below the top of the lens row the first film is, measured in one
+    // go, so nothing that appears above the row (Editor's Choice) matters.
+    const filmBelow = (row: string) =>
+      page.evaluate((rowTestId) => {
+        const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top;
+        return top('[data-testid="movie-grid"] [data-testid^="movie-card-"]') - top(`[data-testid="${rowTestId}"]`);
+      }, row);
+    const before = await filmBelow("lenses-loading");
 
     release();
     await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
     await expect(page.getByTestId("lenses-loading")).toHaveCount(0);
-    expect((await first.boundingBox())!.y).toBe(y);
+    expect(await filmBelow("lens-row")).toBe(before);
   });
 
   test("phones swipe the lens row instead: no arrows", async ({ browser }) => {

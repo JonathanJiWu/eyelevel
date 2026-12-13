@@ -20,5 +20,17 @@ export default defineConfig({
     viewport: { width: 1280, height: 860 },
     actionTimeout: 15_000,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } }],
+  projects: [
+    { name: "chromium", testIgnore: /editorial\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },
+    // Lists published in the Editor's Choice tests appear on every Discover
+    // page, above the films, which would move them under other tests' clicks
+    // and measurements. So those tests run on their own, after the rest (and
+    // are skipped when another test has failed).
+    {
+      name: "editorial",
+      testMatch: /editorial\.spec\.ts/,
+      dependencies: ["chromium"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+  ],
 });

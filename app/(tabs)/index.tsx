@@ -444,7 +444,7 @@ function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[]; loadin
     scrollRef.current?.scrollTo({ x: Math.min(maxX, Math.max(0, view.x + direction * step)), animated: true });
   };
   return (
-    <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+    <View style={{ gap: spacing.sm, marginTop: spacing.sm }} testID="lens-row">
       <AppText variant="eyebrow">Lenses</AppText>
       <View>
         {finePointer && canGoBack ? <ScrollArrow direction="back" onPress={() => scrollBy(-1)} /> : null}
