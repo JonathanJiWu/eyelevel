@@ -13,6 +13,7 @@ import { useCurated } from "@/src/hooks/useCurated";
 import { rememberLabel, useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useWatchProviders, useWatchRegions } from "@/src/hooks/useWatch";
 import { lookupApi } from "@/src/lib/api";
+import { COLLECTIONS } from "@/src/lib/collections";
 import { titleCase } from "@/src/lib/text";
 import {
   CERTIFICATIONS,
@@ -26,6 +27,7 @@ import {
   MIN_YEAR,
   normalizeFilters,
   PERSON_ROLES,
+  RATING_MAX_OPTIONS,
   RATING_OPTIONS,
   RUNTIME_OPTIONS,
   SORT_OPTIONS,
@@ -261,6 +263,21 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         </ChipRow>
       </Section>
 
+      <Section title="Collection" hint="Hand-picked lists. The other filters narrow them down.">
+        <ChipRow>
+          <Chip label="Any film" selected={!draft.collection} onPress={() => set({ collection: null })} testID="collection-any" />
+          {COLLECTIONS.map((c) => (
+            <Chip
+              key={c.id}
+              label={c.title}
+              selected={draft.collection === c.id}
+              onPress={() => set({ collection: draft.collection === c.id ? null : c.id })}
+              testID={`collection-${c.id}`}
+            />
+          ))}
+        </ChipRow>
+      </Section>
+
       <StreamingSection draft={draft} set={set} />
 
       <Section title="Who made it" hint="Directors, cast, writers, cinematographers, composers, editors. Every person must match.">
@@ -476,7 +493,25 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
         <AppText variant="label">TMDB score</AppText>
         <ChipRow>
           {RATING_OPTIONS.map((r) => (
-            <Chip key={String(r)} label={r === null ? "Any" : `${r}+`} selected={draft.ratingMin === r} onPress={() => set({ ratingMin: r })} testID={`rating-${r ?? "any"}`} />
+            <Chip
+              key={String(r)}
+              label={r === null ? "Any" : `${r}+`}
+              selected={draft.ratingMin === r}
+              onPress={() => set({ ratingMin: r, ratingMax: r !== null && draft.ratingMax !== null && r > draft.ratingMax ? null : draft.ratingMax })}
+              testID={`rating-${r ?? "any"}`}
+            />
+          ))}
+        </ChipRow>
+        <AppText variant="label">Or disliked</AppText>
+        <ChipRow>
+          {RATING_MAX_OPTIONS.map((r) => (
+            <Chip
+              key={String(r)}
+              label={r === null ? "Any" : `${r} or less`}
+              selected={draft.ratingMax === r}
+              onPress={() => set({ ratingMax: r, ratingMin: r !== null && draft.ratingMin !== null && draft.ratingMin > r ? null : draft.ratingMin })}
+              testID={`rating-max-${r ?? "any"}`}
+            />
           ))}
         </ChipRow>
         <AppText variant="label">Seen by many</AppText>

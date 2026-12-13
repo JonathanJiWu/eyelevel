@@ -430,5 +430,36 @@ describe("toTmdbDiscoverQueries", () => {
     expect(toTmdbDiscoverQueries(broad).length).toBeGreaterThan(MAX_DISCOVER_QUERIES);
     expect(discoverLimitMessage(broad)).toMatch(/too broad/);
     expect(discoverLimitMessage({ ...broad, people: [{ id: 525, role: "director" as const }] })).toBeNull();
+    expect(discoverLimitMessage({ ...broad, collection: "so-bad-its-good" })).toBeNull();
+  });
+});
+
+describe("collections and the maximum score", () => {
+  it("round-trips a collection and a maximum score through URL params", () => {
+    const filters = parseFilters(new URLSearchParams("collection=so-bad-its-good&ratingMax=4.5&votesMin=1000"), { strict: true });
+    expect(filters).toMatchObject({ collection: "so-bad-its-good", ratingMax: 4.5, votesMin: 1000 });
+    expect(filtersToParams(filters)).toEqual({ collection: "so-bad-its-good", ratingMax: "4.5", votesMin: "1000" });
+    expect(countActiveFilters(filters)).toBe(3);
+    expect(hasActiveCriteria({ ...defaultFilters(), collection: "nineties-kids" })).toBe(true);
+    // A maximum of 10 is no maximum.
+    expect(parseFilters({ ratingMax: "10" }).ratingMax).toBeNull();
+  });
+
+  it("validates collections and score ranges", () => {
+    const strict = (params: string) => () => parseFilters(new URLSearchParams(params), { strict: true });
+    expect(strict("collection=nope")).toThrow(FilterValidationError);
+    expect(strict("ratingMax=0")).toThrow(/ratingMax/);
+    expect(strict("ratingMax=11")).toThrow(/ratingMax/);
+    expect(strict("ratingMin=7&ratingMax=5")).toThrow(/cannot be more/);
+    // Lenient: unknown collections are dropped, and so is a maximum below the minimum.
+    expect(parseFilters({ collection: "nope", ratingMin: "7", ratingMax: "5" })).toMatchObject({ collection: null, ratingMin: 7, ratingMax: null });
+  });
+
+  it("asks TMDB for films at most a score, never the unrated ones", () => {
+    const query = single({ ...defaultFilters(), ratingMax: 4.5 });
+    expect(query["vote_average.lte"]).toBe(4.5);
+    expect(query["vote_count.gte"]).toBe(25);
+    expect(single({ ...defaultFilters(), ratingMax: 4.5, votesMin: 1000 })["vote_count.gte"]).toBe(1000);
+    expect(searchNeedsAggregation({ ...defaultFilters(), ratingMax: 5 })).toBe(true);
   });
 });

@@ -7,6 +7,7 @@
  * match); different filters all apply. In URLs a list is comma-separated,
  * e.g. `language=en,ja,zh`.
  */
+import { collectionById } from "./collections";
 
 export type SortKey = "relevance" | "popularity" | "rating" | "newest" | "oldest" | "title";
 export type GenreMode = "any" | "all";
@@ -32,6 +33,8 @@ export interface MovieFilters {
   yearTo: number | null;
   /** Minimum TMDB review score, 0-10. */
   ratingMin: number | null;
+  /** Maximum TMDB review score, for the films voters disliked. Films nobody has voted on never match. */
+  ratingMax: number | null;
   /** Minimum number of TMDB votes (a proxy for popularity / notability). */
   votesMin: number | null;
   /** Maximum number of TMDB votes, for lesser-known films. */
@@ -58,6 +61,11 @@ export interface MovieFilters {
   providers: number[];
   /** ISO 3166-1 country the `providers` filter applies to (DEFAULT_WATCH_REGION when unset). */
   watchRegion: string | null;
+  /**
+   * A hand-picked list (see collections.ts): only its films, in its own
+   * order unless another sort is chosen.
+   */
+  collection: string | null;
   sort: SortKey;
 }
 
@@ -71,7 +79,8 @@ export const maxYear = () => new Date().getUTCFullYear() + 5;
 
 /**
  * "relevance" is the default: popularity when browsing, TMDB relevance when
- * searching. Every other key forces that explicit order in both modes.
+ * searching, and a collection's own order. Every other key forces that
+ * explicit order in all of them.
  */
 export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "relevance", label: "Recommended" },
@@ -99,6 +108,8 @@ export const DECADE_OPTIONS: { key: string; label: string; from: number | null; 
 ];
 
 export const RATING_OPTIONS = [null, 5, 6, 7, 8] as const;
+/** The other end of the score: films voters disliked. */
+export const RATING_MAX_OPTIONS = [null, 6, 5, 4] as const;
 export const VOTES_OPTIONS: { value: number | null; label: string }[] = [
   { value: null, label: "Any" },
   { value: 100, label: "100+ votes" },
@@ -143,6 +154,7 @@ export const DEFAULT_FILTERS: MovieFilters = Object.freeze({
   yearFrom: null,
   yearTo: null,
   ratingMin: null,
+  ratingMax: null,
   votesMin: null,
   votesMax: null,
   languages: [],
@@ -155,6 +167,7 @@ export const DEFAULT_FILTERS: MovieFilters = Object.freeze({
   certifications: [],
   providers: [],
   watchRegion: null,
+  collection: null,
   sort: "relevance",
 }) as MovieFilters;
 
@@ -184,6 +197,7 @@ export const FILTER_PARAM_NAMES = [
   "yearFrom",
   "yearTo",
   "ratingMin",
+  "ratingMax",
   "votesMin",
   "votesMax",
   "language",
@@ -196,6 +210,7 @@ export const FILTER_PARAM_NAMES = [
   "certification",
   "providers",
   "watchRegion",
+  "collection",
   "sort",
 ] as const;
 
@@ -334,6 +349,21 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
     filters.ratingMin = rating === 0 ? null : rating;
   });
   attempt(() => {
+    const raw = read(source, "ratingMax");
+    if (!raw) return;
+    const rating = parseNumber(raw, "ratingMax");
+    if (rating <= 0 || rating > 10) throw new FilterValidationError('"ratingMax" must be more than 0 and at most 10.');
+    filters.ratingMax = rating === 10 ? null : rating;
+  });
+  attempt(() => {
+    if (filters.ratingMin !== null && filters.ratingMax !== null && filters.ratingMin > filters.ratingMax) {
+      throw new FilterValidationError('"ratingMin" cannot be more than "ratingMax".');
+    }
+  });
+  if (!strict && filters.ratingMin !== null && filters.ratingMax !== null && filters.ratingMin > filters.ratingMax) {
+    filters.ratingMax = null;
+  }
+  attempt(() => {
     const raw = read(source, "votesMin");
     if (!raw) return;
     const votes = parseIntStrict(raw, "votesMin");
@@ -422,6 +452,12 @@ export function parseFilters(source: ParamSource, { strict = false } = {}): Movi
   // The region only matters for the providers filter.
   if (!filters.providers.length) filters.watchRegion = null;
   attempt(() => {
+    const raw = read(source, "collection");
+    if (!raw) return;
+    if (!collectionById(raw)) throw new FilterValidationError(`"${raw.slice(0, 60)}" is not one of our collections.`);
+    filters.collection = raw;
+  });
+  attempt(() => {
     const raw = read(source, "sort");
     if (!raw) return;
     if (!SORT_KEYS.has(raw as SortKey)) throw new FilterValidationError('"sort" is not a supported sort order.');
@@ -440,6 +476,7 @@ export function filtersToParams(filters: MovieFilters): Record<string, string> {
   if (filters.yearFrom !== null) params.yearFrom = String(filters.yearFrom);
   if (filters.yearTo !== null) params.yearTo = String(filters.yearTo);
   if (filters.ratingMin !== null) params.ratingMin = String(filters.ratingMin);
+  if (filters.ratingMax !== null) params.ratingMax = String(filters.ratingMax);
   if (filters.votesMin !== null) params.votesMin = String(filters.votesMin);
   if (filters.votesMax !== null) params.votesMax = String(filters.votesMax);
   if (filters.languages.length) params.language = [...filters.languages].sort().join(",");
@@ -454,6 +491,7 @@ export function filtersToParams(filters: MovieFilters): Record<string, string> {
     params.providers = [...filters.providers].sort((a, b) => a - b).join(",");
     if (filters.watchRegion) params.watchRegion = filters.watchRegion;
   }
+  if (filters.collection) params.collection = filters.collection;
   if (filters.sort !== DEFAULT_FILTERS.sort) params.sort = filters.sort;
   return params;
 }
@@ -477,10 +515,12 @@ export function normalizeFilters(filters: MovieFilters): MovieFilters {
 /** Number of user-set filter criteria (sort excluded). */
 export function countActiveFilters(filters: MovieFilters): number {
   let count = 0;
+  if (filters.collection) count++;
   if (filters.genres.length) count++;
   if (filters.excludeGenres.length) count++;
   if (filters.decades.length || filters.yearFrom !== null || filters.yearTo !== null) count++;
   if (filters.ratingMin !== null) count++;
+  if (filters.ratingMax !== null) count++;
   if (filters.votesMin !== null) count++;
   if (filters.votesMax !== null) count++;
   if (filters.languages.length) count++;
@@ -568,9 +608,17 @@ export function matchesRuntimes(runtime: number | null, runtimes: readonly Runti
  */
 export const MAX_DISCOVER_QUERIES = 24;
 
-/** Why browsing can't combine these filters, or null when it can. Filmographies (people filters) have no limit. */
+/**
+ * Whether the films come from a list the server builds itself (filmographies,
+ * a collection) rather than from TMDB's discover queries.
+ */
+export function browsesListedFilms(filters: Pick<MovieFilters, "people" | "collection">): boolean {
+  return filters.people.length > 0 || filters.collection !== null;
+}
+
+/** Why browsing can't combine these filters, or null when it can. Filmographies and collections have no limit. */
 export function discoverLimitMessage(filters: MovieFilters): string | null {
-  if (filters.people.length || toTmdbDiscoverQueries(filters).length <= MAX_DISCOVER_QUERIES) return null;
+  if (browsesListedFilms(filters) || toTmdbDiscoverQueries(filters).length <= MAX_DISCOVER_QUERIES) return null;
   return "That combination is too broad to search at once. Choose fewer countries, age ratings, or separate decades or lengths.";
 }
 
@@ -606,14 +654,16 @@ export function toTmdbDiscoverQueries(filters: MovieFilters): DiscoverQuery[] {
   if (filters.genres.length) params.with_genres = filters.genres.join(filters.genreMode === "all" ? "," : "|");
   if (filters.excludeGenres.length) params.without_genres = filters.excludeGenres.join(",");
   if (filters.ratingMin !== null) params["vote_average.gte"] = filters.ratingMin;
+  if (filters.ratingMax !== null) params["vote_average.lte"] = filters.ratingMax;
 
   // Automatic floors keep near-unrated entries out of score / date / title
-  // orderings. With a "lesser-known" cap they stay well below it, and an
+  // orderings (and out of a maximum score, which every unrated film would
+  // pass). With a "lesser-known" cap they stay well below it, and an
   // explicit minimum inside a range is used as is.
   let votesFloor = 0;
   if (filters.sort === "rating") votesFloor = Math.max(votesFloor, 200);
   if (filters.sort === "oldest" || filters.sort === "title") votesFloor = Math.max(votesFloor, 10);
-  if (filters.ratingMin !== null) votesFloor = Math.max(votesFloor, 25);
+  if (filters.ratingMin !== null || filters.ratingMax !== null) votesFloor = Math.max(votesFloor, 25);
   if (filters.votesMax !== null) votesFloor = Math.min(votesFloor, Math.floor(filters.votesMax / 2));
   if (filters.votesMin !== null) votesFloor = filters.votesMax !== null ? filters.votesMin : Math.max(votesFloor, filters.votesMin);
   if (votesFloor > 0) params["vote_count.gte"] = votesFloor;
@@ -673,6 +723,7 @@ export function searchNeedsAggregation(filters: MovieFilters): boolean {
     filters.yearFrom !== null ||
     filters.yearTo !== null ||
     filters.ratingMin !== null ||
+    filters.ratingMax !== null ||
     filters.votesMin !== null ||
     filters.languages.length > 0 ||
     filters.excludeGenres.length > 0 ||

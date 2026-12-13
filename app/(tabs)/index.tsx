@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useScrollToTop } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { EditorialHero } from "@/src/components/editorial/EditorialHero";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
@@ -21,9 +21,11 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { useCurated } from "@/src/hooks/useCurated";
 import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useMovieFeed } from "@/src/hooks/useMovieFeed";
+import { useFinePointer } from "@/src/hooks/usePointer";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { useProvidersLabel } from "@/src/hooks/useWatch";
+import { collectionById } from "@/src/lib/collections";
 import { participantFromSharedIndex, popularAmongFriends } from "@/src/lib/compare";
 import {
   countActiveFilters,
@@ -162,6 +164,8 @@ export default function DiscoverScreen() {
 
   const labels = useFilterLabels(filters);
   const activeLens = useMemo(() => lenses.find((l) => sameFilters(parseFilters(l.params), filters)) ?? null, [lenses, filters]);
+  // A collection keeps its heading when other filters narrow it down.
+  const collection = collectionById(filters.collection);
   // One facet on its own (e.g. a link from a movie page) gets its own heading.
   const single = countActiveFilters(filters) === 1 && filters.sort === "relevance";
   const { countryName } = useReferenceData();
@@ -170,7 +174,9 @@ export default function DiscoverScreen() {
     ? ["Search", `Results for “${query.trim()}”`]
     : activeLens
       ? ["Lens", activeLens.title]
-      : single && filters.people.length === 1
+      : collection
+        ? ["Collection", collection.title]
+        : single && filters.people.length === 1
         ? ["Filmography", personFilterLabel(filters.people[0], labels.person(filters.people[0].id))]
         : single && filters.keywords.length === 1 && labels.keyword(filters.keywords[0])
           ? ["Theme", titleCase(labels.keyword(filters.keywords[0])!)]
@@ -208,7 +214,7 @@ export default function DiscoverScreen() {
             </AppText>
           ) : null}
         </View>
-        {activeLens ? <AppText variant="muted">{activeLens.blurb}</AppText> : null}
+        {!searching && (activeLens ?? collection) ? <AppText variant="muted">{(activeLens ?? collection)!.blurb}</AppText> : null}
       </View>
       {feed.meta?.fuzzy ? <Notice>Few exact matches for “{query.trim()}”, so we included close spellings.</Notice> : null}
       {feed.meta?.truncated && feed.meta.mode === "search" ? (
@@ -382,47 +388,109 @@ export default function DiscoverScreen() {
   );
 }
 
-/** Curated one-tap presets ("lenses"), styled like a festival programme. */
+const LENS_WIDTH = 178;
+const LENS_GAP = 10;
+
+/**
+ * Curated one-tap presets ("lenses"), styled like a festival programme. The
+ * row scrolls sideways; with a mouse (no swipe), arrows at its ends scroll
+ * it a page at a time.
+ */
 function LensRow({ lenses, active, onSelect }: { lenses: Lens[]; active: string | null; onSelect: (lens: Lens) => void }) {
   const { colors } = useTheme();
+  const finePointer = useFinePointer();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  // Where the row is scrolled to, how wide it shows and how wide its lenses are.
+  const [view, setView] = useState({ x: 0, width: 0, content: 0 });
+  const measure = useCallback(
+    (patch: Partial<typeof view>) =>
+      setView((current) => {
+        const next = { ...current, ...patch };
+        return next.x === current.x && next.width === current.width && next.content === current.content ? current : next;
+      }),
+    [],
+  );
   if (!lenses.length) return null;
+  const maxX = Math.max(0, view.content - view.width);
+  const canGoBack = view.x > 1;
+  const canGoForward = maxX - view.x > 1;
+  /** A page of lenses at a time, keeping the last one in view for context. */
+  const scrollBy = (direction: -1 | 1) => {
+    const step = Math.max(LENS_WIDTH + LENS_GAP, view.width - (LENS_WIDTH + LENS_GAP));
+    scrollRef.current?.scrollTo({ x: Math.min(maxX, Math.max(0, view.x + direction * step)), animated: true });
+  };
   return (
     <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
       <AppText variant="eyebrow">Lenses</AppText>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 2 }} testID="lenses">
-        {lenses.map((lens, i) => {
-          const on = lens.id === active;
-          return (
-            <Pressable
-              key={lens.id}
-              testID={`lens-${lens.id}`}
-              accessibilityRole="button"
-              aria-selected={on}
-              accessibilityLabel={`${lens.title}: ${lens.blurb}`}
-              onPress={() => onSelect(lens)}
-              style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
-                styles.lens,
-                {
-                  borderColor: on ? colors.primary : colors.border,
-                  backgroundColor: on ? colors.primarySoft : hovered ? colors.surfaceAlt : colors.surface,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}
-            >
-              <AppText variant="eyebrow" color={on ? colors.primary : colors.textMuted}>
-                {`No. ${String(i + 1).padStart(2, "0")}`}
-              </AppText>
-              <AppText style={[styles.lensTitle, { color: colors.textStrong }]} numberOfLines={1}>
-                {lens.title}
-              </AppText>
-              <AppText variant="caption" numberOfLines={2}>
-                {lens.blurb}
-              </AppText>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <View>
+        {finePointer && canGoBack ? <ScrollArrow direction="back" onPress={() => scrollBy(-1)} /> : null}
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: LENS_GAP, paddingVertical: 2 }}
+          onScroll={(e) => measure({ x: e.nativeEvent.contentOffset.x })}
+          scrollEventThrottle={32}
+          onLayout={(e) => measure({ width: e.nativeEvent.layout.width })}
+          onContentSizeChange={(width) => measure({ content: width })}
+          testID="lenses"
+        >
+          {lenses.map((lens, i) => {
+            const on = lens.id === active;
+            return (
+              <Pressable
+                key={lens.id}
+                testID={`lens-${lens.id}`}
+                accessibilityRole="button"
+                aria-selected={on}
+                accessibilityLabel={`${lens.title}: ${lens.blurb}`}
+                onPress={() => onSelect(lens)}
+                style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+                  styles.lens,
+                  {
+                    borderColor: on ? colors.primary : colors.border,
+                    backgroundColor: on ? colors.primarySoft : hovered ? colors.surfaceAlt : colors.surface,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <AppText variant="eyebrow" color={on ? colors.primary : colors.textMuted}>
+                  {`No. ${String(i + 1).padStart(2, "0")}`}
+                </AppText>
+                <AppText style={[styles.lensTitle, { color: colors.textStrong }]} numberOfLines={2}>
+                  {lens.title}
+                </AppText>
+                <AppText variant="caption" numberOfLines={2}>
+                  {lens.blurb}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {finePointer && canGoForward ? <ScrollArrow direction="forward" onPress={() => scrollBy(1)} /> : null}
+      </View>
     </View>
+  );
+}
+
+/** A round button over one end of a sideways row that scrolls it. */
+function ScrollArrow({ direction, onPress }: { direction: "back" | "forward"; onPress: () => void }) {
+  const { colors } = useTheme();
+  const back = direction === "back";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={back ? "Scroll back to earlier lenses" : "Scroll to more lenses"}
+      onPress={onPress}
+      testID={back ? "lenses-back" : "lenses-forward"}
+      style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+        styles.scrollArrow,
+        back ? { left: -10 } : { right: -10 },
+        { backgroundColor: hovered ? colors.surfaceAlt : colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 },
+      ]}
+    >
+      <MaterialIcons name={back ? "chevron-left" : "chevron-right"} size={26} color={colors.textStrong} />
+    </Pressable>
   );
 }
 
@@ -479,8 +547,21 @@ const styles = StyleSheet.create({
   },
   suggestion: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   titleRow: { flexDirection: "row", alignItems: "baseline", gap: 12 },
-  lens: { width: 178, minHeight: 104, padding: 12, borderWidth: 1, borderRadius: radius.md, gap: 4 },
+  lens: { width: LENS_WIDTH, minHeight: 104, padding: 12, borderWidth: 1, borderRadius: radius.md, gap: 4 },
   lensTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26 },
+  scrollArrow: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -20,
+    zIndex: 1,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadow("md"),
+  },
   listContent: { alignSelf: "center", paddingBottom: 48 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },

@@ -165,6 +165,17 @@ const CURATED = [
   [11423, "Memories of Murder", 2003, [80, 18, 53], "ko", 132, null, 8.1, 3800, 22, "살인의 추억"],
 ];
 
+// Films reachable only by id (/3/movie/:id), not in discover or search
+// results: some of the films in the app's collections. Same fields as CURATED.
+const LISTED_ONLY = [
+  [17473, "The Room", 2003, [18, 10749], "en", 99, "R", 3.9, 1100, 6],
+  [26914, "Troll 2", 1990, [27, 35, 14], "en", 95, "PG-13", 3.4, 700, 4],
+  [771, "Home Alone", 1990, [35, 10751], "en", 103, "PG", 7.4, 11000, 30],
+  [15789, "A Goofy Movie", 1995, [16, 10751, 35], "en", 78, "G", 7.0, 2000, 12],
+  [346, "Seven Samurai", 1954, [28, 18], "ja", 207, null, 8.5, 3700, 20, "七人の侍"],
+  [18148, "Tokyo Story", 1953, [18], "ja", 136, null, 8.2, 1000, 10, "東京物語"],
+];
+
 // People: [id, name, known_for_department, popularity]
 const PEOPLE = [
   [525, "Christopher Nolan", "Directing", 30],
@@ -314,6 +325,8 @@ const KEYWORD = new Map(KEYWORDS.map(([id, name]) => [id, { id, name }]));
 
 // Companies: [id, name, origin_country, curated movie ids]
 const COMPANIES = [
+  // A namesake with no films, found first, as on TMDB.
+  [293354, "A24", "GB", []],
   [41077, "A24", "US", [376867, 391713, 545611, 530385, 493922]],
   [10342, "Studio Ghibli", "JP", [129, 4935]],
   [174, "Warner Bros. Pictures", "US", [603, 604, 155, 27205, 157336, 1124, 438631, 372754]],
@@ -328,6 +341,10 @@ const COMPANIES = [
   [3172, "Blumhouse Productions", "US", [419430]],
   [9195, "Les Films du Carrosse", "FR", [147]],
   [882, "Toho", "JP", []],
+  [127929, "Searchlight Pictures", "US", []],
+  [43, "Fox Searchlight Pictures", "US", []],
+  [10146, "Focus Features", "US", []],
+  [13184, "Annapurna Pictures", "US", []],
 ];
 const COMPANY = new Map(COMPANIES.map(([id, name, origin_country]) => [id, { id, name, origin_country }]));
 
@@ -401,8 +418,8 @@ function rng(seed) {
   };
 }
 
-function buildMovies() {
-  const movies = CURATED.map(([id, title, year, genre_ids, lang, runtime, cert, vote, votes, popularity, original]) => ({
+function fromTuple([id, title, year, genre_ids, lang, runtime, cert, vote, votes, popularity, original]) {
+  return {
     id,
     title,
     original_title: original || title,
@@ -414,7 +431,11 @@ function buildMovies() {
     vote_average: vote,
     vote_count: votes,
     popularity,
-  }));
+  };
+}
+
+function buildMovies() {
+  const movies = CURATED.map(fromTuple);
   const rand = rng(42);
   let id = 900000;
   for (const a of ADJ) {
@@ -452,8 +473,17 @@ function buildMovies() {
 }
 
 const MOVIES = buildMovies();
-const BY_ID = new Map(MOVIES.map((m) => [m.id, m]));
-for (const m of MOVIES) {
+const LISTED = LISTED_ONLY.map(fromTuple).map((m) => ({
+  ...m,
+  release_date: `${m.year}-06-15`,
+  poster_path: `/p${m.id}.svg`,
+  backdrop_path: `/b${m.id}.svg`,
+  overview: `${m.title} is a ${m.year} film. A mock overview used for automated testing.`,
+}));
+/** Every film, including those only reachable by id. */
+const ALL_MOVIES = [...MOVIES, ...LISTED];
+const BY_ID = new Map(ALL_MOVIES.map((m) => [m.id, m]));
+for (const m of ALL_MOVIES) {
   m.keyword_ids = KEYWORDS.filter(([, , ids]) => ids.includes(m.id)).map(([id]) => id);
   m.company_ids = COMPANIES.filter(([, , , ids]) => ids.includes(m.id)).map(([id]) => id);
   m.origin_country = COUNTRY_OVERRIDES[m.id] || [COUNTRY_BY_LANGUAGE[m.original_language] || (m.id % 5 === 0 ? "GB" : "US")];
@@ -475,7 +505,7 @@ function computeOffers(m, region) {
   const offers = { flatrate: pick("stream", 0.2, 2), free: pick("free", 0.15, 1), ads: pick("ads", 0.2, 2), rent: stores, buy: stores };
   return Object.values(offers).some((list) => list.length) ? offers : null;
 }
-const OFFERS = new Map(MOVIES.map((m) => [m.id, new Map(WATCH_REGIONS.map(([code]) => [code, computeOffers(m, code)]))]));
+const OFFERS = new Map(ALL_MOVIES.map((m) => [m.id, new Map(WATCH_REGIONS.map(([code]) => [code, computeOffers(m, code)]))]));
 
 function providerEntry(id, region) {
   const p = PROVIDER.get(id);
@@ -904,7 +934,7 @@ function startMockTmdb(port = 0) {
   });
 }
 
-module.exports = { startMockTmdb, MOVIES, GENRES, PEOPLE, KEYWORDS, COMPANIES, PROVIDERS, OFFERS };
+module.exports = { startMockTmdb, MOVIES, LISTED, GENRES, PEOPLE, KEYWORDS, COMPANIES, PROVIDERS, OFFERS };
 
 if (require.main === module) {
   const port = Number(process.argv[2] || process.env.MOCK_TMDB_PORT || 4010);

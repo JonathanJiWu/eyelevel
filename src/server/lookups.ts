@@ -70,12 +70,29 @@ export async function getLabels(ids: { people: number[]; keywords: number[]; com
   return labels;
 }
 
-/** The keyword / company whose name is exactly `name` (case-insensitive), if TMDB has one. */
+/** How many films TMDB lists for a theme or studio. */
+async function filmCount(param: "with_keywords" | "with_companies", id: number): Promise<number> {
+  const raw = await tmdbGet<{ total_results?: unknown }>("/discover/movie", { [param]: id, include_adult: false }, TTL.reference);
+  return Number(raw.total_results) || 0;
+}
+
+/**
+ * The result named exactly `name` (case-insensitive), if TMDB has one. TMDB
+ * has namesakes (two studios called "A24", one of them with a single film),
+ * so when several match, the one with the most films wins.
+ */
+async function named<T extends { id: number; name: string }>(results: T[], name: string, param: "with_keywords" | "with_companies"): Promise<T | null> {
+  const exact = results.filter((r) => r.name.toLowerCase() === name.toLowerCase());
+  if (exact.length < 2) return exact[0] ?? null;
+  const counts = await Promise.all(exact.map((r) => filmCount(param, r.id)));
+  return exact[counts.indexOf(Math.max(...counts))];
+}
+
 async function keywordNamed(name: string): Promise<KeywordResult | null> {
-  return (await searchKeywords(name)).find((k) => k.name.toLowerCase() === name.toLowerCase()) ?? null;
+  return named(await searchKeywords(name), name, "with_keywords");
 }
 async function companyNamed(name: string): Promise<CompanyResult | null> {
-  return (await searchCompanies(name)).find((c) => c.name.toLowerCase() === name.toLowerCase()) ?? null;
+  return named(await searchCompanies(name), name, "with_companies");
 }
 
 let curated: { value: { lenses: Lens[]; suggestions: FilterSuggestions }; expiresAt: number } | null = null;
@@ -89,8 +106,9 @@ export function __resetCurated() {
 
 /**
  * Curated lenses and suggestions, with theme and studio names resolved to
- * TMDB ids. Anything TMDB doesn't know (by exact name) is left out. Cached
- * for a day; failures are not cached.
+ * TMDB ids. Anything TMDB doesn't know (by exact name) is left out, and so is
+ * a lens any of whose names TMDB doesn't know. Cached for a day; failures are
+ * not cached.
  */
 export async function getCurated(): Promise<{ lenses: Lens[]; suggestions: FilterSuggestions }> {
   if (curated && curated.expiresAt > Date.now()) return curated.value;
