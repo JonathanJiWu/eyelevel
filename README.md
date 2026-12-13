@@ -101,7 +101,7 @@ Project layout:
 
 **Security.**
 
-- Pages are served with a strict Content-Security-Policy: scripts only from the site itself, images only from the TMDB image CDN, and network access only to the API and Firebase.
+- Pages are served with a strict Content-Security-Policy: scripts only from the site itself and Google's sign-in loader, images only from the TMDB image CDN, and network access only to the API, Firebase and Google sign-in (plus the one-pixel image Google's libraries load to check the connection).
 - The API is rate limited per visitor: in each server instance, and optionally across all instances through Upstash Redis.
 - Optional Firebase App Check proves that requests come from the real site.
 - Secrets live only in the server's environment and are never committed.

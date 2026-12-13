@@ -26,6 +26,12 @@ const fs = require("fs");
 const path = require("path");
 
 const MANIFEST = path.join("_eyelevel", "csp.json");
+/**
+ * After a network error, Google's client libraries check the connection by
+ * loading this 1×1 image: Firestore's channel as an image, Google's sign-in
+ * scripts with fetch. Only this one file is allowed, not the whole site.
+ */
+const GOOGLE_CONNECTIVITY_CHECK = "https://www.google.com/images/cleardot.gif";
 
 function originOf(url) {
   try {
@@ -78,8 +84,9 @@ function buildDirectives(env, serverDir) {
     "https://firestore.googleapis.com",
     "https://identitytoolkit.googleapis.com",
     "https://securetoken.googleapis.com",
+    GOOGLE_CONNECTIVITY_CHECK,
   ];
-  const img = ["'self'", "data:", "blob:", originOf(env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || "https://image.tmdb.org/t/p")];
+  const img = ["'self'", "data:", "blob:", originOf(env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || "https://image.tmdb.org/t/p"), GOOGLE_CONNECTIVITY_CHECK];
   const frame = [];
   const emulators = env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === "true";
   const emulatorHost = env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || "127.0.0.1";

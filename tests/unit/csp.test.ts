@@ -37,13 +37,17 @@ describe("buildDirectives", () => {
     const d = csp.buildDirectives({ EXPO_PUBLIC_SIGN_IN_PROVIDERS: "none" }, dir);
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE)]);
     expect(d["script-src"].join(" ")).not.toMatch(/unsafe-(inline|eval)/);
-    expect(d["img-src"]).toEqual(["'self'", "data:", "blob:", "https://image.tmdb.org"]);
+    // Google's connectivity check after a network error: that one file, not all of google.com.
+    const cleardot = "https://www.google.com/images/cleardot.gif";
+    expect(d["img-src"]).toEqual(["'self'", "data:", "blob:", "https://image.tmdb.org", cleardot]);
     expect(d["connect-src"]).toEqual([
       "'self'",
       "https://firestore.googleapis.com",
       "https://identitytoolkit.googleapis.com",
       "https://securetoken.googleapis.com",
+      cleardot,
     ]);
+    expect([...d["img-src"], ...d["connect-src"]]).not.toContain("https://www.google.com");
     expect(d["frame-src"]).toEqual(["'none'"]);
     expect(d["object-src"]).toEqual(["'none'"]);
     expect(d["frame-ancestors"]).toEqual(["'self'"]);
