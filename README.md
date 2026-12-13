@@ -8,7 +8,7 @@
 
 Free in any browser, on a phone or a computer. Browse and search without an account; sign up to keep watchlists, rate films and compare with friends.
 
-<a href="https://eyelevel-pi.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.jpg"><img src="docs/screenshots/discover-light.jpg" width="560" alt="eyelevel's Discover page on a computer: a search bar, a row of lenses such as Hidden gems, The canon, Neo-noir and Film noir, and a grid of films now showing"></picture></a>
+<a href="https://eyelevel-pi.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.jpg"><img src="docs/screenshots/discover-light.jpg" width="560" alt="eyelevel's Discover page on a computer: a search bar, a slim row of three Editor's Choice lists (World War II in Cinema; Lost Money, Won Hearts; The Non-English 25), a row of lenses such as Hidden gems, The canon and Neo-noir, and a grid of films now showing"></picture></a>
 <a href="https://eyelevel-pi.vercel.app/movie/27205"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/movie-dark.jpg"><img src="docs/screenshots/movie-light.jpg" width="206" alt="A movie page on a phone: Inception's backdrop, poster, tagline, year, rating, runtime and TMDB score"></picture></a>
 
 [![CI](https://github.com/JonathanJiWu/eyelevel/actions/workflows/ci.yml/badge.svg)](https://github.com/JonathanJiWu/eyelevel/actions/workflows/ci.yml)
