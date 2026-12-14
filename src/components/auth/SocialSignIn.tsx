@@ -12,7 +12,7 @@ import { friendlyError } from "@/src/lib/errors";
 import { spacing } from "@/src/theme/colors";
 
 /**
- * "Continue with Google / GitHub / Facebook" for the sign-in and sign-up pages
+ * "Continue with Google / GitHub / Facebook / X" for the sign-in and sign-up pages
  * (web only; which ones comes from EXPO_PUBLIC_SIGN_IN_PROVIDERS). Signing in
  * creates the eyelevel account on first use, then returns to `redirect`. The
  * page keeps its own form in step through `onBusyChange` and shows errors from

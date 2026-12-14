@@ -37,7 +37,7 @@ describe("createAuth (web)", () => {
   });
 
   it("installs the popup/redirect resolver when any sign-in provider is on", () => {
-    for (const providers of [["google"], ["github"], ["google", "github", "facebook"]] as SignInProvider[][]) {
+    for (const providers of [["google"], ["github"], ["x"], ["google", "github", "facebook", "x"]] as SignInProvider[][]) {
       expect(authOptions(providers)).toEqual({ persistence, popupRedirectResolver: "browserPopupRedirectResolver" });
     }
   });

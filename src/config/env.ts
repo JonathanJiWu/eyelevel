@@ -38,19 +38,23 @@ export const tmdbImageBaseUrl = (process.env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || 
   "",
 );
 
-export type SignInProvider = "google" | "github" | "facebook";
-const KNOWN_PROVIDERS: readonly SignInProvider[] = ["google", "github", "facebook"];
+export type SignInProvider = "google" | "github" | "facebook" | "x";
+const KNOWN_PROVIDERS: readonly SignInProvider[] = ["google", "github", "facebook", "x"];
 
 /**
  * Sign-in options offered on the web besides email and password, from
- * EXPO_PUBLIC_SIGN_IN_PROVIDERS: a comma-separated list of google, github and
- * facebook (always shown in that order). Unset or blank means Google only;
- * "none" means email and password only. Each one must also be enabled under
- * Firebase Auth → Sign-in method. server/csp.js reads the same variable the same way.
+ * EXPO_PUBLIC_SIGN_IN_PROVIDERS: a comma-separated list of google, github,
+ * facebook and x (always shown in that order; twitter also means x). Unset or
+ * blank means Google only; "none" means email and password only. Each one must
+ * also be enabled under Firebase Auth → Sign-in method (X is listed there as
+ * Twitter). server/csp.js reads the same variable the same way.
  */
 export function parseSignInProviders(value: string | undefined): SignInProvider[] {
   if (value === undefined || value.trim() === "") return ["google"];
-  const wanted = value.toLowerCase().split(/[\s,]+/);
+  const wanted = value
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((name) => (name === "twitter" ? "x" : name));
   return KNOWN_PROVIDERS.filter((provider) => wanted.includes(provider));
 }
 

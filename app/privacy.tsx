@@ -7,12 +7,13 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 11, 2026";
+const UPDATED = "December 14, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
  * and how to delete it. Its URL is also the privacy policy and data deletion
- * instructions URL for the Facebook sign-in app (see DEPLOYMENT.md).
+ * instructions URL for the Facebook sign-in app, and the privacy policy URL
+ * for the X one (see DEPLOYMENT.md).
  */
 export default function PrivacyScreen() {
   const { colors } = useTheme();
@@ -34,9 +35,10 @@ export default function PrivacyScreen() {
 
       <Section title="What eyelevel stores">
         <Item>
-          <B>Your account:</B> your email address and how you sign in: a password, or a Google, GitHub or Facebook account. Passwords go straight to
-          Firebase Authentication, which keeps them hashed; eyelevel’s database never holds them. If you sign in with Google, GitHub or Facebook, that
-          service shares your name, email address and profile picture for the sign-in.
+          <B>Your account:</B> your email address and how you sign in: a password, or a Google, GitHub, Facebook or X account. Passwords go straight
+          to Firebase Authentication, which keeps them hashed; eyelevel’s database never holds them. If you sign in with Google, GitHub, Facebook or
+          X, that service shares your name, email address and profile picture for the sign-in. X also shares your username, and Facebook and X share
+          your email address only if they have one for you.
         </Item>
         <Item>
           <B>Your profile:</B> display name, username, bio and avatar colour, and whether people can find you and send you friend requests.
@@ -78,7 +80,7 @@ export default function PrivacyScreen() {
           asks them for films, never with your account details. Posters load straight from TMDB’s image servers.
         </Item>
         <Item>
-          <B>Google, GitHub and Facebook</B>, only if you choose to sign in with them.
+          <B>Google, GitHub, Facebook and X</B>, only if you choose to sign in with them.
         </Item>
         <Item>eyelevel shows no ads, uses no analytics or tracking scripts, and doesn’t sell or share your data.</Item>
       </Section>
@@ -104,11 +106,11 @@ export default function PrivacyScreen() {
           <Link href="/forgot-password" style={link}>
             reset your password
           </Link>{" "}
-          or sign in with the same Google, GitHub or Facebook account, then delete your account.
+          or sign in with the same Google, GitHub, Facebook or X account, then delete your account.
         </Item>
         <Item>
-          Removing eyelevel in your Google, GitHub or Facebook settings stops future sign-ins with it but doesn’t delete your eyelevel data. Delete your
-          account here first.
+          Removing eyelevel in your Google, GitHub, Facebook or X settings stops future sign-ins with it but doesn’t delete your eyelevel data. Delete
+          your account here first.
         </Item>
       </Section>
 

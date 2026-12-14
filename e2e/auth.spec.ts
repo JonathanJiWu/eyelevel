@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import { AUTH_EMULATOR, expect, newPage, oobCodes, register, signedOutHeader, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
-type Provider = "google" | "github" | "facebook";
+type Provider = "google" | "github" | "facebook" | "x";
 
 /**
  * Runs `open` (by default: clicks "Continue with <provider>") and returns the
- * Auth emulator's sign-in window, which stands in for Google, GitHub and Facebook.
+ * Auth emulator's sign-in window, which stands in for Google, GitHub, Facebook and X.
  */
 async function providerWindow(page: Page, provider: Provider, open = () => page.getByTestId(`${provider}-sign-in`).click()) {
   const [popup] = await Promise.all([page.waitForEvent("popup"), open()]);
@@ -13,22 +13,28 @@ async function providerWindow(page: Page, provider: Provider, open = () => page.
   return popup;
 }
 
+/** In the emulator's X window, this email address stands for an X account that shares none. */
+const NO_EMAIL = "nobody@no-email.invalid";
+
 /**
- * Makes the emulator's GitHub and Facebook sign-in windows behave like the real ones.
+ * Makes the emulator's GitHub, Facebook and X sign-in windows behave like the real ones.
  *
- * In production Firebase doesn't treat GitHub or Facebook as proof that someone owns
- * an email address, so when that address already has an account it refuses the
+ * In production Firebase doesn't treat GitHub, Facebook or X as proof that someone
+ * owns an email address, so when that address already has an account it refuses the
  * sign-in and asks for the usual one first. The emulator's window marks every
  * address as verified, which makes it quietly sign in to the existing account
  * instead. It also returns only an ID token, while the real sites return an access
- * token, which is what the app keeps to connect the provider later.
+ * token (X, on OAuth 1.0, a token secret too), which is what the app keeps to
+ * connect the provider later. And X shares an email address only if it has one and
+ * the X app may ask for it, while the emulator's window always needs one: with
+ * NO_EMAIL it leaves the address out.
  */
 async function useRealProviderRules(page: Page) {
   await page.context().route(`${AUTH_EMULATOR}/emulator/auth/handler?**`, async (route) => {
     const provider = new URL(route.request().url()).searchParams.get("providerId");
     const response = await route.fetch();
     let body = await response.text();
-    if (provider === "github.com" || provider === "facebook.com") {
+    if (provider === "github.com" || provider === "facebook.com" || provider === "twitter.com") {
       const unverified = body.replace("email_verified: true,", "email_verified: false,");
       const withAccessToken = unverified.replace(
         "url += '&id_token=' + urlEncodedIdToken;",
@@ -39,7 +45,19 @@ async function useRealProviderRules(page: Page) {
       expect(withAccessToken, "emulator sign-in window changed").not.toBe(unverified);
       body = withAccessToken;
     }
+    if (provider === "twitter.com") {
+      const emailOptional = body.replace("if (email) claims.email = email;", `if (email && email !== "${NO_EMAIL}") claims.email = email;`);
+      expect(emailOptional, "emulator sign-in window changed").not.toBe(body);
+      body = emailOptional;
+    }
     await route.fulfill({ response, body });
+  });
+  await page.context().route(`${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?**`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const response = await route.fetch();
+    const json = (await response.json().catch(() => null)) as { providerId?: string; oauthAccessToken?: string; oauthTokenSecret?: string } | null;
+    if (json?.providerId !== "twitter.com" || !json.oauthAccessToken) return route.fulfill({ response });
+    await route.fulfill({ response, json: { ...json, oauthTokenSecret: "emulator-token-secret" } });
   });
 }
 
@@ -209,7 +227,7 @@ test.describe("authentication", () => {
     const name = `Gina ${stamp.slice(-4)}`;
 
     await page.goto("/register");
-    for (const provider of ["google", "github", "facebook"]) await expect(page.getByTestId(`${provider}-sign-in`)).toBeVisible();
+    for (const provider of ["google", "github", "facebook", "x"]) await expect(page.getByTestId(`${provider}-sign-in`)).toBeVisible();
 
     // First sign-in: add a new Google account in the emulator's sign-in window.
     await page.goto("/login");
@@ -292,6 +310,56 @@ test.describe("authentication", () => {
     await page.getByTestId("delete-confirm-text").fill("DELETE");
     popup = await providerWindow(page, "facebook", () => page.getByTestId("confirm-delete-account").click());
     await popup.getByText(fbEmail).click();
+    await expect(signedOutHeader(page)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("X signs in too, with or without an email address; one whose email already has an account is connected after the usual sign-in", async ({
+    page,
+  }) => {
+    const errors = trackErrors(page);
+    await useRealProviderRules(page);
+    const user = uniqueUser("xan");
+    await register(page, user);
+    await signOut(page);
+
+    // X with the same email can't sign in on its own; signing in the usual way connects it.
+    await page.goto("/login");
+    let popup = await providerWindow(page, "x");
+    await addProviderAccount(popup, user.email, "Xan on X");
+    await expect(page.getByText("You already have an eyelevel account with this email.", { exact: false })).toBeVisible();
+    await page.getByTestId("login-email").fill(user.email);
+    await page.getByTestId("login-password").fill(user.password);
+    await page.getByTestId("login-submit").click();
+    await expect(toast(page)).toContainText("X is now connected to your account");
+    await page.goto("/profile");
+    await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with your password or X.");
+
+    // From now on X signs straight in to the same account.
+    await signOut(page);
+    await page.goto("/login");
+    popup = await providerWindow(page, "x");
+    await popup.getByText(user.email).click();
+    await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
+    await page.goto("/profile");
+    await expect(page.getByTestId("profile-username")).toHaveText(`@${user.username}`);
+    await signOut(page);
+
+    // An X account that shares no email address gets an account without one; deleting it is confirmed with X.
+    const name = `Xia ${Date.now().toString(36).slice(-5)}`;
+    await page.goto("/register");
+    popup = await providerWindow(page, "x");
+    await addProviderAccount(popup, NO_EMAIL, name);
+    await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
+    await page.goto("/profile");
+    await expect(page.getByTestId("profile-name")).toHaveText(name);
+    await expect(page.getByTestId("profile-email")).toHaveCount(0);
+    await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with X.");
+    await page.getByTestId("delete-account").click();
+    await expect(page.getByText("You’ll confirm with X in a pop-up window.")).toBeVisible();
+    await page.getByTestId("delete-confirm-text").fill("DELETE");
+    popup = await providerWindow(page, "x", () => page.getByTestId("confirm-delete-account").click());
+    await popup.getByText(name).click();
     await expect(signedOutHeader(page)).toBeVisible();
     expect(errors).toEqual([]);
   });

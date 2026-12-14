@@ -59,20 +59,25 @@ describe("buildDirectives", () => {
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE), "https://apis.google.com"]);
     expect(d["frame-src"]).toEqual(["https://example-project.firebaseapp.com", "https://accounts.google.com"]);
     expect(d["connect-src"]).toEqual(expect.arrayContaining(["https://www.googleapis.com", "https://apis.google.com"]));
-    const others = csp.buildDirectives({ ...authDomain, EXPO_PUBLIC_SIGN_IN_PROVIDERS: "github,facebook" }, dir);
-    expect(others["script-src"]).toContain("https://apis.google.com");
-    expect(others["frame-src"]).toEqual(["https://example-project.firebaseapp.com"]);
+    for (const providers of ["github,facebook", "x"]) {
+      const others = csp.buildDirectives({ ...authDomain, EXPO_PUBLIC_SIGN_IN_PROVIDERS: providers }, dir);
+      expect(others["script-src"]).toContain("https://apis.google.com");
+      expect(others["frame-src"]).toEqual(["https://example-project.firebaseapp.com"]);
+    }
   });
 
   it("reads the sign-in providers like the app does", () => {
     expect(csp.signInProviders(undefined)).toEqual(["google"]);
     expect(csp.signInProviders("facebook, GitHub google")).toEqual(["google", "github", "facebook"]);
     expect(csp.signInProviders("github")).toEqual(["github"]);
+    // X keeps its old name in Firebase, so either name works.
+    expect(csp.signInProviders("x,google")).toEqual(["google", "x"]);
+    expect(csp.signInProviders("Twitter")).toEqual(["x"]);
     expect(csp.signInProviders("none")).toEqual([]);
     // A blank value (e.g. an empty Docker build argument) counts as unset.
     expect(csp.signInProviders("")).toEqual(["google"]);
     expect(csp.signInProviders("  ")).toEqual(["google"]);
-    for (const value of [undefined, "facebook, GitHub google", "github", "none", "", " ", "twitter,facebook"]) {
+    for (const value of [undefined, "facebook, GitHub google", "github", "none", "", " ", "twitter,facebook", "x github", "xx,twitters"]) {
       expect(csp.signInProviders(value)).toEqual(parseSignInProviders(value));
     }
   });
