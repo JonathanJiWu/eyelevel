@@ -67,7 +67,12 @@ describe("computeSharedIndex (what friends can see)", () => {
 });
 
 describe("watchlist comparison", () => {
-  const me = participantFromLibrary("me", "Me", [entry(1, ["l"]), entry(2, ["l"]), entry(3, [], { watched: true, rating: 5 }), entry(4, ["l"], { rating: 3 })]);
+  const me = participantFromLibrary(
+    "me",
+    "Me",
+    [entry(1, ["l"]), entry(2, ["l"]), entry(3, [], { watched: true, rating: 5 }), entry(4, ["l"], { rating: 3 }), entry(5, ["secret"])],
+    [list("l", "friends"), list("secret", "private")],
+  );
   const alexIndex = computeSharedIndex(
     [list("a", "friends")],
     [entry(1, ["a"]), entry(4, ["a"], { rating: 5 }), entry(5, ["a"]), entry(3, [], { watched: true })],
@@ -79,6 +84,7 @@ describe("watchlist comparison", () => {
 
   it("finds movies both people want to watch and the differences", () => {
     const result = compareParticipants([me, alex]);
+    // Film 5 is only in my private list: it counts as Alex's alone, as it does on Alex's screen.
     expect(result.everyone.map((m) => m.movieId).sort()).toEqual([1, 4]);
     expect(result.onlyMine.map((m) => m.movieId)).toEqual([2]);
     expect(result.onlyTheirs.map((m) => m.movieId)).toEqual([5]);

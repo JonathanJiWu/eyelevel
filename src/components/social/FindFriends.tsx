@@ -201,7 +201,7 @@ export function FindFriends() {
           <AppText variant="title" accessibilityRole="header">
             Find friends you know
           </AppText>
-          <AppText variant="muted">See who&apos;s already here, or invite them to compare watchlists with you.</AppText>
+          <AppText variant="muted">See who&apos;s already here, or invite them to find films to watch together.</AppText>
         </View>
 
         {undecided && ready ? (

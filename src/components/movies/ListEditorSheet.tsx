@@ -103,8 +103,8 @@ function ListEditorForm({ title, initial, submitLabel, onSubmit, onClose }: List
       </ChipRow>
       <AppText variant="caption">
         {visibility === "friends"
-          ? "Your friends can see this list and compare it with theirs."
-          : "Private lists are never shared or included in comparisons."}
+          ? "Your friends can see this list, and its films count when you watch together."
+          : "Only you can see this list. It's never shared, and it doesn't count in Watch together."}
       </AppText>
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </Sheet>

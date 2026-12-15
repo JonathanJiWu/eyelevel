@@ -4,9 +4,10 @@
  *
  *   npm run verify:deploy -- https://your-domain.example
  *
- * Health and TMDB configuration, pages (Editor's Choice included), movie data, cinephile filters,
- * where-to-watch availability, security headers, static asset caching, the 404 page, and whether the
- * client bundle carries the Firebase configuration. Exits with status 1 if a required check fails.
+ * Health and TMDB configuration, pages (Watch together and Editor's Choice included), movie data,
+ * cinephile filters, where-to-watch availability, Watch together's lookups, security headers, static
+ * asset caching, the 404 page, and whether the client bundle carries the Firebase configuration.
+ * Exits with status 1 if a required check fails.
  */
 const target = process.argv[2];
 if (!target || !/^https?:\/\//.test(target)) {
@@ -88,6 +89,19 @@ function expect(condition, message) {
     return `${providers.body.providers.length} US services; Inception: ${count} offers; ${streaming.body.totalResults.toLocaleString()} films on ${providers.body.providers[0].name}`;
   });
 
+  await check("Watch together (film facts, suggestions for a group, filmographies)", async () => {
+    const facts = await json("/api/movies/facts?ids=27205,157336");
+    const inception = facts.body.facts["27205"];
+    expect(inception && inception.title, "no facts for Inception");
+    expect(inception.runtime > 0 && inception.genreIds.length > 0, "Inception's facts have no running time or genres");
+    const suggestions = await json("/api/movies/recommendations?ids=27205,157336");
+    expect(suggestions.body.results.length > 0, "no suggestions for Inception and Interstellar");
+    expect(suggestions.body.results.every((m) => m.because.length > 0), "suggestions don't say which films led to them");
+    const films = await json("/api/people/525/films?role=director");
+    expect(films.body.ids.includes(27205), "Christopher Nolan's films as director don't include Inception");
+    return `Inception: ${inception.runtime} min; ${suggestions.body.results.length} suggestions; ${films.body.ids.length} films directed by Nolan`;
+  });
+
   await check("Home page", async () => {
     const response = await get("/");
     expect(response.status === 200, `HTTP ${response.status}`);
@@ -110,8 +124,8 @@ function expect(condition, message) {
     return "CSP, nosniff, referrer policy" + (base.startsWith("https://") ? ", HSTS" : "");
   });
 
-  await check("Pages and routing (movie page, Editor's Choice, sign-in, privacy, 404)", async () => {
-    for (const path of ["/movie/27205", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register", "/privacy"]) {
+  await check("Pages and routing (movie page, Watch together, Editor's Choice, sign-in, privacy, 404)", async () => {
+    for (const path of ["/movie/27205", "/together", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register", "/privacy"]) {
       const response = await get(path);
       expect(response.status === 200, `${path} returned HTTP ${response.status}`);
     }

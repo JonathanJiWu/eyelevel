@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Retakes the README screenshots from a deployed site, in light and dark:
+ * Retakes the Discover and movie page screenshots in the README from a
+ * deployed site, in light and dark (scripts/together-screenshots.js takes the
+ * Watch together ones):
  *
  *   node scripts/readme-screenshots.js [https://eyelevel-pi.vercel.app]
  *

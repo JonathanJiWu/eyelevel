@@ -61,6 +61,12 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await alice.page.goto("/friends?view=people");
   await expect(alice.page.getByTestId("friends-list")).toContainText(bob.user.displayName);
   await expect(alice.page.getByTestId("friends-list")).toContainText("1 film you both want");
+  // Alice sees the match Bob will see: her private list counts on neither screen.
+  await alice.page.getByTestId(`together-with-${bob.user.username}`).click();
+  await expect(alice.page.getByTestId("match-score")).toHaveText("33% match");
+  await alice.page.getByTestId("together-views").getByRole("tab", { name: /^Only you/ }).click();
+  await expect(alice.page.getByTestId("together-results")).toContainText("Interstellar");
+  await expect(alice.page.getByTestId("together-results")).not.toContainText("The Matrix");
 
   // Bob sees Alice's friends-visible list, never the private one.
   await bob.page.goto("/friends?view=people");

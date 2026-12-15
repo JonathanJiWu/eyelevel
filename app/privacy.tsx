@@ -63,6 +63,10 @@ export default function PrivacyScreen() {
         </Item>
         <Item>Lists you mark “Friends” are visible to your friends. Private lists are visible only to you.</Item>
         <Item>
+          Watch together matches lists marked “Friends” (private lists never count, yours included) and what your friends have watched and rated, if
+          they share that. The matching happens on your device, and nothing new is stored.
+        </Item>
+        <Item>
           Your friends can also see which films you’ve watched and how you rated them, unless you turn that off in your privacy settings. Your activity
           history is visible only to you.
         </Item>

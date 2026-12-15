@@ -177,7 +177,7 @@ Then check by hand what needs a person (and email):
 4. In your profile, pick your country and a few streaming services. A movie page lists them under *Where to watch*, and *On my services* on Discover shows only films on them. A "Missing or insufficient permissions" error when saving services means the Firestore rules are older than the app: publish them (section 1.2).
 5. Editor's Choice: as an editor (section 1.4), publish a list from `/editor`. Signed out in a private window, it appears at the top of Discover and in the Editor's Choice tab, and its page opens.
 6. Request a password reset — the email arrives.
-7. With a second account: send a friend request, accept it, open the friend's profile, compare watchlists.
+7. With a second account: send a friend request, accept it, and open Watch together with them.
 8. Finding friends: on one account (with a verified email address, e.g. a Google account), turn on *Let friends find me* (Profile → Privacy). From the other, Friends → *Find friends you know* → *By email address* with that address finds them. *Invite friends* gives a link that, in a private window, opens a welcome page and leads to the inviter's profile after signing up.
 9. Open the browser console on a few pages: there must be no "Refused to load / connect" messages from the Content-Security-Policy. To try a policy change safely, deploy with `CSP_REPORT_ONLY=true` first.
 

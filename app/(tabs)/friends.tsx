@@ -28,7 +28,7 @@ import { spacing } from "@/src/theme/colors";
 export default function FriendsScreen() {
   return (
     <ScrollScreen testID="friends-screen">
-      <RequireAccount icon="group" title="Watch with friends" message="Sign in to add friends, see what they want to watch and compare watchlists.">
+      <RequireAccount icon="group" title="Watch with friends" message="Sign in to add friends, see what they want to watch and find the films you all want.">
         <FriendsContent />
       </RequireAccount>
     </ScrollScreen>
@@ -80,7 +80,10 @@ function People() {
   const { user, profile } = useAuth();
   const router = useRouter();
 
-  const me = useMemo(() => participantFromLibrary(user?.uid ?? "", profile?.displayName ?? "You", library.library), [user, profile, library.library]);
+  const me = useMemo(
+    () => participantFromLibrary(user?.uid ?? "", profile?.displayName ?? "You", library.library, library.lists),
+    [user, profile, library.library, library.lists],
+  );
   const overlap = (uid: string) => {
     const f = social.friend(uid);
     if (!f?.index) return null;

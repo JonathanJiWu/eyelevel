@@ -63,10 +63,10 @@ function UserContent() {
   const comparison = useMemo(() => {
     if (!friend?.index || !user) return null;
     return compareParticipants([
-      participantFromLibrary(user.uid, myProfile?.displayName ?? "You", library.library),
+      participantFromLibrary(user.uid, myProfile?.displayName ?? "You", library.library, library.lists),
       participantFromSharedIndex(friend.uid, friend.profile?.displayName ?? "Friend", friend.index),
     ]);
-  }, [friend, user, myProfile, library.library]);
+  }, [friend, user, myProfile, library.library, library.lists]);
 
   if (uid && uid === user?.uid) return <Redirect href="/profile" />;
   if (error) return <ErrorState message={error} />;

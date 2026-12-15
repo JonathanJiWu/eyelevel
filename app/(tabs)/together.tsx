@@ -201,7 +201,7 @@ function TogetherContent() {
       return;
     }
     if (!library.ready || social.friends.some((f) => !f.indexLoaded)) return;
-    const me = participantFromLibrary(uid, "You", library.library);
+    const me = participantFromLibrary(uid, "You", library.library, library.lists);
     let best = social.friends[0];
     let bestCount = -1;
     for (const friend of social.friends) {
@@ -209,7 +209,7 @@ function TogetherContent() {
       if (count > bestCount) [best, bestCount] = [friend, count];
     }
     setSelected([best.uid]);
-  }, [selected, params.with, social.ready, social.friends, recent.loaded, recent.groups, friendsById, library.ready, library.library, uid]);
+  }, [selected, params.with, social.ready, social.friends, recent.loaded, recent.groups, friendsById, library.ready, library.library, library.lists, uid]);
 
   const chosen = useMemo(() => (selected ?? []).map((id) => friendsById.get(id)).filter((f): f is FriendInfo => !!f), [selected, friendsById]);
   const chosenKey = chosen.map((f) => f.uid).join(",");
@@ -235,8 +235,8 @@ function TogetherContent() {
   }, [rememberChosen, recent.loaded]);
 
   const participants = useMemo(
-    () => [participantFromLibrary(uid, "You", library.library), ...matched.map((f) => participantFromSharedIndex(f.uid, displayName(f), f.index))],
-    [uid, library.library, matched],
+    () => [participantFromLibrary(uid, "You", library.library, library.lists), ...matched.map((f) => participantFromSharedIndex(f.uid, displayName(f), f.index))],
+    [uid, library.library, library.lists, matched],
   );
   const group = useMemo(() => buildGroup(participants), [participants]);
   const names = useMemo(() => new Map<string, string>([[uid, "You"], ...matched.map((f): [string, string] => [f.uid, displayName(f)])]), [uid, matched]);
@@ -394,7 +394,7 @@ function TogetherContent() {
       case "some":
         return { title: "No overlaps yet", message: "Films two or more of you want show up here.", action: null };
       case "mine":
-        return { title: "Nothing only you want", message: "Everything on your lists, someone here wants too.", action: null };
+        return { title: "Nothing only you want", message: "Everything on your lists, someone here wants too. (Private lists don’t count here.)", action: null };
       case "theirs":
         return { title: pair ? `Nothing new from ${friendNames[0]}` : "Nothing new from your friends", message: "You already have everything they want on your lists.", action: null };
       case "seen":
@@ -679,7 +679,10 @@ function TogetherContent() {
                     onPress={() => openMovie(m.id)}
                     saved={library.isSaved(m.id)}
                     busy={savingId === m.id}
-                    onQuickAdd={() => void quickSave(snapshotFromMovie(m))}
+                    onQuickAdd={() => {
+                      rememberChosen();
+                      void quickSave(snapshotFromMovie(m));
+                    }}
                     footnote={group.byId.get(m.because[0]) ? `Like ${group.byId.get(m.because[0])!.title}` : undefined}
                     extra={showStreaming ? <StreamingBadge offers={recOffers.values.get(m.id)} services={streaming.services} /> : null}
                   />

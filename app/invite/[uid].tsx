@@ -42,8 +42,8 @@ export default function InviteScreen() {
             Watch with friends on eyelevel
           </AppText>
           <AppText variant="muted">
-            A friend invited you to eyelevel, where friends share watchlists, compare what they want to watch and see what each other has been
-            watching. Create an account to see who invited you and add them as a friend.
+            A friend invited you to eyelevel, where friends line up their watchlists to find the films they all want to watch, and see what each
+            other has been watching. Create an account to see who invited you and add them as a friend.
           </AppText>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
             <Button title="Create account" onPress={() => router.push({ pathname: "/register", params: { redirect } })} testID="invite-register" />

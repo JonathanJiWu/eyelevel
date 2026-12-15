@@ -2,7 +2,7 @@
  * Watchlist cross-referencing between the current user and friends.
  * Works only on data each participant has chosen to share.
  */
-import type { LibraryEntry, SharedIndexData } from "@/src/data/types";
+import type { LibraryEntry, SharedIndexData, Watchlist } from "@/src/data/types";
 
 export interface ParticipantMovie {
   title: string;
@@ -31,7 +31,14 @@ export interface OverlapMovie {
   ratings: Record<string, number>;
 }
 
-export function participantFromLibrary(uid: string, name: string, library: LibraryEntry[]): Participant {
+/**
+ * You, as your friends see you: a film counts as one you want only if it's in
+ * a list your friends can see, just as theirs come from their shared index.
+ * So everyone sees the same matches, and private lists never count. What
+ * you've watched and how you rated it count on your own screen.
+ */
+export function participantFromLibrary(uid: string, name: string, library: LibraryEntry[], lists: readonly Pick<Watchlist, "id" | "visibility">[]): Participant {
+  const shared = new Set(lists.filter((l) => l.visibility === "friends").map((l) => l.id));
   const movies = new Map<number, ParticipantMovie>();
   for (const entry of library) {
     movies.set(entry.movieId, {
@@ -39,7 +46,7 @@ export function participantFromLibrary(uid: string, name: string, library: Libra
       posterPath: entry.posterPath,
       year: entry.year,
       genreIds: entry.genreIds,
-      saved: entry.listIds.length > 0,
+      saved: entry.listIds.some((id) => shared.has(id)),
       watched: entry.watched,
       rating: entry.rating,
     });
