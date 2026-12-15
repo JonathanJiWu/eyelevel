@@ -26,10 +26,14 @@ export interface MovieCardProps {
   onQuickAdd?: () => void;
   /** Optional line under the title, e.g. "Saved by 3 friends". */
   footnote?: string;
+  /** Shown after the year, e.g. a running time: "2010 · 2h 28m". */
+  detail?: string;
+  /** More under the footnote, e.g. where it streams. */
+  extra?: React.ReactNode;
   badge?: React.ReactNode;
 }
 
-function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnote, badge }: MovieCardProps) {
+function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnote, detail, extra, badge }: MovieCardProps) {
   const { colors } = useTheme();
   return (
     <View style={{ width }} testID={`movie-card-${movie.id}`}>
@@ -51,12 +55,16 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
         <AppText numberOfLines={2} style={[styles.title, { color: colors.textStrong }]}>
           {movie.title}
         </AppText>
-        <AppText variant="caption">{movie.year ?? "—"}</AppText>
+        <AppText variant="caption">
+          {movie.year ?? "—"}
+          {detail ? ` · ${detail}` : ""}
+        </AppText>
         {footnote ? (
           <AppText variant="caption" color={colors.primary} numberOfLines={1}>
             {footnote}
           </AppText>
         ) : null}
+        {extra}
       </LinkPressable>
       {onQuickAdd ? (
         <Pressable

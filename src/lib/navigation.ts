@@ -2,7 +2,7 @@ import { useNavigationContainerRef, useRouter } from "expo-router";
 import { useMemo } from "react";
 
 /** The tabs, by path. */
-export type TabPath = "/" | "/editors-choice" | "/lists" | "/friends" | "/profile";
+export type TabPath = "/" | "/together" | "/lists" | "/friends" | "/profile";
 
 /** The route of the tab navigator in the app's root stack. */
 const TABS = "(tabs)";

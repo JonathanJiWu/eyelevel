@@ -60,7 +60,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   // Alice's friends list updates in real time.
   await alice.page.goto("/friends?view=people");
   await expect(alice.page.getByTestId("friends-list")).toContainText(bob.user.displayName);
-  await expect(alice.page.getByTestId("friends-list")).toContainText("1 movie in common");
+  await expect(alice.page.getByTestId("friends-list")).toContainText("1 film you both want");
 
   // Bob sees Alice's friends-visible list, never the private one.
   await bob.page.goto("/friends?view=people");
@@ -72,33 +72,40 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await expect(bob.page.getByTestId("shared-list")).toContainText("Inception");
   await expect(bob.page.getByTestId("shared-list")).toContainText("Interstellar");
   await expect(bob.page.getByTestId("shared-list")).not.toContainText("The Matrix");
-  // The owner's name links to their profile, and the taste match to the comparison.
+  // The owner's name links to their profile, and the taste match to Watch together.
   await bob.page.getByTestId("shared-list-owner").click();
   await expect(bob.page).toHaveURL(/\/user\/[^/]+$/);
   await visible(bob.page.getByTestId("taste-match-link")).click();
-  await expect(bob.page).toHaveURL(/\/compare\?with=/);
+  await expect(bob.page).toHaveURL(/\/together\?with=/);
   await expect(visible(bob.page.getByTestId("match-score"))).toHaveText("33% match");
 
   // Movie page: "which friends have this".
   await bob.page.goto(`/movie/${INCEPTION}`);
   await expect(bob.page.getByTestId("friends-who-saved")).toContainText("1 friend has this");
   await expect(bob.page.getByTestId("friends-who-saved")).toContainText(alice.user.displayName);
+  // Alice wants it too: plan it with her.
+  await expect(bob.page.getByTestId("friends-saved-together")).toContainText(`Watch together with ${alice.user.displayName}`);
   await bob.page.getByTestId("friends-who-saved").getByRole("link", { name: alice.user.displayName }).click();
   await expect(bob.page).toHaveURL(/\/user\/[^/]+$/);
   await expect(visible(bob.page.getByTestId("user-profile"))).toContainText(alice.user.displayName);
+  await bob.page.goto(`/movie/${INCEPTION}`);
+  await bob.page.getByTestId("friends-saved-together").click();
+  await expect(bob.page).toHaveURL(/\/together\?with=/);
+  await expect(visible(bob.page.getByTestId("together-title"))).toHaveText(`You and ${alice.user.displayName}`);
   await bob.page.goto(`/movie/${MATRIX}`);
   await expect(bob.page.getByTestId("friends-who-saved")).toHaveCount(0);
 
-  // Comparison.
+  // Watch together, from the friends list: Alice's private list never counts.
   await bob.page.goto("/friends?view=people");
-  await bob.page.getByTestId(`compare-${alice.user.username}`).click();
+  await bob.page.getByTestId(`together-with-${alice.user.username}`).click();
+  await expect(bob.page).toHaveURL(/\/together\?with=/);
   await expect(bob.page.getByTestId("match-score")).toHaveText("33% match");
-  const results = bob.page.getByTestId("compare-results");
+  const results = bob.page.getByTestId("together-results");
   await expect(results).toContainText("Inception");
   await expect(results).not.toContainText("Parasite");
-  await bob.page.getByRole("tab", { name: /Only you/ }).click();
+  await bob.page.getByRole("tab", { name: /^Only you/ }).click();
   await expect(results).toContainText("Parasite");
-  await bob.page.getByRole("tab", { name: new RegExp(`Only ${alice.user.displayName}`) }).click();
+  await bob.page.getByRole("tab", { name: new RegExp(`^Only ${alice.user.displayName}`) }).click();
   await expect(results).toContainText("Interstellar");
   await expect(results).not.toContainText("The Matrix");
 

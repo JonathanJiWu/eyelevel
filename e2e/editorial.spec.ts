@@ -169,7 +169,7 @@ test.describe("editor's choice", () => {
       // The published World War II list replaces the built-in one: 2 published + 10 built-in.
       await expect(guest.getByTestId("editors-choice-all")).toContainText("All 12 lists");
 
-      await visible(guest.getByTestId("tab-editors-choice")).click();
+      await guest.getByTestId("editors-choice-all").click();
       await expect(guest).toHaveURL(/\/editors-choice$/);
       const shelf = guest.getByTestId("editors-choice-shelf");
       await expect(shelf.getByTestId(`editorial-card-${COLD_WAR}`)).toBeVisible();
@@ -215,7 +215,7 @@ test.describe("editor's choice", () => {
       await wheel(small, list, -120);
       await expect(header).toBeInViewport();
       await small.goto("/");
-      await expect(visible(small.getByTestId("tab-editors-choice"))).toContainText("Picks");
+      await expect(small.getByTestId("editors-choice-all")).toBeVisible();
       await expect(small.getByTestId(`editors-choice-pick-${COLD_WAR}`)).toBeVisible();
       await small.screenshot({ path: "test-results/editorial-phone-discover.png" });
       await phone.close();
@@ -403,7 +403,7 @@ test.describe("editor's choice", () => {
       await expect(guest.getByTestId("discover-note")).toHaveText("Spies in from the cold");
 
       // The hidden built-in list is off the shelf, and its page is gone.
-      await visible(guest.getByTestId("tab-editors-choice")).click();
+      await guest.goto("/editors-choice");
       const shelf = guest.getByTestId("editors-choice-shelf");
       await expect(shelf.locator('[data-testid^="editorial-card-"]')).toHaveCount(BUILT_IN_COUNT - 1);
       await expect(shelf.getByTestId("editorial-card-nineties-kids")).toHaveCount(0);

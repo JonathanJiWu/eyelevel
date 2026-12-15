@@ -3,7 +3,7 @@
  * input validation, cache headers and per-client rate limiting.
  */
 import { FilterValidationError } from "@/src/lib/filters";
-import { checkRateLimit, takeImportBudget } from "./rateLimit";
+import { checkRateLimit, takeFactsBudget, takeImportBudget } from "./rateLimit";
 import { TmdbError } from "./tmdb";
 
 export class BadRequestError extends Error {
@@ -108,6 +108,19 @@ export class BudgetError extends Error {
 export function spendImportBudget(request: Request, films: number) {
   const result = takeImportBudget(clientKey(request), films);
   if (!result.ok) throw new BudgetError(result.retryAfter);
+}
+
+/** Spends `films` of this client's film facts budget, or throws BudgetError. */
+export function spendFactsBudget(request: Request, films: number) {
+  if (films <= 0) return;
+  const result = takeFactsBudget(clientKey(request), films);
+  if (!result.ok) throw new BudgetError(result.retryAfter);
+}
+
+/** A TMDB person id from a route segment. */
+export function parsePersonId(value: string | undefined): number {
+  if (!value || !/^\d{1,9}$/.test(value) || Number(value) < 1) throw new BadRequestError("Person id must be a positive whole number.");
+  return Number(value);
 }
 
 /**

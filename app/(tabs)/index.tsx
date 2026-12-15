@@ -9,6 +9,7 @@ import { DiscoverHeading } from "@/src/components/movies/DiscoverHeading";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { LensRow } from "@/src/components/movies/LensRow";
 import { MovieCard } from "@/src/components/movies/MovieCard";
+import { TogetherBanner } from "@/src/components/together/TogetherBanner";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Container } from "@/src/components/ui/Layout";
@@ -27,6 +28,7 @@ import { useMovieFeed } from "@/src/hooks/useMovieFeed";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { usePublishedProgramme } from "@/src/hooks/useProgramme";
 import { useResponsive } from "@/src/hooks/useResponsive";
+import { completeSnapshot } from "@/src/hooks/useTogether";
 import { useProvidersLabel } from "@/src/hooks/useWatch";
 import { participantFromSharedIndex, popularAmongFriends } from "@/src/lib/compare";
 import {
@@ -41,10 +43,11 @@ import {
   type MovieFilters,
 } from "@/src/lib/filters";
 import { cleanSearchParams } from "@/src/lib/params";
-import { onDiscoverReset } from "@/src/lib/navigation";
+import { onDiscoverReset, useTabNavigation } from "@/src/lib/navigation";
 import { liveLenses, programmeHeading } from "@/src/lib/programme";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
 import { orList, titleCase } from "@/src/lib/text";
+import { namesLabel } from "@/src/lib/together";
 import { radius, spacing } from "@/src/theme/colors";
 import { shadow } from "@/src/theme/shadow";
 import type { MovieSummary } from "@/src/types/movies";
@@ -217,6 +220,7 @@ export default function DiscoverScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+      {atHome ? <TogetherBanner /> : null}
       {atHome ? <EditorsChoiceStrip /> : null}
       {!searching ? (
         <LensRow
@@ -413,12 +417,18 @@ export default function DiscoverScreen() {
   );
 }
 
-/** Horizontal row of movies saved by friends (most-saved first). */
+/**
+ * Films your friends want (most-wanted first), with who wants each and a way
+ * into Watch together, where they're matched against your own lists.
+ */
 function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: number) => void }) {
   const { user } = useAuth();
   const { friends } = useSocial();
   const library = useLibrary();
-  const { quickSave } = useSaveMovie();
+  const { quickSave, savingId } = useSaveMovie();
+  const { colors } = useTheme();
+  const { showTab } = useTabNavigation();
+  const names = useMemo(() => new Map(friends.map((f) => [f.uid, f.profile?.displayName ?? "Friend"])), [friends]);
   const movies = useMemo(() => {
     const participants = friends.filter((f) => f.index).map((f) => participantFromSharedIndex(f.uid, f.profile?.displayName ?? "Friend", f.index));
     return popularAmongFriends(participants, 1).slice(0, 15);
@@ -427,10 +437,22 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
   const tile = Math.min(width, 150);
   return (
     <View style={{ gap: spacing.sm }} testID="friends-saving">
-      <AppText variant="eyebrow">From your friends</AppText>
-      <AppText variant="title" accessibilityRole="header">
-        Your friends want to watch
-      </AppText>
+      <View style={styles.friendsHead}>
+        <View style={{ flex: 1, minWidth: 200, gap: 2 }}>
+          <AppText variant="eyebrow">From your friends</AppText>
+          <AppText variant="title" accessibilityRole="header">
+            Your friends want to watch
+          </AppText>
+        </View>
+        <Button
+          title="Find films you all want"
+          icon="join-inner"
+          size="sm"
+          variant="ghost"
+          onPress={() => showTab("/together")}
+          testID="friends-saving-together"
+        />
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: GAP }}>
         {movies.map((m) => (
           <MovieCard
@@ -439,13 +461,29 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
             movie={{ id: m.movieId, title: m.title, posterPath: m.posterPath, year: m.year }}
             onPress={() => onOpen(m.movieId)}
             saved={library.isSaved(m.movieId)}
-            onQuickAdd={() =>
-              quickSave({ movieId: m.movieId, title: m.title, posterPath: m.posterPath, releaseDate: null, year: m.year, genreIds: [], voteAverage: 0, originalLanguage: null })
+            busy={savingId === m.movieId}
+            onQuickAdd={async () =>
+              quickSave(
+                // Friends' lists keep only the basics; look up the rest first.
+                await completeSnapshot({
+                  movieId: m.movieId,
+                  title: m.title,
+                  posterPath: m.posterPath,
+                  releaseDate: null,
+                  year: m.year,
+                  genreIds: [],
+                  voteAverage: 0,
+                  originalLanguage: null,
+                }),
+              )
             }
-            footnote={`${m.savedBy.length} friend${m.savedBy.length === 1 ? "" : "s"}`}
+            footnote={`${namesLabel(m.savedBy.map((uid) => names.get(uid) ?? "Friend"))} ${m.savedBy.length === 1 ? "wants" : "want"} it`}
           />
         ))}
       </ScrollView>
+      <AppText variant="caption" style={{ color: colors.textMuted }}>
+        Save the ones you like too, and they show up in Watch together as films you both want.
+      </AppText>
     </View>
   );
 }
@@ -468,4 +506,5 @@ const styles = StyleSheet.create({
   listContent: { alignSelf: "center", paddingBottom: 48 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },
+  friendsHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.sm },
 });

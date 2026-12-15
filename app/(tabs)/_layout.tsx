@@ -55,14 +55,14 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="editors-choice"
+        name="together"
         options={{
-          title: "Editor’s Choice",
+          title: "Watch together",
           // Five tabs leave little room on phones.
-          tabBarLabel: isPhone ? "Picks" : "Editor’s Choice",
-          tabBarButtonTestID: "tab-editors-choice",
-          tabBarAccessibilityLabel: "Editor’s Choice",
-          tabBarIcon: (props) => <TabIcon name="workspace-premium" {...props} />,
+          tabBarLabel: isPhone ? "Together" : "Watch together",
+          tabBarButtonTestID: "tab-together",
+          tabBarAccessibilityLabel: "Watch together",
+          tabBarIcon: (props) => <TabIcon name="join-inner" {...props} />,
         }}
       />
       <Tabs.Screen

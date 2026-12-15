@@ -25,7 +25,7 @@
       "favicon": "./assets/images/favicon.png",
       "name": "eyelevel",
       "shortName": "eyelevel",
-      "description": "Discover movies, build watchlists, and see what your friends want to watch.",
+      "description": "Find the film you and your friends all want to watch: match your watchlists, narrow them down, pick one, and discover new films together.",
       "themeColor": "#0E0D0B",
       "backgroundColor": "#0E0D0B"
     },

@@ -50,7 +50,7 @@ test("the avatar opens your profile from every page; profile stats open their ta
   const errors = trackErrors(page);
   const user = uniqueUser("nav");
   await register(page, user);
-  for (const path of ["/", "/editors-choice", "/lists", "/friends", `/movie/${INCEPTION}`, "/privacy"]) {
+  for (const path of ["/", "/together", "/editors-choice", "/lists", "/friends", `/movie/${INCEPTION}`, "/privacy"]) {
     await page.goto(path);
     const avatar = visible(page.getByTestId("header-profile"));
     await expect(avatar).toHaveAttribute("href", "/profile");

@@ -11,6 +11,7 @@ import { useLibrary } from "@/src/context/LibraryContext";
 import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
+import { completeSnapshot } from "@/src/hooks/useTogether";
 import { starText } from "@/src/lib/ratings";
 import { spacing } from "@/src/theme/colors";
 
@@ -78,7 +79,7 @@ function SharedListContent() {
               saved={library.isSaved(m.id)}
               busy={savingId === m.id}
               onQuickAdd={() =>
-                quickSave({ movieId: m.id, title: m.t, posterPath: m.p, releaseDate: null, year: m.y, genreIds: m.g ?? [], voteAverage: 0, originalLanguage: null })
+                void completeSnapshot({ movieId: m.id, title: m.t, posterPath: m.p, releaseDate: null, year: m.y, genreIds: m.g ?? [], voteAverage: 0, originalLanguage: null }).then(quickSave)
               }
               footnote={[m.w ? "watched" : null, m.r ? starText(m.r) : null].filter(Boolean).join(" · ") || undefined}
             />

@@ -6,6 +6,7 @@
  */
 import { LruCache } from "@/src/lib/cache";
 import type { WatchAvailability, WatchProvider, WatchRegion } from "@/src/types/movies";
+import { lookupEach } from "./batch";
 import { FALLBACK_COUNTRIES } from "./lookups";
 import { toWatchAvailability, toWatchProviders, toWatchRegions } from "./normalize";
 import { tmdbGet, TmdbError, TTL } from "./tmdb";
@@ -65,22 +66,8 @@ export async function getAvailabilityBatch(
   ids: number[],
   region: string,
 ): Promise<{ region: string; availability: Record<string, WatchAvailability | null>; complete: boolean }> {
-  const availability: Record<string, WatchAvailability | null> = {};
-  const errors: unknown[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < ids.length) {
-      const id = ids[next++];
-      try {
-        availability[id] = await getWatchAvailability(id, region);
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(LOOKUP_CONCURRENCY, ids.length) }, worker));
-  if (ids.length && errors.length === ids.length) throw errors[0];
-  return { region, availability, complete: errors.length === 0 };
+  const { results, complete } = await lookupEach(ids, (id) => getWatchAvailability(id, region), LOOKUP_CONCURRENCY);
+  return { region, availability: results, complete };
 }
 
 /** The services available in a country, most prominent first. */

@@ -126,11 +126,14 @@ export function RequireAccount({
   icon = "lock",
   title,
   message,
+  signedOut,
 }: {
   children: React.ReactNode;
   icon?: IconName;
   title: string;
   message: string;
+  /** Shown instead of the standard sign-in prompt when signed out. */
+  signedOut?: React.ReactNode;
 }) {
   const { configured, initializing, user, accountReady, accountError, retrySetup } = useAuth();
   const router = useRouter();
@@ -145,6 +148,7 @@ export function RequireAccount({
     );
   }
   if (initializing) return <LoadingState />;
+  if (!user && signedOut) return <>{signedOut}</>;
   if (!user) {
     return (
       <EmptyState

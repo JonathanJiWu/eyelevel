@@ -16,7 +16,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
-        <meta name="description" content="Discover movies, build watchlists, and see what your friends want to watch." />
+        <meta name="description" content="Find the film you and your friends all want to watch: match your watchlists, narrow them down, pick one, and discover new films together." />
         <meta name="theme-color" content="#0E0D0B" />
         <title>eyelevel</title>
         <ScrollViewStyleReset />

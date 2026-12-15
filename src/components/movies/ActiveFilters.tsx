@@ -18,6 +18,7 @@ import {
   VOTES_MAX_OPTIONS,
   VOTES_OPTIONS,
   type MovieFilters,
+  type SortKey,
 } from "@/src/lib/filters";
 
 /**
@@ -29,10 +30,13 @@ export function ActiveFilters({
   filters,
   onChange,
   servicesToggle = true,
+  sortLabels,
 }: {
   filters: MovieFilters;
   onChange: (filters: MovieFilters) => void;
   servicesToggle?: boolean;
+  /** Names for sort orders where they mean something else (as in FilterSheet). */
+  sortLabels?: Partial<Record<SortKey, string>>;
 }) {
   const { genreName, languageName, countryName } = useReferenceData();
   const labels = useFilterLabels(filters);
@@ -42,7 +46,11 @@ export function ActiveFilters({
   const onMine = isProvidersFilter(filters, streaming.services, streaming.region);
   const chips: { key: string; label: string; clear: Partial<MovieFilters>; exclude?: boolean }[] = [];
   if (filters.sort !== DEFAULT_FILTERS.sort) {
-    chips.push({ key: "sort", label: SORT_OPTIONS.find((o) => o.key === filters.sort)?.label ?? filters.sort, clear: { sort: DEFAULT_FILTERS.sort } });
+    chips.push({
+      key: "sort",
+      label: sortLabels?.[filters.sort] ?? SORT_OPTIONS.find((o) => o.key === filters.sort)?.label ?? filters.sort,
+      clear: { sort: DEFAULT_FILTERS.sort },
+    });
   }
   filters.people.forEach((person, index) => {
     chips.push({

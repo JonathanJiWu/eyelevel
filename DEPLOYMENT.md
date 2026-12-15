@@ -199,6 +199,7 @@ Then check by hand what needs a person (and email):
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` + `KV_REST_API_TOKEN`) | server runtime | recommended on Vercel | Rate limit shared by all instances (secret token) |
 | `API_RATE_LIMIT_PER_WINDOW`, `API_RATE_LIMIT_WINDOW_SECONDS`, `API_RATE_LIMIT_TIMEOUT_MS` | server runtime | no | Shared limit: 300 requests / 60 s per IP; Redis timeout 500 ms |
 | `IMPORT_RATE_LIMIT_BURST`, `IMPORT_RATE_LIMIT_PER_SECOND` | server runtime | no | Films the importer may look up per IP in each instance: 4,000 at once, then 10 a second |
+| `FACTS_RATE_LIMIT_BURST`, `FACTS_RATE_LIMIT_PER_SECOND` | server runtime | no | Films Watch together may look up per IP in each instance (`/api/movies/facts` and `/api/movies/recommendations`; films already cached don't count): 3,000 at once, then 20 a second |
 | `CSP_REPORT_ONLY`, `CSP_REPORT_URI`, `CSP_DISABLED` | server runtime | no | Content-Security-Policy mode and reporting |
 | `CSP_EXTRA_CONNECT_SRC`, `CSP_EXTRA_IMG_SRC`, `CSP_EXTRA_SCRIPT_SRC`, `CSP_EXTRA_FRAME_SRC` | build time | no | Extra allowed origins (space-separated) |
 | `PORT`, `EXPO_DIST_DIR`, `TRUST_PROXY_HOPS` | `server/index.js` | no | Node server settings |

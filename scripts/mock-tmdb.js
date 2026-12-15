@@ -8,7 +8,7 @@
  *       primary_release_year), /3/find/:imdb_id?external_source=imdb_id
  *       (a film's IMDb id is "tt" + its id, zero-padded to 7 digits),
  *       /3/movie/:id (append_to_response=credits,videos,recommendations,release_dates,keywords,watch/providers),
- *       /3/movie/:id/watch/providers, /3/watch/providers/movie, /3/watch/providers/regions,
+ *       /3/movie/:id/watch/providers, /3/movie/:id/recommendations, /3/watch/providers/movie, /3/watch/providers/regions,
  *       /3/genre/movie/list, /3/configuration/languages
  * Auth: ?api_key=test-key  or  Authorization: Bearer test-token
  * Test hooks:
@@ -737,6 +737,11 @@ function search(query) {
   });
 }
 
+/** Films "like" this one: others sharing a genre, in catalogue order. */
+function recommendationsFor(m, max) {
+  return MOVIES.filter((o) => o.id !== m.id && o.genre_ids.some((g) => m.genre_ids.includes(g))).slice(0, max);
+}
+
 function details(m, append) {
   const parts = new Set((append || "").split(","));
   const body = {
@@ -768,7 +773,7 @@ function details(m, append) {
     body.videos = { results: m.id % 2 === 0 ? [{ key: `trailer${m.id}`, site: "YouTube", type: "Trailer", name: "Official Trailer", official: true }] : [] };
   }
   if (parts.has("recommendations")) {
-    const recs = MOVIES.filter((o) => o.id !== m.id && o.genre_ids.some((g) => m.genre_ids.includes(g))).slice(0, 8);
+    const recs = recommendationsFor(m, 8);
     body.recommendations = { page: 1, results: recs.map(summary), total_pages: 1, total_results: recs.length };
   }
   if (parts.has("release_dates")) {
@@ -903,6 +908,13 @@ function handler(req, res) {
         }))
       : [];
     return send(res, 200, { results });
+  }
+  const recommended = /^\/3\/movie\/(\d+)\/recommendations$/.exec(path);
+  if (recommended) {
+    const movie = BY_ID.get(Number(recommended[1]));
+    if (!movie) return send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
+    const recs = recommendationsFor(movie, 20);
+    return send(res, 200, { page: 1, results: recs.map(summary), total_pages: 1, total_results: recs.length });
   }
   const watch = /^\/3\/movie\/(\d+)\/watch\/providers$/.exec(path);
   if (watch) {

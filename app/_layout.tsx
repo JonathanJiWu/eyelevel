@@ -55,7 +55,8 @@ function ThemedStack() {
           <Stack.Screen name="diary/[uid]" options={{ title: "Diary" }} />
           <Stack.Screen name="import" options={{ title: "Import" }} />
           <Stack.Screen name="shared/[uid]/[listId]" options={{ title: "Shared list" }} />
-          <Stack.Screen name="compare" options={{ title: "Compare watchlists" }} />
+          <Stack.Screen name="compare" options={{ title: "Watch together" }} />
+          <Stack.Screen name="editors-choice/index" options={{ title: "Editor’s Choice" }} />
           <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice" }} />
           <Stack.Screen name="editor/index" options={{ title: "Editor’s desk" }} />
           <Stack.Screen name="editor/[slug]" options={{ title: "Edit list" }} />

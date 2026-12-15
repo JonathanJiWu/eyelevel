@@ -750,6 +750,32 @@ export function needsMovieFacts(filters: MovieFilters): boolean {
   );
 }
 
+/** The parts of a film that the summary-level filters look at. */
+export interface FilterableSummary {
+  genreIds: number[];
+  year: number | null;
+  voteAverage: number;
+  voteCount: number;
+  originalLanguage: string | null;
+}
+
+/** Whether a film passes the filters its summary answers: genres, years, rating, votes and original language. */
+export function matchesSummary(m: FilterableSummary, filters: MovieFilters): boolean {
+  if (filters.genres.length) {
+    const matches = filters.genres.filter((g) => m.genreIds.includes(g)).length;
+    if (filters.genreMode === "all" ? matches < filters.genres.length : matches === 0) return false;
+  }
+  if (filters.excludeGenres.length && filters.excludeGenres.some((g) => m.genreIds.includes(g))) return false;
+  if (!matchesYears(m.year, filters)) return false;
+  if (filters.ratingMin !== null && m.voteAverage < filters.ratingMin) return false;
+  // A film nobody has voted on has no score to be low.
+  if (filters.ratingMax !== null && (m.voteCount === 0 || m.voteAverage > filters.ratingMax)) return false;
+  if (filters.votesMin !== null && m.voteCount < filters.votesMin) return false;
+  if (filters.votesMax !== null && m.voteCount > filters.votesMax) return false;
+  if (filters.languages.length && !(m.originalLanguage && filters.languages.includes(m.originalLanguage))) return false;
+  return true;
+}
+
 export interface FilterableFacts {
   runtime: number | null;
   certification: string | null;

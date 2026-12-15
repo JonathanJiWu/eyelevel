@@ -6,11 +6,12 @@
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { apiBaseUrl } from "@/src/config/env";
-import { filtersToParams, type MovieFilters } from "@/src/lib/filters";
+import { filtersToParams, type MovieFilters, type PersonFilter } from "@/src/lib/filters";
 import { LruCache } from "@/src/lib/cache";
 import type {
   CompanyResult,
   Country,
+  FilmFacts,
   FilterLabels,
   FilterSuggestions,
   Genre,
@@ -21,6 +22,7 @@ import type {
   MovieDetails,
   MoviePage,
   PersonResult,
+  Recommendation,
   WatchAvailability,
   WatchProvider,
   WatchRegion,
@@ -158,7 +160,26 @@ export const moviesApi = {
   countries() {
     return apiGet<{ countries: Country[]; fallback: boolean }>("/api/countries", {}, { ttl: 24 * 60 * 60 * 1000 });
   },
+  /**
+   * Summaries and filterable facts of up to FACTS_BATCH films. Not kept in
+   * the response cache: callers keep each film's facts (see useFilmLookups).
+   */
+  facts(ids: number[], signal?: AbortSignal) {
+    const list = Array.from(new Set(ids)).sort((a, b) => a - b).join(",");
+    return apiGet<{ facts: Record<string, FilmFacts | null>; complete: boolean }>("/api/movies/facts", { ids: list }, { signal, cacheIf: () => false });
+  },
+  /** Films suggested by up to 20 seed films, the seeds that matter most first. */
+  recommendations(seeds: number[], signal?: AbortSignal) {
+    return apiGet<{ results: Recommendation[]; complete: boolean }>(
+      "/api/movies/recommendations",
+      { ids: seeds.join(",") },
+      { signal, ttl: 30 * 60 * 1000, cacheIf: (data) => data.complete },
+    );
+  },
 };
+
+/** Most films per facts request (the server's limit). */
+export const FACTS_BATCH = 50;
 
 export function clearApiCache() {
   cache.clear();
@@ -183,6 +204,10 @@ export const lookupApi = {
   },
   curated() {
     return apiGet<{ lenses: Lens[]; suggestions: FilterSuggestions }>("/api/lenses", {}, { ttl: DAY });
+  },
+  /** The films someone made in a role, for the "who made it" filter on lists the server doesn't hold. */
+  filmography(person: PersonFilter, signal?: AbortSignal) {
+    return apiGet<{ id: number; role: string; ids: number[] }>(`/api/people/${person.id}/films`, { role: person.role }, { signal, ttl: DAY });
   },
 };
 

@@ -33,7 +33,8 @@ import { CERTIFICATIONS, maxYear, MIN_YEAR } from "@/src/lib/filters";
 import { tmdbImage } from "@/src/lib/images";
 import { discoverHref, useTabNavigation } from "@/src/lib/navigation";
 import { ratingWords, starText } from "@/src/lib/ratings";
-import { titleCase } from "@/src/lib/text";
+import { MAX_GROUP } from "@/src/lib/together";
+import { formatRuntime, titleCase } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 import type { CrewCredit, MovieDetails } from "@/src/types/movies";
@@ -45,13 +46,6 @@ const CREDIT_TITLES: Record<CrewCredit["role"], string> = {
   composer: "Music by",
   editor: "Edited by",
 };
-
-function formatRuntime(minutes: number | null) {
-  if (!minutes) return null;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h ? `${h}h ${m}m` : `${m}m`;
-}
 
 function formatMoney(value: number | null) {
   if (!value) return null;
@@ -69,7 +63,7 @@ export default function MovieScreen() {
   const id = Number(rawId);
   const valid = Number.isInteger(id) && id > 0;
   const router = useRouter();
-  const { openDiscover } = useTabNavigation();
+  const { openDiscover, showTab } = useTabNavigation();
   const { colors, hydrated } = useTheme();
   const { isWide, columns, contentWidth, width } = useResponsive();
   const { user, waitForAuth } = useAuth();
@@ -137,6 +131,8 @@ export default function MovieScreen() {
   const saved = library.isSaved(movie.id);
   const savedLists = (entry?.listIds ?? []).map((lid) => library.lists.find((l) => l.id === lid)).filter((l) => l !== undefined);
   const friendSaves = user ? social.friendsWhoSaved(movie.id) : [];
+  // Friends with it on a list want to see it: plan it with them in Watch together.
+  const wanters = friendSaves.filter((s) => s.listNames.length > 0).slice(0, MAX_GROUP);
   const backdrop = tmdbImage(movie.backdropPath, "w1280");
   // Year, age rating and language open Discover filtered to match; the length doesn't.
   const language = movie.originalLanguage ? languageName(movie.originalLanguage) : undefined;
@@ -382,6 +378,18 @@ export default function MovieScreen() {
                     {s.rating ? ` · rated ${starText(s.rating)}` : ""}
                   </AppText>
                 ))}
+                {wanters.length ? (
+                  <View style={styles.friendsAction}>
+                    <Button
+                      title={wanters.length === 1 ? `Watch together with ${wanters[0].friend.profile?.displayName ?? "your friend"}` : "Watch together with them"}
+                      icon="join-inner"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => showTab("/together", { with: wanters.map((s) => s.friend.uid).join(",") })}
+                      testID="friends-saved-together"
+                    />
+                  </View>
+                ) : null}
               </Card>
             ) : null}
 
@@ -621,6 +629,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   friendsHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  friendsAction: { flexDirection: "row", flexWrap: "wrap", marginTop: spacing.md },
   factsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   fact: { minWidth: 140, flexGrow: 1, flexBasis: 160, gap: 2 },
   section: { marginTop: spacing.xxl, gap: spacing.md },

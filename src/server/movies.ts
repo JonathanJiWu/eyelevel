@@ -7,8 +7,8 @@ import {
   discoverLimitMessage,
   FilterValidationError,
   matchesMovieFacts,
+  matchesSummary,
   matchesWatchProviders,
-  matchesYears,
   needsMovieFacts,
   needsWatchLookup,
   searchNeedsAggregation,
@@ -18,8 +18,9 @@ import {
   type PersonFilter,
 } from "@/src/lib/filters";
 import { dedupeMovies, MIN_QUERY_LENGTH, movieMatchScore, normalizeQuery, rankByRelevance, SEARCH_SCAN_PAGES, searchVariants } from "@/src/lib/search";
-import type { Genre, Language, MovieDetails, MovieFacts, MoviePage, MovieSummary } from "@/src/types/movies";
-import { sortLanguages, toGenres, toLanguages, toMovieDetails, toMovieFacts, toMovieSummaries, toPersonCredits } from "./normalize";
+import type { FilmFacts, Genre, Language, MovieDetails, MoviePage, MovieSummary, Recommendation } from "@/src/types/movies";
+import { lookupEach } from "./batch";
+import { sortLanguages, toFilmFacts, toGenres, toLanguages, toMovieDetails, toMovieSummaries, toPersonCredits } from "./normalize";
 import { tmdbGet, TmdbError, TTL } from "./tmdb";
 import { __resetWatchCaches, getWatchAvailability, peekWatchAvailability } from "./watch";
 
@@ -191,23 +192,9 @@ async function searchPage(query: string, page: number): Promise<RawPage> {
   return tmdbGet<RawPage>("/search/movie", { query, page, include_adult: false }, TTL.list);
 }
 
-/** Filters that can be checked on search results directly (everything but runtime and age rating). */
+/** Filters that can be checked on search results directly (everything but the detail-level ones). */
 function applyFilters(movies: MovieSummary[], filters: MovieFilters): MovieSummary[] {
-  return movies.filter((m) => {
-    if (filters.genres.length) {
-      const matches = filters.genres.filter((g) => m.genreIds.includes(g)).length;
-      if (filters.genreMode === "all" ? matches < filters.genres.length : matches === 0) return false;
-    }
-    if (filters.excludeGenres.length && filters.excludeGenres.some((g) => m.genreIds.includes(g))) return false;
-    if (!matchesYears(m.year, filters)) return false;
-    if (filters.ratingMin !== null && m.voteAverage < filters.ratingMin) return false;
-    // A film nobody has voted on has no score to be low.
-    if (filters.ratingMax !== null && (m.voteCount === 0 || m.voteAverage > filters.ratingMax)) return false;
-    if (filters.votesMin !== null && m.voteCount < filters.votesMin) return false;
-    if (filters.votesMax !== null && m.voteCount > filters.votesMax) return false;
-    if (filters.languages.length && !(m.originalLanguage && filters.languages.includes(m.originalLanguage))) return false;
-    return true;
-  });
+  return movies.filter((m) => matchesSummary(m, filters));
 }
 
 /** How a sort orders movies. TMDB's popularity stands in for "relevance" when browsing. */
@@ -232,8 +219,8 @@ function sortMovies(movies: MovieSummary[], sort: MovieFilters["sort"]): MovieSu
   return sort === "relevance" ? [...movies] : [...movies].sort(movieOrder(sort));
 }
 
-/** Movie facts (runtime, US age rating). `null` = TMDB no longer has the movie. */
-const factsCache = new LruCache<MovieFacts | null>(20000);
+/** A film's summary and facts (runtime, US age rating, themes…). `null` = TMDB no longer has the movie. */
+const factsCache = new LruCache<FilmFacts | null>(20000);
 
 /** Test helper: forget cached movie facts and streaming offers. */
 export function __resetMovieCaches() {
@@ -241,15 +228,18 @@ export function __resetMovieCaches() {
   __resetWatchCaches();
 }
 
-/** Runtime and US age rating of one movie, or null if TMDB doesn't have it. Cached for a day. */
-export async function getMovieFacts(id: number): Promise<MovieFacts | null> {
+/**
+ * Summary, runtime, US age rating, themes, studios and countries of one
+ * movie, or null if TMDB doesn't have it. Cached for a day.
+ */
+export async function getMovieFacts(id: number): Promise<FilmFacts | null> {
   const key = String(id);
   const cached = factsCache.get(key);
   if (cached !== undefined) return cached;
   try {
     // Not stored in the shared response cache: only the extracted facts are kept.
     const raw = await tmdbGet(`/movie/${id}`, { append_to_response: "release_dates,keywords" }, TTL.reference, { cache: false });
-    const facts = toMovieFacts(raw);
+    const facts = toFilmFacts(raw);
     factsCache.set(key, facts, TTL.reference);
     return facts;
   } catch (error) {
@@ -263,10 +253,75 @@ export async function getMovieFacts(id: number): Promise<MovieFacts | null> {
   }
 }
 
+/** Most films one facts request may ask about. */
+export const MAX_FACTS_IDS = 50;
+
+/** How many of these films' facts this server instance hasn't cached yet (each costs a TMDB request). */
+export function countUncachedFacts(ids: number[]): number {
+  return ids.filter((id) => factsCache.get(String(id)) === undefined).length;
+}
+
+/**
+ * Facts for several films, a few lookups at a time. Films whose lookup
+ * failed are left out and `complete` is false.
+ */
+export async function getFactsBatch(ids: number[]): Promise<{ facts: Record<string, FilmFacts | null>; complete: boolean }> {
+  const { results, complete } = await lookupEach(ids, getMovieFacts, FACT_CONCURRENCY);
+  return { facts: results, complete };
+}
+
+/** Most seed films one recommendations request may name. */
+export const MAX_RECOMMENDATION_SEEDS = 20;
+/** Most films a recommendations request returns. */
+export const MAX_RECOMMENDATIONS = 60;
+
+/**
+ * Films TMDB recommends for several seed films at once. A film suggested by
+ * more seeds, higher up their lists, or by earlier seeds (the caller lists
+ * the seeds that matter most first) ranks higher; seeds themselves are left
+ * out. `because` lists the seeds behind each film, strongest first. Seeds
+ * whose lookup failed are skipped and `complete` is false.
+ */
+export async function getRecommendations(seeds: number[]): Promise<{ results: Recommendation[]; complete: boolean }> {
+  const { results: lists, complete } = await lookupEach(
+    seeds,
+    async (id) => {
+      try {
+        const raw = await tmdbGet<RawPage>(`/movie/${id}/recommendations`, { page: 1 }, TTL.details);
+        return toMovieSummaries(raw.results);
+      } catch (error) {
+        if (error instanceof TmdbError && error.status === 404) return [] as MovieSummary[];
+        throw error;
+      }
+    },
+    FACT_CONCURRENCY,
+  );
+  const seedIds = new Set(seeds);
+  const found = new Map<number, { movie: MovieSummary; score: number; because: { id: number; weight: number }[] }>();
+  seeds.forEach((seed, seedIndex) => {
+    const list = lists[seed];
+    if (!list?.length) return;
+    const seedWeight = 1 - seedIndex / (2 * seeds.length);
+    list.forEach((movie, rank) => {
+      if (seedIds.has(movie.id)) return;
+      const weight = seedWeight * (1 - rank / (2 * list.length));
+      const entry = found.get(movie.id) ?? { movie, score: 0, because: [] };
+      entry.score += weight;
+      entry.because.push({ id: seed, weight });
+      found.set(movie.id, entry);
+    });
+  });
+  const results = [...found.values()]
+    .sort((a, b) => b.score - a.score || b.movie.popularity - a.movie.popularity || a.movie.id - b.movie.id)
+    .slice(0, MAX_RECOMMENDATIONS)
+    .map(({ movie, because }) => ({ ...movie, because: because.sort((a, b) => b.weight - a.weight).map((b) => b.id) }));
+  return { results, complete };
+}
+
 /** Facts for each movie in order; `undefined` where the lookup budget ran out first. */
 async function lookupFacts(movies: MovieSummary[], budget: { remaining: number }) {
   return Promise.all(
-    movies.map((m): Promise<MovieFacts | null | undefined> => {
+    movies.map((m): Promise<FilmFacts | null | undefined> => {
       const cached = factsCache.get(String(m.id));
       if (cached !== undefined) return Promise.resolve(cached);
       if (budget.remaining <= 0) return Promise.resolve(undefined);

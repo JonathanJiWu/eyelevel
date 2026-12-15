@@ -17,7 +17,6 @@ import type { EditorialList } from "@/src/data/types";
 import { useEditorsChoice } from "@/src/hooks/useEditorial";
 import { usePublishedProgramme } from "@/src/hooks/useProgramme";
 import { useResponsive } from "@/src/hooks/useResponsive";
-import { useTabNavigation } from "@/src/lib/navigation";
 import { featuredLists } from "@/src/lib/programme";
 import { radius, spacing } from "@/src/theme/colors";
 import { ListCover, listMeta } from "./parts";
@@ -45,7 +44,7 @@ const NO_PICKS: string[] = [];
 export function EditorsChoiceRow({ ready, shelf, picks }: { ready: boolean; shelf: readonly EditorialList[]; picks: readonly string[] }) {
   const { isPhone, isWide } = useResponsive();
   const { colors } = useTheme();
-  const { showTab } = useTabNavigation();
+  const router = useRouter();
   const count = isWide ? 3 : 2;
   const lists = featuredLists(shelf, picks, count);
   // Side by side, or on a phone one above the other at full width.
@@ -57,7 +56,7 @@ export function EditorsChoiceRow({ ready, shelf, picks }: { ready: boolean; shel
           <MaterialIcons name="workspace-premium" size={14} color={colors.textMuted} />
           <AppText variant="eyebrow">Editor’s Choice</AppText>
         </View>
-        <LinkPressable href="/editors-choice" onPress={() => showTab("/editors-choice")} hitSlop={8} testID="editors-choice-all" style={styles.all}>
+        <LinkPressable href="/editors-choice" onPress={() => router.push("/editors-choice")} hitSlop={8} testID="editors-choice-all" style={styles.all}>
           {({ hovered }: Hover) => (
             <>
               <AppText variant="caption" color={hovered ? colors.primary : colors.textMuted}>

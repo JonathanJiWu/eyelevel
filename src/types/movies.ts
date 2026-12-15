@@ -93,6 +93,30 @@ export interface MovieFacts {
   countries: string[];
 }
 
+/**
+ * A film's summary and filterable facts together, as served by
+ * /api/movies/facts. Lists of films kept elsewhere (friends' watchlists) carry
+ * only titles and years, so this lets them be filtered and sorted like Discover.
+ */
+export interface FilmFacts extends MovieFacts {
+  id: number;
+  title: string;
+  posterPath: string | null;
+  releaseDate: string | null;
+  year: number | null;
+  /** Every genre (watchlists shared by friends keep only the first few). */
+  genreIds: number[];
+  voteAverage: number;
+  voteCount: number;
+  popularity: number;
+  originalLanguage: string | null;
+}
+
+/** A film suggested from several seed films, with the seeds that suggested it, strongest first. */
+export interface Recommendation extends MovieSummary {
+  because: number[];
+}
+
 /** A person found by name, for the "who made it" filter. */
 export interface PersonResult {
   id: number;

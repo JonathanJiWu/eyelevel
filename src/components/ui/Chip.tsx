@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useRef } from "react";
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius } from "@/src/theme/colors";
 import { AppText } from "./AppText";
@@ -75,29 +75,64 @@ export interface SegmentedProps<T extends string> {
   options: { value: T; label: string; count?: number }[];
   onChange: (value: T) => void;
   testID?: string;
+  /** Scroll sideways, rather than wrap onto another line, when the options don't fit. */
+  scrollable?: boolean;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, testID }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, options, onChange, testID, scrollable }: SegmentedProps<T>) {
   const { colors } = useTheme();
+  const scroller = useRef<ScrollViewInstance>(null);
+  const offsets = useRef(new Map<string, number>());
+  // Keeps the chosen option in sight (with a peek at the one before it).
+  const reveal = useCallback((x: number | undefined, animated: boolean) => {
+    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - 24), animated });
+  }, []);
+  useEffect(() => {
+    if (scrollable) reveal(offsets.current.get(value), true);
+  }, [scrollable, value, reveal]);
+  const segments = options.map((option) => {
+    const active = option.value === value;
+    return (
+      <Pressable
+        key={option.value}
+        accessibilityRole="tab"
+        aria-selected={active}
+        onPress={() => onChange(option.value)}
+        onLayout={
+          scrollable
+            ? (e) => {
+                offsets.current.set(option.value, e.nativeEvent.layout.x);
+                if (active) reveal(e.nativeEvent.layout.x, false);
+              }
+            : undefined
+        }
+        style={[styles.segment, active && { backgroundColor: colors.primary }]}
+      >
+        <AppText variant="label" color={active ? colors.primaryText : colors.text} numberOfLines={1}>
+          {option.label}
+          {option.count !== undefined ? ` (${option.count})` : ""}
+        </AppText>
+      </Pressable>
+    );
+  });
+  if (scrollable) {
+    return (
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        testID={testID}
+        accessibilityRole="tablist"
+        style={[styles.segmentedScroll, { backgroundColor: colors.surfaceAlt }]}
+        contentContainerStyle={styles.segmentedTrack}
+      >
+        {segments}
+      </ScrollView>
+    );
+  }
   return (
     <View testID={testID} accessibilityRole="tablist" style={[styles.segmented, { backgroundColor: colors.surfaceAlt }]}>
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="tab"
-            aria-selected={active}
-            onPress={() => onChange(option.value)}
-            style={[styles.segment, active && { backgroundColor: colors.primary }]}
-          >
-            <AppText variant="label" color={active ? colors.primaryText : colors.text} numberOfLines={1}>
-              {option.label}
-              {option.count !== undefined ? ` (${option.count})` : ""}
-            </AppText>
-          </Pressable>
-        );
-      })}
+      {segments}
     </View>
   );
 }
@@ -115,6 +150,8 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: "line-through" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   segmented: { flexDirection: "row", borderRadius: radius.md, padding: 3, gap: 3, flexWrap: "wrap" },
+  segmentedScroll: { borderRadius: radius.md, flexGrow: 0 },
+  segmentedTrack: { flexGrow: 1, padding: 3, gap: 3 },
   segment: {
     flexGrow: 1,
     alignItems: "center",

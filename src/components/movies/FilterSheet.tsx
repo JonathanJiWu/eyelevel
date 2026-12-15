@@ -34,6 +34,7 @@ import {
   VOTES_OPTIONS,
   type MovieFilters,
   type PersonRole,
+  type SortKey,
 } from "@/src/lib/filters";
 import { radius } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
@@ -131,6 +132,13 @@ interface FilterSheetProps {
   filters: MovieFilters;
   onApply: (filters: MovieFilters) => void;
   onClose: () => void;
+  /** Names for sort orders where they mean something else (e.g. "Most wanted" for a group). */
+  sortLabels?: Partial<Record<SortKey, string>>;
+  /**
+   * Whether to hold the filters to what one Discover request can combine.
+   * Lists filtered in the app (e.g. Watch together) don't need that.
+   */
+  discoverLimits?: boolean;
 }
 
 /** Combined filter editor. The draft is created fresh each time it opens. */
@@ -138,7 +146,7 @@ export function FilterSheet(props: FilterSheetProps) {
   return props.visible ? <FilterForm {...props} /> : null;
 }
 
-function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
+function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = true }: FilterSheetProps) {
   const { genres, languages, countries } = useReferenceData();
   const { suggestions } = useCurated();
   const [draft, setDraft] = useState<MovieFilters>(filters);
@@ -191,7 +199,7 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
     return [...chosen, ...featured];
   }, [countries, showAllCountries, countryQuery, draft.countries]);
 
-  const tooBroad = discoverLimitMessage(draft);
+  const tooBroad = discoverLimits ? discoverLimitMessage(draft) : null;
 
   const extraThemes = draft.keywords.filter((id) => !suggestions.themes.some((t) => t.id === id));
   const extraStudios = draft.companies.filter((id) => !suggestions.studios.some((s) => s.id === id));
@@ -257,7 +265,7 @@ function FilterForm({ filters, onApply, onClose }: FilterSheetProps) {
       <Section title="Sort by">
         <ChipRow>
           {SORT_OPTIONS.map((o) => (
-            <Chip key={o.key} label={o.label} selected={draft.sort === o.key} onPress={() => set({ sort: o.key })} testID={`sort-${o.key}`} />
+            <Chip key={o.key} label={sortLabels?.[o.key] ?? o.label} selected={draft.sort === o.key} onPress={() => set({ sort: o.key })} testID={`sort-${o.key}`} />
           ))}
         </ChipRow>
       </Section>

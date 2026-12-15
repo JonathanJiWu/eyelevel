@@ -8,6 +8,7 @@ import type {
   CompanyResult,
   CrewCredit,
   Country,
+  FilmFacts,
   Genre,
   KeywordResult,
   Language,
@@ -168,6 +169,18 @@ export function toMovieFacts(raw: unknown): MovieFacts {
     companyIds: ids(raw.production_companies),
     countries: Array.from(new Set([...origin, ...produced].filter((c): c is string => c !== null))),
   };
+}
+
+/**
+ * A film's summary and filterable facts from one
+ * /movie/{id}?append_to_response=release_dates,keywords payload; null when
+ * it isn't a film that can be listed (no id or title, or an adult title).
+ */
+export function toFilmFacts(raw: unknown): FilmFacts | null {
+  const summary = toMovieSummary(raw);
+  if (!summary) return null;
+  const { id, title, posterPath, releaseDate, year, genreIds, voteAverage, voteCount, popularity, originalLanguage } = summary;
+  return { id, title, posterPath, releaseDate, year, genreIds, voteAverage, voteCount, popularity, originalLanguage, ...toMovieFacts(raw) };
 }
 
 /** /search/person results, most relevant first. */

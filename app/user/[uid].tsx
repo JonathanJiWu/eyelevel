@@ -22,6 +22,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { participantFromLibrary, participantFromSharedIndex, compareParticipants } from "@/src/lib/compare";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
+import { useTabNavigation } from "@/src/lib/navigation";
 import { radius, spacing } from "@/src/theme/colors";
 
 export default function UserScreen() {
@@ -40,6 +41,7 @@ function UserContent() {
   const social = useSocial();
   const library = useLibrary();
   const router = useRouter();
+  const { showTab } = useTabNavigation();
   const { colors } = useTheme();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +93,7 @@ function UserContent() {
         <View style={{ marginTop: spacing.lg, flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
           <RelationshipActions uid={profile.uid} name={profile.displayName} />
           {relation === "friend" ? (
-            <Button title="Compare watchlists" icon="compare-arrows" variant="secondary" onPress={() => router.push({ pathname: "/compare", params: { with: profile.uid } })} testID="compare-with-user" />
+            <Button title="Watch together" icon="join-inner" variant="secondary" onPress={() => showTab("/together", { with: profile.uid })} testID="together-with-user" />
           ) : null}
         </View>
       </Card>
@@ -100,7 +102,7 @@ function UserContent() {
         <EmptyState
           icon="lock"
           title={`${profile.displayName}'s lists are private`}
-          message={relation === "outgoing" ? "Your friend request is pending." : "Become friends to see the watchlists they share and compare tastes."}
+          message={relation === "outgoing" ? "Your friend request is pending." : "Become friends to see the watchlists they share and find films you both want to watch."}
           testID="not-friends-notice"
         />
       ) : !friend?.indexLoaded ? (
@@ -109,9 +111,9 @@ function UserContent() {
         <>
           {comparison ? (
             <LinkPressable
-              href={`/compare?with=${encodeURIComponent(profile.uid)}`}
-              onPress={() => router.push({ pathname: "/compare", params: { with: profile.uid } })}
-              accessibilityLabel={`You and ${profile.displayName}: ${comparison.matchScore}% match. Compare your watchlists`}
+              href={`/together?with=${encodeURIComponent(profile.uid)}`}
+              onPress={() => showTab("/together", { with: profile.uid })}
+              accessibilityLabel={`You and ${profile.displayName}: ${comparison.matchScore}% match. Find films to watch together`}
               testID="taste-match-link"
             >
               {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (

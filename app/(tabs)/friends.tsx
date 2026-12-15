@@ -22,6 +22,7 @@ import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { participantFromLibrary, participantFromSharedIndex, sharedSavedCount } from "@/src/lib/compare";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
+import { MAX_GROUP } from "@/src/lib/together";
 import { spacing } from "@/src/theme/colors";
 
 export default function FriendsScreen() {
@@ -103,14 +104,22 @@ function People() {
           title="Friends"
           subtitle={social.friends.length ? `${social.friends.length} friend${social.friends.length === 1 ? "" : "s"}` : undefined}
           action={
-            social.friends.length ? <Button title="Compare" icon="compare-arrows" variant="secondary" onPress={() => router.push("/compare")} testID="open-compare" /> : null
+            social.friends.length > 1 ? (
+              <Button
+                title="Watch with everyone"
+                icon="join-inner"
+                variant="secondary"
+                onPress={() => router.navigate({ pathname: "/together", params: { with: social.friends.slice(0, MAX_GROUP).map((f) => f.uid).join(",") } })}
+                testID="open-together"
+              />
+            ) : null
           }
         />
         {social.friends.length === 0 ? (
           <EmptyState
             icon="person-add"
             title="No friends yet"
-            message="Search for people above by username or name, look for friends you know, or invite them with a link."
+            message="Search for people above by username or name, look for friends you know, or invite them with a link. Then find the films you both want to watch."
           />
         ) : (
           social.friends.map((f) => {
@@ -119,14 +128,15 @@ function People() {
               <UserRow
                 key={f.uid}
                 profile={f.profile}
-                subtitle={shared === null ? "nothing shared yet" : `${shared} movie${shared === 1 ? "" : "s"} in common`}
+                subtitle={shared === null ? "nothing shared yet" : shared ? `${shared} film${shared === 1 ? "" : "s"} you both want` : "no films in common yet"}
                 right={
                   <Button
-                    title="Compare"
+                    title="Watch together"
+                    icon="join-inner"
                     size="sm"
                     variant="outline"
-                    onPress={() => router.push({ pathname: "/compare", params: { with: f.uid } })}
-                    testID={`compare-${f.profile.username}`}
+                    onPress={() => router.navigate({ pathname: "/together", params: { with: f.uid } })}
+                    testID={`together-with-${f.profile.username}`}
                   />
                 }
               />
