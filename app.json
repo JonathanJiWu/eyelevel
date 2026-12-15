@@ -16,7 +16,8 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0E0D0B"
       },
-      "package": "io.github.jonathanjiwu.eyelevel"
+      "package": "io.github.jonathanjiwu.eyelevel",
+      "blockedPermissions": ["android.permission.WRITE_CONTACTS"]
     },
     "web": {
       "bundler": "metro",
@@ -34,6 +35,12 @@
         {
           "apiRoutes": true,
           "sitemap": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "eyelevel checks your contacts' email addresses to find friends who are already on eyelevel. Your contacts aren't uploaded or kept."
         }
       ],
       [

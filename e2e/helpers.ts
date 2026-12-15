@@ -162,6 +162,94 @@ export async function addToLists(page: Page, movieId: number, listNames: string[
   await expect(picker).toBeHidden();
 }
 
+export type Provider = "google" | "github" | "facebook";
+
+/**
+ * Runs `open` (by default: clicks "Continue with <provider>") and returns the
+ * Auth emulator's sign-in window, which stands in for Google, GitHub and Facebook.
+ */
+export async function providerWindow(page: Page, provider: Provider, open = () => page.getByTestId(`${provider}-sign-in`).click()) {
+  const [popup] = await Promise.all([page.waitForEvent("popup"), open()]);
+  await popup.waitForLoadState("domcontentloaded");
+  return popup;
+}
+
+/**
+ * Makes the emulator's GitHub and Facebook sign-in windows behave like the real ones.
+ *
+ * In production Firebase doesn't treat GitHub or Facebook as proof that someone owns
+ * an email address, so when that address already has an account it refuses the
+ * sign-in and asks for the usual one first. The emulator's window marks every
+ * address as verified, which makes it quietly sign in to the existing account
+ * instead. It also returns only an ID token, while the real sites return an access
+ * token, which is what the app keeps to connect the provider later (and uses to
+ * read who someone follows on GitHub).
+ *
+ * `numericIds`: give new accounts ids like GitHub's (a number) instead of the
+ * emulator's 40 random digits, so GitHub's API can be stood in for.
+ */
+export async function useRealProviderRules(page: Page, { numericIds = false } = {}) {
+  await page.context().route(`${AUTH_EMULATOR}/emulator/auth/handler?**`, async (route) => {
+    const provider = new URL(route.request().url()).searchParams.get("providerId");
+    const response = await route.fetch();
+    let body = await response.text();
+    if (provider === "github.com" || provider === "facebook.com") {
+      const unverified = body.replace("email_verified: true,", "email_verified: false,");
+      const withAccessToken = unverified.replace(
+        "url += '&id_token=' + urlEncodedIdToken;",
+        "url += '&id_token=' + urlEncodedIdToken + '&access_token=' + urlEncodedIdToken;",
+      );
+      // Fail loudly if a newer emulator changes the code this relies on.
+      expect(unverified, "emulator sign-in window changed").not.toBe(body);
+      expect(withAccessToken, "emulator sign-in window changed").not.toBe(unverified);
+      body = withAccessToken;
+      if (numericIds) {
+        const numeric = body.replace(
+          "function randomProviderRawId() {",
+          "function randomProviderRawId() { return String(100000000 + Math.floor(Math.random() * 900000000));",
+        );
+        expect(numeric, "emulator sign-in window changed").not.toBe(body);
+        body = numeric;
+      }
+    }
+    await route.fulfill({ response, body });
+  });
+}
+
+/** In the emulator's sign-in window, creates a new provider account. */
+export async function addProviderAccount(popup: Page, email: string, name: string) {
+  await popup.locator("#add-account-button").click();
+  await popup.locator("#email-input").fill(email);
+  await popup.locator("#display-name-input").fill(name);
+  await popup.locator("#sign-in").click();
+}
+
+export const FIRESTORE_EMULATOR = process.env.E2E_FIRESTORE_EMULATOR ?? "http://127.0.0.1:8180";
+
+/** The Auth emulator's record of an account (as an admin), e.g. for a provider's id for it. */
+export async function lookupAccount(email: string) {
+  const res = await fetch(`${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:lookup`, {
+    method: "POST",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: [email] }),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+  const body = (await res.json()) as { users?: { localId: string; providerUserInfo?: { providerId: string; rawId: string }[] }[] };
+  const account = body.users?.[0];
+  if (!account) throw new Error(`No account for ${email}`);
+  return account;
+}
+
+/** Every "find friends" lookup entry (findBy/{key} -> { uid }), read as an admin. */
+export async function findByEntries(): Promise<{ key: string; uid: string }[]> {
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/findBy?pageSize=1000`, {
+    headers: { Authorization: "Bearer owner" },
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+  const body = (await res.json()) as { documents?: { name: string; fields?: { uid?: { stringValue?: string } } }[] };
+  return (body.documents ?? []).map((d) => ({ key: decodeURIComponent(d.name.split("/").pop() ?? ""), uid: d.fields?.uid?.stringValue ?? "" }));
+}
+
 /** Latest out-of-band (password reset / verification) codes from the Auth emulator. */
 export async function oobCodes(email: string) {
   const res = await fetch(`${AUTH_EMULATOR}/emulator/v1/projects/${PROJECT}/oobCodes`);

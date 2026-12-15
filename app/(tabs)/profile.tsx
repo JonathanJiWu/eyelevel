@@ -6,6 +6,7 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { DiaryRow } from "@/src/components/diary/EntryViews";
 import { RatingSpread } from "@/src/components/diary/RatingSpread";
 import { StreamingSettingsCard } from "@/src/components/movies/StreamingSettingsCard";
+import { FINDABLE_BY, findableNote, findFriendsError } from "@/src/components/social/FindFriends";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
@@ -234,18 +235,19 @@ function EditorDeskCard() {
 }
 
 function PrivacyCard() {
-  const { profile, userDoc, updateProfile, updatePrivacy } = useAuth();
+  const { profile, user, userDoc, updateProfile, updatePrivacy, setFindable } = useAuth();
   const { toast } = useFeedback();
   const [saving, setSaving] = useState<string | null>(null);
-  if (!profile || !userDoc) return null;
+  if (!profile || !user || !userDoc) return null;
+  const findable = userDoc.privacy.findable === true;
 
-  const save = async (key: string, fn: () => Promise<void>) => {
+  const save = async (key: string, fn: () => Promise<void | string>, describeError: (e: unknown) => string = friendlyError) => {
     setSaving(key);
     try {
-      await fn();
-      toast("Privacy settings saved");
+      const message = await fn();
+      toast(message || "Privacy settings saved", { type: message ? "info" : "success" });
     } catch (e) {
-      toast(friendlyError(e), { type: "error" });
+      toast(describeError(e), { type: "error" });
     } finally {
       setSaving(null);
     }
@@ -266,6 +268,28 @@ function PrivacyCard() {
         disabled={saving !== null}
         onValueChange={(v) => save("discoverable", () => updateProfile({ discoverable: v }))}
         testID="toggle-discoverable"
+      />
+      <Divider />
+      <ToggleRow
+        label="Let friends find me"
+        description={
+          findable && user.email && !user.emailVerified
+            ? "Verify your email address so people who have it can find you."
+            : `${FINDABLE_BY} can find you, even when you don't appear in search.`
+        }
+        value={findable}
+        disabled={saving !== null}
+        onValueChange={(v) =>
+          save(
+            "findable",
+            async () => {
+              const ways = await setFindable(v);
+              return (v && findableNote(ways, user.email)) || undefined;
+            },
+            (e) => findFriendsError(e),
+          )
+        }
+        testID="toggle-findable"
       />
       <Divider />
       <ToggleRow

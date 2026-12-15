@@ -7,7 +7,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 11, 2026";
+const UPDATED = "December 15, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -50,6 +50,10 @@ export default function PrivacyScreen() {
         <Item>
           <B>Settings:</B> your privacy choices, preferences (such as favourite genres), and your streaming services and country.
         </Item>
+        <Item>
+          <B>If you let friends find you:</B> a one-way code made from your verified email address, and the id of your GitHub account if you connected
+          one, each pointing to your profile. See “Finding friends” below.
+        </Item>
       </Section>
 
       <Section title="Who can see it">
@@ -61,6 +65,27 @@ export default function PrivacyScreen() {
         <Item>
           Your friends can also see which films you’ve watched and how you rated them, unless you turn that off in your privacy settings. Your activity
           history is visible only to you.
+        </Item>
+      </Section>
+
+      <Section title="Finding friends" testID="privacy-find-friends">
+        <Item>
+          <B>Let friends find me</B> is off until you turn it on (when you sign up, on the Friends tab, or in your privacy settings). While it’s on,
+          anyone signed in who has your email address, or knows your GitHub account, can find your profile. eyelevel keeps a SHA-256 code of your
+          verified email address for this, never the address itself, but anyone who already has the address can make the same code: that’s how
+          friends find you. Turning it off deletes the codes.
+        </Item>
+        <Item>
+          <B>Your contacts:</B> when you check them, eyelevel reads only their email addresses, on your device. It turns each one into the same kind
+          of code and looks the codes up. Your contacts and their addresses are never uploaded or kept. In a browser you pick which contacts to check;
+          the app on your phone asks for permission first, then reads them all.
+        </Item>
+        <Item>
+          <B>GitHub:</B> to look up the people you follow there, you connect your GitHub account to eyelevel (you can then also sign in with it).
+          eyelevel reads the list of who you follow from GitHub in your browser, each time you look, and doesn’t keep it.
+        </Item>
+        <Item>
+          <B>Invite links</B> contain your account’s id and lead to your profile. Nothing is stored about who you invite.
         </Item>
       </Section>
 
@@ -78,7 +103,7 @@ export default function PrivacyScreen() {
           asks them for films, never with your account details. Posters load straight from TMDB’s image servers.
         </Item>
         <Item>
-          <B>Google, GitHub and Facebook</B>, only if you choose to sign in with them.
+          <B>Google, GitHub and Facebook</B>, only if you choose to sign in with them, and GitHub if you look up the people you follow there.
         </Item>
         <Item>eyelevel shows no ads, uses no analytics or tracking scripts, and doesn’t sell or share your data.</Item>
       </Section>
@@ -96,8 +121,8 @@ export default function PrivacyScreen() {
           <Link href="/profile" style={link}>
             Profile
           </Link>{" "}
-          → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, friendships, activity and sign-in account,
-          straight away.
+          → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, friendships, activity, the codes friends find
+          you by and your sign-in account, straight away.
         </Item>
         <Item>
           If you can’t sign in,{" "}

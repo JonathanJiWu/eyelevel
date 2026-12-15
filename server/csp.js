@@ -109,6 +109,8 @@ function buildDirectives(env, serverDir) {
     if (emulators) frame.push(authEmulator);
     else if (authDomain) frame.push(`https://${authDomain.replace(/^https?:\/\//, "").replace(/\/.*$/, "")}`);
     if (providers.includes("google")) frame.push("https://accounts.google.com");
+    // Friends → "People you follow on GitHub" reads the list from GitHub's API.
+    if (providers.includes("github")) connect.push("https://api.github.com");
   }
   if (env.EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY) {
     // App Check with reCAPTCHA v3 / Enterprise.

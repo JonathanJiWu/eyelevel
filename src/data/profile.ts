@@ -312,10 +312,15 @@ export async function updateProfile(db: Firestore, current: Profile, patch: Prof
   profileCache.delete(current.uid);
 }
 
+/**
+ * What friends can see. "Let friends find me" is left as it is: it changes
+ * together with its lookup entries, in setFindable (src/data/findFriends.ts).
+ */
 export async function updatePrivacy(db: Firestore, uid: string, privacy: PrivacySettings) {
   const batch = writeBatch(db);
   batch.update(refs.user(db, uid), {
-    privacy: { shareWatched: privacy.shareWatched, shareRatings: privacy.shareRatings },
+    "privacy.shareWatched": privacy.shareWatched,
+    "privacy.shareRatings": privacy.shareRatings,
     updatedAt: serverTimestamp(),
   });
   await batch.commit();

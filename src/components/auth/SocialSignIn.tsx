@@ -21,11 +21,14 @@ import { spacing } from "@/src/theme/colors";
 export function SocialSignIn({
   redirect,
   disabled,
+  findable,
   onBusyChange,
   onError,
 }: {
   redirect: string;
   disabled?: boolean;
+  /** The sign-up page's "Let friends find me", for an account the sign-in creates. */
+  findable?: boolean;
   onBusyChange: (busy: boolean) => void;
   onError: (message: string | null) => void;
 }) {
@@ -41,7 +44,7 @@ export function SocialSignIn({
     onBusyChange(true);
     onError(null);
     try {
-      const { linked } = await signInWithProvider(provider);
+      const { linked } = await signInWithProvider(provider, findable === undefined ? undefined : { findable });
       if (linked) toast(connectedMessage(linked));
       router.dismissTo(redirect as never);
     } catch (e) {

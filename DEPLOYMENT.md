@@ -42,6 +42,8 @@ This publishes `firestore.rules` and `firestore.indexes.json`: composite indexes
 
 The app checks whether the published rules include the diary. If they don't yet, it keeps everything else working and says the diary, friends' activity and importing aren't available yet.
 
+Finding friends you know (Friends → *Find friends you know*) needs the rules too: the `findBy` lookup entries and the *Let friends find me* setting. Until they're published, the Friends tab doesn't ask whether people want to be found and says looking up friends isn't available yet (invite links still work); the profile switch says the same. Signing up works either way; a choice made on the sign-up page just isn't saved, so people are asked on the Friends tab later.
+
 > Existing data is safe: the rules only *restrict* access. Legacy v1 documents (`users/{uid}` with `watchlist`, `name`, `friends`) are kept as-is and migrated on the user's next sign-in (see [Data migration](#data-migration)).
 
 ### 1.3 Restrict the Firebase API key and enable App Check
@@ -107,6 +109,8 @@ https://eyelevel-2025.firebaseapp.com/__/auth/handler
 5. Back in the Meta dashboard, publish the app (switch it from **Development** to **Live**). Until then, only people with a role on the app can sign in with Facebook.
 
 **Then** set `EXPO_PUBLIC_SIGN_IN_PROVIDERS` to `google,github,facebook` in Vercel (**Settings → Environment Variables**, Production) and redeploy. The app and its Content-Security-Policy both read it at build time.
+
+With GitHub on, the website also offers Friends → *People you follow on GitHub*: it connects GitHub to the member's account (a GitHub sign-in window) and reads who they follow from `api.github.com` in their browser, which the Content-Security-Policy then allows. Follows are public, so the OAuth app needs no extra permissions. Members who let friends find them can also be found by their connected GitHub account.
 
 **Accounts that share an email address.** Keep **Authentication → Settings → User account linking** on *Link accounts that use the same email* (the default). Someone who signs in with GitHub or Facebook using an email that already has an eyelevel account is asked to sign in the way they did before; the app then connects GitHub or Facebook to that account, and either works from then on.
 
@@ -174,7 +178,8 @@ Then check by hand what needs a person (and email):
 5. Editor's Choice: as an editor (section 1.4), publish a list from `/editor`. Signed out in a private window, it appears at the top of Discover and in the Editor's Choice tab, and its page opens.
 6. Request a password reset — the email arrives.
 7. With a second account: send a friend request, accept it, open the friend's profile, compare watchlists.
-8. Open the browser console on a few pages: there must be no "Refused to load / connect" messages from the Content-Security-Policy. To try a policy change safely, deploy with `CSP_REPORT_ONLY=true` first.
+8. Finding friends: on one account (with a verified email address, e.g. a Google account), turn on *Let friends find me* (Profile → Privacy). From the other, Friends → *Find friends you know* → *By email address* with that address finds them. *Invite friends* gives a link that, in a private window, opens a welcome page and leads to the inviter's profile after signing up.
+9. Open the browser console on a few pages: there must be no "Refused to load / connect" messages from the Content-Security-Policy. To try a policy change safely, deploy with `CSP_REPORT_ONLY=true` first.
 
 ## 5. Redeploy / roll back
 
@@ -251,6 +256,8 @@ eas build --profile production --platform all
 ```
 
 `preview` produces an installable Android APK and an internal-distribution iOS build. `production` produces store builds; `eas submit` uploads them.
+
+**Contacts.** In the apps, Friends → *From your contacts* explains what it does, then asks for permission to read the phone's contacts: `READ_CONTACTS` on Android (`WRITE_CONTACTS`, which the contacts module would also add, is blocked in `app.json`), and on iOS with the message set for the `expo-contacts` plugin in `app.json`. Only email addresses are read; each is turned into a one-way code (SHA-256) on the phone and looked up, and nothing from the contacts is uploaded or kept. Installed apps get this with their next build. On the website, Chrome on Android offers the same through its contact picker, where people choose which contacts to check.
 
 ### Android releases on GitHub
 

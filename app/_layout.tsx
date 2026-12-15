@@ -50,6 +50,7 @@ function ThemedStack() {
           <Stack.Screen name="movie/[id]" options={{ title: "Movie" }} />
           <Stack.Screen name="list/[id]" options={{ title: "Watchlist" }} />
           <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />
+          <Stack.Screen name="invite/[uid]" options={{ title: "Invitation" }} />
           <Stack.Screen name="log/[uid]/[id]" options={{ title: "Diary entry" }} />
           <Stack.Screen name="diary/[uid]" options={{ title: "Diary" }} />
           <Stack.Screen name="import" options={{ title: "Import" }} />

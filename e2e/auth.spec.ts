@@ -1,55 +1,20 @@
-import type { Page } from "@playwright/test";
-import { AUTH_EMULATOR, expect, newPage, oobCodes, register, signedOutHeader, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
-
-type Provider = "google" | "github" | "facebook";
-
-/**
- * Runs `open` (by default: clicks "Continue with <provider>") and returns the
- * Auth emulator's sign-in window, which stands in for Google, GitHub and Facebook.
- */
-async function providerWindow(page: Page, provider: Provider, open = () => page.getByTestId(`${provider}-sign-in`).click()) {
-  const [popup] = await Promise.all([page.waitForEvent("popup"), open()]);
-  await popup.waitForLoadState("domcontentloaded");
-  return popup;
-}
-
-/**
- * Makes the emulator's GitHub and Facebook sign-in windows behave like the real ones.
- *
- * In production Firebase doesn't treat GitHub or Facebook as proof that someone owns
- * an email address, so when that address already has an account it refuses the
- * sign-in and asks for the usual one first. The emulator's window marks every
- * address as verified, which makes it quietly sign in to the existing account
- * instead. It also returns only an ID token, while the real sites return an access
- * token, which is what the app keeps to connect the provider later.
- */
-async function useRealProviderRules(page: Page) {
-  await page.context().route(`${AUTH_EMULATOR}/emulator/auth/handler?**`, async (route) => {
-    const provider = new URL(route.request().url()).searchParams.get("providerId");
-    const response = await route.fetch();
-    let body = await response.text();
-    if (provider === "github.com" || provider === "facebook.com") {
-      const unverified = body.replace("email_verified: true,", "email_verified: false,");
-      const withAccessToken = unverified.replace(
-        "url += '&id_token=' + urlEncodedIdToken;",
-        "url += '&id_token=' + urlEncodedIdToken + '&access_token=' + urlEncodedIdToken;",
-      );
-      // Fail loudly if a newer emulator changes the code this relies on.
-      expect(unverified, "emulator sign-in window changed").not.toBe(body);
-      expect(withAccessToken, "emulator sign-in window changed").not.toBe(unverified);
-      body = withAccessToken;
-    }
-    await route.fulfill({ response, body });
-  });
-}
-
-/** In the emulator's sign-in window, creates a new provider account. */
-async function addProviderAccount(popup: Page, email: string, name: string) {
-  await popup.locator("#add-account-button").click();
-  await popup.locator("#email-input").fill(email);
-  await popup.locator("#display-name-input").fill(name);
-  await popup.locator("#sign-in").click();
-}
+import {
+  addProviderAccount,
+  expect,
+  newPage,
+  oobCodes,
+  providerWindow,
+  register,
+  signedOutHeader,
+  signIn,
+  signOut,
+  test,
+  toast,
+  trackErrors,
+  uniqueUser,
+  useRealProviderRules,
+  visible,
+} from "./helpers";
 
 test.describe("authentication", () => {
   test("registration validates input, then creates a persistent session", async ({ page }) => {

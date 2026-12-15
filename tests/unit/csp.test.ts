@@ -64,6 +64,12 @@ describe("buildDirectives", () => {
     expect(others["frame-src"]).toEqual(["https://example-project.firebaseapp.com"]);
   });
 
+  it("lets the page read who someone follows on GitHub only when GitHub sign-in is on", () => {
+    expect(csp.buildDirectives({ EXPO_PUBLIC_SIGN_IN_PROVIDERS: "google,github" }, dir)["connect-src"]).toContain("https://api.github.com");
+    expect(csp.buildDirectives({}, dir)["connect-src"]).not.toContain("https://api.github.com");
+    expect(csp.buildDirectives({ EXPO_PUBLIC_SIGN_IN_PROVIDERS: "google,facebook" }, dir)["connect-src"]).not.toContain("https://api.github.com");
+  });
+
   it("reads the sign-in providers like the app does", () => {
     expect(csp.signInProviders(undefined)).toEqual(["google"]);
     expect(csp.signInProviders("facebook, GitHub google")).toEqual(["google", "github", "facebook"]);

@@ -10,13 +10,17 @@
  */
 import {
   EmailAuthProvider,
+  GithubAuthProvider,
   browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
+  getIdTokenResult,
   linkWithCredential,
+  linkWithPopup,
   onAuthStateChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
+  reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -33,6 +37,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Platform } from "react-native";
 import { isFirebaseConfigured, type SignInProvider } from "@/src/config/env";
 import { deleteUserData } from "@/src/data/account";
+import { setFindable as saveFindable, syncFindKeys } from "@/src/data/findFriends";
 import { sendFriendRequest } from "@/src/data/friends";
 import {
   clearProfileCache,
@@ -48,6 +53,7 @@ import { refs, toProfile, toUserDoc } from "@/src/data/refs";
 import { DEFAULT_PREFERENCES, DEFAULT_PRIVACY, SCHEMA_VERSION, type Preferences, type PrivacySettings, type Profile, type UserDoc } from "@/src/data/types";
 import { authProvider, credentialFromError, linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { errorCode, friendlyError } from "@/src/lib/errors";
+import { ownFindKeys, type FindKey } from "@/src/lib/findKeys";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { sanitizeText } from "@/src/lib/validation";
 
@@ -64,6 +70,24 @@ export interface SignUpInput {
   password: string;
   displayName: string;
   username: string;
+  /** "Let friends find me" as chosen on the sign-up form. */
+  findable?: boolean;
+}
+
+/**
+ * The keys this account can be found by (src/lib/findKeys.ts), from a sign-in
+ * token that knows about an email address verified, or a GitHub account
+ * connected or removed, since it was issued: the rules check that token.
+ */
+async function currentFindKeys(user: User): Promise<FindKey[]> {
+  if (user.email && !user.emailVerified) await reload(user).catch(() => undefined);
+  let { claims } = await getIdTokenResult(user);
+  const identities = (claims.firebase as { identities?: Record<string, unknown> } | undefined)?.identities ?? {};
+  const github = user.providerData.some((p) => p.providerId === "github.com");
+  if ((user.emailVerified && claims.email_verified !== true) || github !== Array.isArray(identities["github.com"])) {
+    ({ claims } = await getIdTokenResult(user, true));
+  }
+  return ownFindKeys(claims);
 }
 
 interface AuthValue {
@@ -80,8 +104,11 @@ interface AuthValue {
   clearUsernameNotice: () => void;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signUp: (input: SignUpInput) => Promise<void>;
-  /** Google, GitHub or Facebook in a popup (web only); creates the account on first use. */
-  signInWithProvider: (provider: SignInProvider) => Promise<SignInResult>;
+  /**
+   * Google, GitHub or Facebook in a popup (web only); creates the account on
+   * first use, with "Let friends find me" set to `findable` when given.
+   */
+  signInWithProvider: (provider: SignInProvider, options?: { findable?: boolean }) => Promise<SignInResult>;
   signOut: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   resendVerification: () => Promise<void>;
@@ -89,6 +116,17 @@ interface AuthValue {
   deleteAccount: (password: string | null) => Promise<void>;
   updateProfile: (patch: ProfilePatch) => Promise<void>;
   updatePrivacy: (privacy: PrivacySettings) => Promise<void>;
+  /**
+   * Turn "Let friends find me" on or off. Resolves with the number of ways
+   * friends can find you now (0 until your email address is verified).
+   */
+  setFindable: (findable: boolean) => Promise<number>;
+  /**
+   * An access token for the GitHub account connected to this one, to read who
+   * you follow (web only). Connects GitHub first if needed; asks GitHub in a
+   * popup either way.
+   */
+  githubToken: () => Promise<string>;
   updatePreferences: (preferences: Preferences) => Promise<void>;
   retrySetup: () => void;
   /** Resolves with the signed-in user (or null) once the session is restored. */
@@ -101,6 +139,7 @@ interface PendingRegistration {
   email: string;
   displayName: string;
   username: string;
+  findable?: boolean;
 }
 
 // The chosen username survives a reload during sign-up (account setup is a
@@ -132,6 +171,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // memory only, until this person signs in the way they did before; then it is
   // connected to that account.
   const pendingLink = useRef<{ email: string; provider: SignInProvider; credential: OAuthCredential; at: number } | null>(null);
+  // "Let friends find me" as ticked on the sign-up page before a provider
+  // sign-in, for the account that sign-in creates.
+  const providerFindable = useRef<boolean | undefined>(undefined);
+  // Whose lookup entries have been brought up to date this session.
+  const findKeysSynced = useRef<string | null>(null);
   const setupInFlight = useRef(new Map<string, Promise<void>>());
   // While an account is being deleted its profile disappears; never "repair" it.
   const deleting = useRef(false);
@@ -241,6 +285,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         current.displayName ||
         (current.email ? current.email.split("@")[0] : "Movie fan");
       const base = { uid: current.uid, email: current.email, displayName: sanitizeText(fallbackName, 40), existing, hasLists: !listsSnap.empty };
+      const findable = registration ? registration.findable : providerFindable.current;
       if (registration) {
         try {
           await setupAccount(db, { ...base, username: registration.username });
@@ -253,7 +298,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await setupAccountWithGeneratedUsername(db, base);
       }
       pending.current = null;
+      providerFindable.current = undefined;
       AsyncStorage.removeItem(PENDING_KEY).catch(() => undefined);
+      // "Let friends find me" as chosen while signing up. A separate write, so
+      // signing up still works where the database rules for it aren't
+      // published yet (the Friends tab then asks again).
+      if (findable !== undefined) {
+        try {
+          await saveFindable(db, current.uid, findable, findable ? await currentFindKeys(current) : []);
+          findKeysSynced.current = current.uid;
+        } catch {
+          // Asked again on the Friends tab.
+        }
+      }
       // Legacy friends were one-directional; invite them to confirm instead of
       // silently creating friendships they never agreed to.
       const legacyFriends = Array.isArray(existing?.friends) ? existing!.friends : [];
@@ -308,7 +365,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (input: SignUpInput) => {
       const { auth } = getFirebase();
       const email = input.email.trim();
-      pending.current = { email, displayName: input.displayName, username: input.username.trim() };
+      pending.current = { email, displayName: input.displayName, username: input.username.trim(), findable: input.findable };
       await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(pending.current)).catch(() => undefined);
       let credential;
       try {
@@ -326,9 +383,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInWithProvider = useCallback(
-    async (provider: SignInProvider): Promise<SignInResult> => {
+    async (provider: SignInProvider, options?: { findable?: boolean }): Promise<SignInResult> => {
       if (Platform.OS !== "web") throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
       const { auth } = getFirebase();
+      providerFindable.current = options?.findable;
       try {
         // Auth has no default popup resolver when every sign-in provider is
         // off (see src/lib/firebaseAuth.ts), so popup calls pass one.
@@ -349,6 +407,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     const { auth } = getFirebase();
     pendingLink.current = null;
+    providerFindable.current = undefined;
     await firebaseSignOut(auth);
     clearProfileCache();
   }, []);
@@ -442,7 +501,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const setFindable = useCallback(async (findable: boolean) => {
+    const { auth, db } = getFirebase();
+    const current = auth.currentUser;
+    if (!current) throw new Error("Please sign in.");
+    const keys = findable ? await currentFindKeys(current) : [];
+    await saveFindable(db, current.uid, findable, keys);
+    findKeysSynced.current = current.uid;
+    return keys.length;
+  }, []);
+
+  const findable = userDoc?.privacy.findable === true;
+
+  const githubToken = useCallback(async () => {
+    if (Platform.OS !== "web") throw new Error("Finding people you follow on GitHub is available on the web app.");
+    const { auth, db } = getFirebase();
+    const current = auth.currentUser;
+    if (!current) throw new Error("Please sign in.");
+    const provider = authProvider("github");
+    const connected = current.providerData.some((p) => p.providerId === "github.com");
+    const result = connected
+      ? await reauthenticateWithPopup(current, provider, browserPopupRedirectResolver)
+      : await linkWithPopup(current, provider, browserPopupRedirectResolver);
+    const token = GithubAuthProvider.credentialFromResult(result)?.accessToken;
+    if (!token) throw new Error("GitHub didn't say who you follow. Please try again.");
+    // Newly connected: friends can find you by it too, if you let them.
+    if (!connected && findable) {
+      await currentFindKeys(current)
+        .then((keys) => syncFindKeys(db, current.uid, keys))
+        .catch(() => undefined);
+    }
+    return token;
+  }, [findable]);
+
   const accountReady = Boolean(user && profile && userDoc && userDoc.schemaVersion >= SCHEMA_VERSION);
+
+  // Once a session, for someone who can be found: keep their lookup entries
+  // in step with an email address verified, or a GitHub account connected or
+  // removed, since last time.
+  useEffect(() => {
+    if (!user || !accountReady || !findable || findKeysSynced.current === user.uid) return;
+    findKeysSynced.current = user.uid;
+    currentFindKeys(user)
+      .then((keys) => syncFindKeys(getFirebase().db, user.uid, keys))
+      .catch(() => undefined);
+  }, [user, accountReady, findable]);
 
   const value = useMemo<AuthValue>(
     () => ({
@@ -465,6 +568,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       deleteAccount,
       updateProfile,
       updatePrivacy,
+      setFindable,
+      githubToken,
       updatePreferences,
       retrySetup: () => {
         setAccountError(null);
@@ -490,6 +595,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       deleteAccount,
       updateProfile,
       updatePrivacy,
+      setFindable,
+      githubToken,
       updatePreferences,
       waitForAuth,
     ],

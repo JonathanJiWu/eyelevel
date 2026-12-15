@@ -41,6 +41,10 @@ async function docsOrNone(read: Promise<QuerySnapshot>, tolerate: string[]): Pro
 }
 
 export async function deleteUserData(db: Firestore, uid: string, usernameLower: string | null) {
+  // Nobody can find them any more (before the rules for finding friends are
+  // published there are no entries, and listing them is refused).
+  const findEntries = await docsOrNone(getDocs(query(refs.findBy(db), where("uid", "==", uid))), ["permission-denied"]);
+  await deleteAll(db, findEntries);
   const [library, watchlists, activity, incoming, outgoing, friendships, diary, commentsOnMine, commentsByMe] = await Promise.all([
     getDocs(refs.library(db, uid)),
     getDocs(refs.watchlists(db, uid)),

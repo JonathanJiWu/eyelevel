@@ -13,6 +13,8 @@ rules_version = '2';
 //    be listed/searched.
 //  * Friend requests / friendships have strict invariants (no self requests,
 //    no duplicates, no unsolicited friendships).
+//  * Only members who opted in can be found by email address or GitHub
+//    account, and only by someone who already knows it (findBy).
 //  * Editor's Choice lists and the Discover programme are public once
 //    published. Only editors, listed in editors/{uid} by the site owner
 //    (Firebase console; no client can write that collection), can see drafts
@@ -127,9 +129,10 @@ service cloud.firestore {
     function validUserFields(d) {
       return (!('email' in d) || optStr(d.email, 254))
         && (!('privacy' in d) || (d.privacy is map
-              && d.privacy.keys().hasOnly(['shareWatched', 'shareRatings'])
+              && d.privacy.keys().hasOnly(['shareWatched', 'shareRatings', 'findable'])
               && d.privacy.shareWatched is bool
-              && d.privacy.shareRatings is bool))
+              && d.privacy.shareRatings is bool
+              && (!('findable' in d.privacy) || d.privacy.findable is bool)))
         && (!('preferences' in d) || (d.preferences is map
               && d.preferences.keys().hasOnly(['favoriteGenres', 'preferredLanguage'])
               && d.preferences.favoriteGenres is list
@@ -396,6 +399,37 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn()
         && (resource == null ? uid() in friendshipId.split('_') : uid() in resource.data.members);
+    }
+
+    // ---------------------------------------------------------- finding friends
+    // findBy/{key} -> { uid } for members who turned on "Let friends find me".
+    // The key is "email:<SHA-256 hex of their verified email, lowercased>" or
+    // "github:<GitHub user id>". Only someone whose sign-in token proves the
+    // key is theirs can write it. Anyone signed in can look up a key they
+    // already know, but no one can list the collection (except their own
+    // entries, to remove them).
+    function ownsFindKey(key) {
+      let token = request.auth.token;
+      let parts = key.split(':');
+      return parts.size() == 2
+        && ((parts[0] == 'email'
+              && token.get('email_verified', false) == true
+              && token.get('email', null) is string
+              && parts[1] == hashing.sha256(token.email.lower()).toHexString().lower())
+            || (parts[0] == 'github'
+              && token.get('firebase', {}).get('identities', {}).get('github.com', []).hasAny([parts[1]])));
+    }
+
+    match /findBy/{key} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.uid == uid();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == uid()
+        && ownsFindKey(key)
+        && getAfter(/databases/$(database)/documents/users/$(uid())).data.get('privacy', {}).get('findable', false) == true;
+      // Your own entries, or an old one for a key that is now yours.
+      allow delete: if signedIn() && (resource == null || resource.data.uid == uid() || ownsFindKey(key));
     }
 
     // ---------------------------------------------------------- editor's choice

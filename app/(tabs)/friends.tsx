@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { FriendFeed } from "@/src/components/diary/FriendFeed";
 import { Incoming } from "@/src/components/diary/Incoming";
+import { FindFriends } from "@/src/components/social/FindFriends";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
@@ -88,6 +89,7 @@ function People() {
   return (
     <View style={{ gap: spacing.xl }}>
       <FindPeople />
+      <FindFriends />
 
       {social.incoming.length ? (
         <View style={{ gap: spacing.sm }} testID="incoming-requests">
@@ -105,7 +107,11 @@ function People() {
           }
         />
         {social.friends.length === 0 ? (
-          <EmptyState icon="person-add" title="No friends yet" message="Search for people above by username or name and send them a request." />
+          <EmptyState
+            icon="person-add"
+            title="No friends yet"
+            message="Search for people above by username or name, look for friends you know, or invite them with a link."
+          />
         ) : (
           social.friends.map((f) => {
             const shared = overlap(f.uid);

@@ -2,8 +2,10 @@ import { Link, Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { AuthLayout, safeRedirect } from "@/src/components/auth/AuthLayout";
 import { SocialSignIn } from "@/src/components/auth/SocialSignIn";
+import { FINDABLE_BY } from "@/src/components/social/FindFriends";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import { ToggleRow } from "@/src/components/ui/Layout";
 import { LoadingState, Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { isUsernameAvailable } from "@/src/data/profile";
@@ -34,6 +36,7 @@ export default function RegisterScreen() {
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<Partial<Record<Field, string | null>>>({});
   const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken">("idle");
+  const [findable, setFindable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
   const debouncedUsername = useDebouncedValue(username.trim(), 400);
@@ -78,7 +81,7 @@ export default function RegisterScreen() {
         setBusy(false);
         return;
       }
-      await signUp({ email, password, displayName, username });
+      await signUp({ email, password, displayName, username, findable });
       toast("Welcome to eyelevel! We sent you an email to verify your address.");
       router.dismissTo(redirect as never);
     } catch (e) {
@@ -120,9 +123,22 @@ export default function RegisterScreen() {
         testID="register-password"
       />
       <TextField label="Confirm password" value={confirm} onChangeText={setConfirm} password autoComplete="new-password" error={errors.confirm} testID="register-confirm" onSubmitEditing={submit} />
+      <ToggleRow
+        label="Let friends find me"
+        description={`${FINDABLE_BY} can find you here. You can change this later in your profile.`}
+        value={findable}
+        onValueChange={setFindable}
+        testID="register-findable"
+      />
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
       <Button title="Create account" onPress={submit} loading={busy} disabled={!configured || providerBusy} fullWidth size="lg" testID="register-submit" />
-      <SocialSignIn redirect={redirect} disabled={busy} onBusyChange={setProviderBusy} onError={(form) => setErrors(form ? { form } : {})} />
+      <SocialSignIn
+        redirect={redirect}
+        disabled={busy}
+        findable={findable}
+        onBusyChange={setProviderBusy}
+        onError={(form) => setErrors(form ? { form } : {})}
+      />
       <AppText center variant="muted">
         Already have an account?{" "}
         <Link href={{ pathname: "/login", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="login-link">

@@ -50,6 +50,8 @@ export const refs = {
   friendRequest: (db: Firestore, id: string) => doc(db, "friendRequests", id),
   friendships: (db: Firestore) => collection(db, "friendships"),
   friendship: (db: Firestore, id: string) => doc(db, "friendships", id),
+  findBy: (db: Firestore) => collection(db, "findBy"),
+  findKey: (db: Firestore, key: string) => doc(db, "findBy", key),
   editor: (db: Firestore, uid: string) => doc(db, "editors", uid),
   editorialDrafts: (db: Firestore) => collection(db, "editorsChoiceDrafts"),
   editorialDraft: (db: Firestore, slug: string) => doc(db, "editorsChoiceDrafts", slug),
@@ -106,6 +108,7 @@ export function toUserDoc(snap: DocumentSnapshot<DocumentData>): UserDoc | null 
     privacy: {
       shareWatched: bool(privacy.shareWatched, DEFAULT_PRIVACY.shareWatched),
       shareRatings: bool(privacy.shareRatings, DEFAULT_PRIVACY.shareRatings),
+      ...(typeof privacy.findable === "boolean" ? { findable: privacy.findable } : {}),
     },
     preferences: {
       favoriteGenres: intList(preferences.favoriteGenres),

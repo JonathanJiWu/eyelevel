@@ -19,6 +19,8 @@ const AUTH_MESSAGES: Record<string, string> = {
   "auth/unauthorized-domain": "This domain isn't authorized for sign-in yet (add it in Firebase Auth settings).",
   "auth/account-exists-with-different-credential":
     "You already have an eyelevel account with this email. Sign in the way you did before, and we'll connect this sign-in option to it.",
+  "auth/credential-already-in-use": "That account is already connected to a different eyelevel account.",
+  "auth/user-mismatch": "That's not the account connected to your eyelevel account. Try again and choose that one.",
   "auth/expired-action-code": "This link has expired. Request a new one.",
   "auth/invalid-action-code": "This link is invalid or was already used.",
 };
@@ -42,7 +44,7 @@ export function errorCode(error: unknown): string | null {
 }
 
 /** Errors thrown by the app's own data layer carry user-facing messages. */
-const APP_ERRORS = new Set(["LibraryError", "FriendError", "UsernameTakenError", "ApiError", "EditorialError"]);
+const APP_ERRORS = new Set(["LibraryError", "FriendError", "UsernameTakenError", "ApiError", "EditorialError", "GithubFollowsError", "ContactsPermissionError"]);
 
 export function friendlyError(error: unknown, fallback = "Something went wrong. Please try again."): string {
   if (error instanceof Error && APP_ERRORS.has(error.name) && error.message) return error.message;

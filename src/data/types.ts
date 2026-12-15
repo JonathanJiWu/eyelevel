@@ -28,6 +28,10 @@
  *   editorsChoiceDrafts/{slug}         Editor's Choice lists being worked on (editors only)
  *   editorsChoice/{slug}               published Editor's Choice lists (public, even to
  *                                      signed-out visitors; written by editors)
+ *   findBy/{key}                       -> { uid } for members who let friends find them:
+ *                                      key "email:<SHA-256 of their verified email>" or
+ *                                      "github:<GitHub user id>". Looked up one key at
+ *                                      a time; it can't be listed (src/data/findFriends.ts)
  *   programmeDrafts/discover           the Discover programme being worked on (editors only)
  *   programme/discover                 the published Discover programme: heading, lenses,
  *                                      featured and hidden lists (public; written by editors)
@@ -59,6 +63,12 @@ export interface Profile {
 export interface PrivacySettings {
   shareWatched: boolean;
   shareRatings: boolean;
+  /**
+   * "Let friends find me": people who have your email address, or follow you
+   * on GitHub, can find you (see src/data/findFriends.ts). Off until chosen;
+   * undefined means you haven't been asked yet.
+   */
+  findable?: boolean;
 }
 
 export interface Preferences {
