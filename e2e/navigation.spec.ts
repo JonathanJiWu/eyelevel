@@ -162,7 +162,15 @@ test("the films appear once, in their final columns, so no card is swapped out f
   expect(cards.firstWidth).toBe((await first.boundingBox())!.width);
 });
 
-test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens in place", async ({ page, context }) => {
+test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens in place", async ({ page, context, browser }) => {
+  // Note every tab the browser itself makes, whether or not Playwright reports
+  // it, so a missing tab says which of the two dropped it.
+  const cdp = await browser.newBrowserCDPSession();
+  const made: string[] = [];
+  cdp.on("Target.targetCreated", ({ targetInfo }) => {
+    if (targetInfo.type === "page") made.push(targetInfo.targetId);
+  });
+  await cdp.send("Target.setDiscoverTargets", { discover: true });
   // Note what each click lands on, so a click that opens nothing says why.
   await page.addInitScript(() => {
     const clicks: string[] = [];
@@ -193,17 +201,41 @@ test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens 
   const link = card.getByRole("link");
   await expect(link).toHaveAttribute("href", `/movie/${id}`);
 
-  const newTab = context.waitForEvent("page", { timeout: 10_000 }).catch(() => null);
-  await link.click({ modifiers: ["ControlOrMeta"] });
-  const tab = await newTab;
-  const clicks = await page.evaluate(() => (window as unknown as { __clicks: string[] }).__clicks);
-  expect(tab, `No new tab opened. Clicks: ${clicks.join("; ") || "none reached the page"}`).not.toBeNull();
-  await tab!.waitForURL(new RegExp(`/movie/${id}$`));
-  await tab!.close();
+  const ctrlClick = async () => {
+    const before = made.length;
+    const newTab = context.waitForEvent("page", { timeout: 8_000 }).catch(() => null);
+    await link.click({ modifiers: ["ControlOrMeta"] });
+    const tab = await newTab;
+    const clicks = await page.evaluate(() => (window as unknown as { __clicks: string[] }).__clicks.splice(0));
+    return {
+      tab,
+      // The app's part: the click reached the card's link with the modifier, nothing cancelled it, and the page stayed put.
+      appDidItsPart:
+        clicks.length > 0 &&
+        clicks.every((c) => c.includes(`in link /movie/${id},`) && c.includes("modifier true") && c.includes("default prevented false")) &&
+        HOME.test(page.url()),
+      why: `Clicks: ${clicks.join("; ") || "none reached the page"}. Tabs the browser made: ${made.length - before}. Page at ${page.url()}.`,
+    };
+  };
+  let attempt = await ctrlClick();
+  if (!attempt.tab && attempt.appDidItsPart) {
+    // Headless Chromium on CI now and then makes no tab for a Ctrl-click that
+    // reached the link untouched (never seen locally, even under load). The
+    // app has done its part then, so click again, as a person would. Anything
+    // the app gets wrong (a cancelled click, a page that navigates in place)
+    // fails on the first click.
+    console.warn(`A Ctrl-click opened no tab; clicking again. ${attempt.why}`);
+    attempt = await ctrlClick();
+  }
+  expect(attempt.tab, `No new tab opened. ${attempt.why}`).not.toBeNull();
+  const tab = attempt.tab!;
+  await tab.waitForURL(new RegExp(`/movie/${id}$`));
+  await tab.close();
   await expect(page).toHaveURL(HOME);
 
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/movie/${id}$`));
+  await cdp.detach();
 });
 
 test("lists, activity and preferences link where they say", async ({ page }) => {
