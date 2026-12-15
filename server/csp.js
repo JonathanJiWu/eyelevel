@@ -47,11 +47,8 @@ const list = (value) => (value || "").split(/\s+/).filter(Boolean);
 /** Sign-in providers from EXPO_PUBLIC_SIGN_IN_PROVIDERS, read like parseSignInProviders in src/config/env.ts. */
 function signInProviders(value) {
   if (value === undefined || String(value).trim() === "") return ["google"];
-  const wanted = String(value)
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .map((name) => (name === "twitter" ? "x" : name));
-  return ["google", "github", "facebook", "x"].filter((provider) => wanted.includes(provider));
+  const wanted = String(value).toLowerCase().split(/[\s,]+/);
+  return ["google", "github", "facebook"].filter((provider) => wanted.includes(provider));
 }
 
 function htmlFiles(dir) {
@@ -101,7 +98,7 @@ function buildDirectives(env, serverDir) {
   }
   const providers = signInProviders(env.EXPO_PUBLIC_SIGN_IN_PROVIDERS);
   if (providers.length) {
-    // Firebase's popup sign-in (Google, GitHub, Facebook, X) loads Google's API
+    // Firebase's popup sign-in (Google, GitHub, Facebook) loads Google's API
     // loader and talks to the project's auth domain (the Auth emulator in
     // tests) through a hidden iframe. The providers' own pages open in the
     // popup window, which this policy doesn't govern. The loader now and then

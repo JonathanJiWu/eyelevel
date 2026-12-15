@@ -80,7 +80,7 @@ interface AuthValue {
   clearUsernameNotice: () => void;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signUp: (input: SignUpInput) => Promise<void>;
-  /** Google, GitHub, Facebook or X in a popup (web only); creates the account on first use. */
+  /** Google, GitHub or Facebook in a popup (web only); creates the account on first use. */
   signInWithProvider: (provider: SignInProvider) => Promise<SignInResult>;
   signOut: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;

@@ -1,28 +1,16 @@
 /**
- * Sign-in providers other than email and password (Google, GitHub, Facebook, X),
- * which sign in through a Firebase popup on the web. Firebase calls X by its old
- * name, Twitter.
+ * Sign-in providers other than email and password (Google, GitHub, Facebook),
+ * which sign in through a Firebase popup on the web.
  */
 import type { FirebaseError } from "firebase/app";
-import {
-  FacebookAuthProvider,
-  GithubAuthProvider,
-  GoogleAuthProvider,
-  TwitterAuthProvider,
-  type AuthProvider,
-  type OAuthCredential,
-  type User,
-} from "firebase/auth";
+import { FacebookAuthProvider, GithubAuthProvider, GoogleAuthProvider, type AuthProvider, type OAuthCredential, type User } from "firebase/auth";
 import type { SignInProvider } from "@/src/config/env";
 
-export const PROVIDER_LABELS: Record<SignInProvider, string> = { google: "Google", github: "GitHub", facebook: "Facebook", x: "X" };
+export const PROVIDER_LABELS: Record<SignInProvider, string> = { google: "Google", github: "GitHub", facebook: "Facebook" };
 
-const FIREBASE_IDS: Record<SignInProvider, string> = { google: "google.com", github: "github.com", facebook: "facebook.com", x: "twitter.com" };
+const FIREBASE_IDS: Record<SignInProvider, string> = { google: "google.com", github: "github.com", facebook: "facebook.com" };
 
-/**
- * The Firebase provider for a sign-in option. GitHub and Facebook are asked for the
- * email address too; X shares it when the X app is allowed to ask for it.
- */
+/** The Firebase provider for a sign-in option. GitHub and Facebook are asked for the email address too. */
 export function authProvider(provider: SignInProvider): AuthProvider {
   if (provider === "github") {
     const github = new GithubAuthProvider();
@@ -34,7 +22,6 @@ export function authProvider(provider: SignInProvider): AuthProvider {
     facebook.addScope("email");
     return facebook;
   }
-  if (provider === "x") return new TwitterAuthProvider();
   return new GoogleAuthProvider();
 }
 
@@ -43,7 +30,6 @@ export function credentialFromError(provider: SignInProvider, error: unknown): O
   const e = error as FirebaseError;
   if (provider === "github") return GithubAuthProvider.credentialFromError(e);
   if (provider === "facebook") return FacebookAuthProvider.credentialFromError(e);
-  if (provider === "x") return TwitterAuthProvider.credentialFromError(e);
   return GoogleAuthProvider.credentialFromError(e);
 }
 

@@ -81,7 +81,7 @@ async function main() {
     EXPO_PUBLIC_FIRESTORE_EMULATOR_PORT: String(PORTS.firestore),
     EXPO_PUBLIC_TMDB_IMAGE_BASE_URL: `http://127.0.0.1:${PORTS.tmdb}/img`,
     // The Auth emulator stands in for every provider's sign-in window.
-    EXPO_PUBLIC_SIGN_IN_PROVIDERS: "google,github,facebook,x",
+    EXPO_PUBLIC_SIGN_IN_PROVIDERS: "google,github,facebook",
   };
 
   if (process.env.SKIP_BUILD !== "1" || !fs.existsSync(path.join(ROOT, "dist-e2e", "server"))) {
