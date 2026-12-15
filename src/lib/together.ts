@@ -353,9 +353,10 @@ export function viewLabel(view: TogetherView, friendNames: string[]): string {
   }
 }
 
-/** Names in a list: "Ana", "Ana and Ben", "Ana, Ben +2". */
+/** Names in a list: "Ana", "Ana and Ben", "Ana, Ben and Cy", "Ana, Ben +2". */
 export function namesLabel(names: string[]): string {
   if (names.length <= 2) return names.join(" and ");
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
   return `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
 }
 

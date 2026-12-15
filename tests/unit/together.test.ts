@@ -315,6 +315,7 @@ describe("labels", () => {
     expect(viewLabel("theirs", ["Ana"])).toBe("Only Ana");
     expect(viewLabel("theirs", ["Ana", "Ben"])).toBe("Only friends");
     expect(namesLabel(["You", "Ana"])).toBe("You and Ana");
+    expect(namesLabel(["You", "Ana", "Ben"])).toBe("You, Ana and Ben");
     expect(namesLabel(["You", "Ana", "Ben", "Cy"])).toBe("You, Ana +2");
   });
 });

@@ -8,8 +8,8 @@
 
 Add a friend, or a few, and eyelevel lines up your watchlists: the films you all want, narrowed down with the same filters as Discover, one picked for tonight, and new films none of you has found yet. Free in any browser, on a phone or a computer. Browse and search without an account; sign up to keep watchlists, match them with friends and keep a film diary.
 
-<a href="https://eyelevel-pi.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.jpg"><img src="docs/screenshots/discover-light.jpg" width="560" alt="eyelevel's Discover page on a computer: a search bar, a slim row of three Editor's Choice lists (World War II in Cinema; Lost Money, Won Hearts; The Non-English 25), a row of lenses such as Hidden gems, The canon and Neo-noir, and a grid of films now showing"></picture></a>
-<a href="https://eyelevel-pi.vercel.app/movie/27205"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/movie-dark.jpg"><img src="docs/screenshots/movie-light.jpg" width="206" alt="A movie page on a phone: Inception's backdrop, poster, tagline, year, rating, runtime and TMDB score"></picture></a>
+<a href="https://eyelevel-pi.vercel.app/together"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/together-dark.jpg"><img src="docs/screenshots/together-light.jpg" width="510" alt="Watch together on a computer: a group of three (you, Priya and Sam; Leo isn't watching tonight), a 43% match, and the six films all three want, from Arrival to The Grand Budapest Hotel, each with its score and length. Tabs switch to the films some of you want, only you want, only your friends want, or you've seen"></picture></a>
+<a href="https://eyelevel-pi.vercel.app/together"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/together-phone-dark.jpg"><img src="docs/screenshots/together-phone-light.jpg" width="206" alt="Watch together on a phone: Pick for us has chosen tonight's film from the ones all three of you want, with buttons to open it or pick again"></picture></a>
 
 [![CI](https://github.com/JonathanJiWu/eyelevel/actions/workflows/ci.yml/badge.svg)](https://github.com/JonathanJiWu/eyelevel/actions/workflows/ci.yml)
 [![Android build](https://github.com/JonathanJiWu/eyelevel/actions/workflows/android.yml/badge.svg)](https://github.com/JonathanJiWu/eyelevel/actions/workflows/android.yml)
@@ -29,6 +29,11 @@ Open **[eyelevel-pi.vercel.app](https://eyelevel-pi.vercel.app)** and:
 - **Bring your history.** Import your diary, ratings, likes, watchlist and lists from Letterboxd, or your ratings, watchlist and lists from IMDb.
 - **Follow your friends.** See what your friends have been watching, like and comment on their reviews, and browse the lists they share. Every film page says which friends want it, with a button to plan it with them.
 - **Find friends you know.** Check your phone's contacts or the people you follow on GitHub for friends already here, or send an invite link. Only members who choose *Let friends find me* can be found this way.
+
+<p align="center">
+<a href="https://eyelevel-pi.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.jpg"><img src="docs/screenshots/discover-light.jpg" width="560" alt="eyelevel's Discover page on a computer: a search bar, a slim row of three Editor's Choice lists (World War II in Cinema; Lost Money, Won Hearts; The Non-English 25), a row of lenses such as Hidden gems, The canon and Neo-noir, and a grid of films now showing"></picture></a>
+<a href="https://eyelevel-pi.vercel.app/movie/27205"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/movie-dark.jpg"><img src="docs/screenshots/movie-light.jpg" width="206" alt="A movie page on a phone: Inception's backdrop, poster, tagline, year, rating, runtime and TMDB score"></picture></a>
+</p>
 
 ## About
 

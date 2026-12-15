@@ -363,8 +363,10 @@ function TogetherContent() {
   const lookupError = filterFacts.error ?? filterOffers.error ?? people.error;
   const checking = selection.pending > 0 && (filterFacts.loading || filterOffers.loading || people.loading);
 
-  const wantLabel = (film: GroupFilm) =>
-    `${namesLabel(film.wantedBy.map(nameOf))} ${film.wantedBy.length === 1 && film.wantedBy[0] !== uid ? "wants" : "want"} it`;
+  const wantLabel = (film: GroupFilm) => {
+    if (film.wantedBy.length === group.members.length) return pair ? "You both want it" : "You all want it";
+    return `${namesLabel(film.wantedBy.map(nameOf))} ${film.wantedBy.length === 1 && film.wantedBy[0] !== uid ? "wants" : "want"} it`;
+  };
   const footnote = (film: GroupFilm): string | undefined => {
     if (activeView === "seen") {
       const rated = group.members.filter((m) => film.ratings[m]);

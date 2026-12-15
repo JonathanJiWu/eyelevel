@@ -40,10 +40,10 @@ const SHARED = [
 ];
 const PORTRAIT = 531428; // Portrait of a Lady on Fire
 const PEOPLE = [
-  { name: "Maya", films: [...SHARED, PORTRAIT, 843 /* In the Mood for Love */, 976893 /* Perfect Days */] },
-  { name: "Priya", films: [...SHARED, PORTRAIT, 965150 /* Aftersun */, 915935 /* Anatomy of a Fall */] },
-  { name: "Sam", films: [...SHARED, 76341 /* Mad Max: Fury Road */, 693134 /* Dune: Part Two */, 940721 /* Godzilla Minus One */] },
-  { name: "Leo", films: [840430 /* The Holdovers */, 496243 /* Parasite */] },
+  { name: "Maya", color: "#00897B", films: [...SHARED, PORTRAIT, 843 /* In the Mood for Love */, 976893 /* Perfect Days */] },
+  { name: "Priya", color: "#8E24AA", films: [...SHARED, PORTRAIT, 965150 /* Aftersun */, 915935 /* Anatomy of a Fall */] },
+  { name: "Sam", color: "#1E88E5", films: [...SHARED, 76341 /* Mad Max: Fury Road */, 693134 /* Dune: Part Two */, 940721 /* Godzilla Minus One */] },
+  { name: "Leo", color: "#43A047", films: [840430 /* The Holdovers */, 496243 /* Parasite */] },
 ];
 
 const children = [];
@@ -100,11 +100,16 @@ async function forward(route) {
   }
 }
 
-/** Navigates once pending writes are saved, and waits for the app to hydrate. */
-async function open(page, url) {
+/** Waits for the page's Firestore writes to be saved (leaving a page drops the rest). */
+async function saved(page) {
   await page
     .evaluate(() => Promise.race([window.__eyelevel?.waitForPendingWrites(), new Promise((resolve) => setTimeout(resolve, 10000))]))
     .catch(() => undefined);
+}
+
+/** Navigates once pending writes are saved, and waits for the app to hydrate. */
+async function open(page, url) {
+  await saved(page);
   await page.goto(APP + url);
   await page.waitForSelector('html[data-hydrated="true"]', { state: "attached", timeout: 30000 });
 }
@@ -134,6 +139,15 @@ async function signUp(page, person, stamp) {
   await page.getByTestId("register-submit").click();
   await visible(page.getByTestId("header-profile")).waitFor();
   return username;
+}
+
+async function setColor(page, color) {
+  await open(page, "/profile");
+  await visible(page.getByTestId("edit-profile")).click();
+  const sheet = page.getByTestId("edit-profile-sheet");
+  await sheet.getByLabel(`Color ${color}`).click();
+  await sheet.getByTestId("save-profile").click();
+  await sheet.waitFor({ state: "hidden" });
 }
 
 async function signIn(page, username) {
@@ -228,17 +242,22 @@ async function main() {
     for (const person of PEOPLE) {
       const { context, page } = await newContext(browser, desktop, errors, person.name);
       const username = await signUp(page, person, stamp);
+      await setColor(page, person.color);
       for (const id of person.films) await want(page, id);
       members.push({ person, context, page, username });
       console.log(`[demo] ${person.name} wants ${person.films.length} films`);
     }
     const [maya, ...friends] = members;
     for (const friend of friends) await befriend(maya, friend);
-    for (const friend of friends) await friend.context.close();
+    for (const friend of friends) {
+      await saved(friend.page);
+      await friend.context.close();
+    }
 
     // Maya, with Priya and Sam: it opens on Priya (the most films in common).
     const page = maya.page;
     await open(page, "/together");
+    await page.getByTestId(`pick-${members[3].username}`).waitFor();
     const title = page.getByTestId("together-title");
     await title.filter({ hasText: "You and Priya" }).waitFor();
     await page.getByTestId(`pick-${members[2].username}`).click();
@@ -260,9 +279,12 @@ async function main() {
     await phone.page.getByTestId("together-title").filter({ hasText: "You, Priya and Sam" }).waitFor();
     await settle(phone.page);
     await phone.page.getByTestId("pick-for-us").click();
-    const pick = phone.page.getByTestId("together-pick");
-    await pick.waitFor();
-    await pick.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await phone.page.getByTestId("together-pick").waitFor();
+    // The match, Tonight's pick and the views, from the top of the screen.
+    await phone.page.getByTestId("together-summary").evaluate((el) => {
+      el.style.scrollMarginTop = "12px";
+      el.scrollIntoView({ block: "start" });
+    });
     await settle(phone.page);
     await shoot(phone.page, "together-phone");
     await phone.context.close();
