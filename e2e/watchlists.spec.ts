@@ -53,8 +53,11 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
   await expect(page.getByTestId("list-picker")).toBeHidden();
   await expect(page.getByText("Saved in: Classics")).toBeVisible();
 
-  // Rate and mark watched.
+  // Rate and mark watched, once your lists have loaded: the line that names
+  // them appears above the stars and pushes them down, so a click made just
+  // before it appears lands above the stars.
   await page.goto(`/movie/${INCEPTION}`);
+  await expect(page.getByTestId("saved-in")).toHaveText("Saved in: Watchlist, Date night");
   await page.getByTestId("rate-4").click();
   await expect(page.getByLabel("Rated 4 of 5")).toBeVisible();
   await page.getByTestId("toggle-watched").click();
