@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.png" width="96" alt="eyelevel's icon: two overlapping rings, and where they overlap, an eye">
+
 # eyelevel
 
 **Find a film you and your friends all want to watch.**

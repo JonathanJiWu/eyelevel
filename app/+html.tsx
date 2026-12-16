@@ -18,6 +18,8 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
         <meta name="description" content="Find the film you and your friends all want to watch: match your watchlists, narrow them down, pick one, and discover new films together." />
         <meta name="theme-color" content="#0E0D0B" />
+        {/* The icon for the website on an iPhone's home screen (public/apple-touch-icon.png, from scripts/make-icons.js). */}
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <title>eyelevel</title>
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: baseStyles }} />
