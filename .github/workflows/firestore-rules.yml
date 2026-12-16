@@ -1,0 +1,141 @@
+name: Publish Firestore rules
+
+# Publishes firestore.rules and firestore.indexes.json to the live Firebase
+# project when either one changes on master, or when you run this workflow from
+# the Actions tab.
+#
+#  1. "Rules tests" runs the security rules tests on the emulator and shows
+#     what is about to be published.
+#  2. "Publish to Firebase" waits until a required reviewer of the
+#     firestore-rules environment approves it. Then it signs in to Google
+#     without a stored key: GitHub gives the job a short-lived identity token,
+#     and Google swaps it for a short-lived token as a service account that can
+#     change only Firestore rules and indexes. Google accepts the token only
+#     from this repository, in that environment, on master.
+#
+# One-time setup: scripts/setup-rules-deploy.sh, then the environment on
+# GitHub. DEPLOYMENT.md, "Publishing rules and indexes", has the steps.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - firestore.rules
+      - firestore.indexes.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FIREBASE_PROJECT: eyelevel-2025
+  # Created by scripts/setup-rules-deploy.sh; keep the names in step with it.
+  SERVICE_ACCOUNT: github-firestore-rules@eyelevel-2025.iam.gserviceaccount.com
+  WORKLOAD_IDENTITY_POOL: github
+  WORKLOAD_IDENTITY_PROVIDER: eyelevel
+
+jobs:
+  test:
+    name: Rules tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Firestore security rules tests (emulator)
+        run: npm run test:rules
+      - name: Show what will be published
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          {
+            echo "### Firestore rules and indexes from ${GITHUB_SHA::7}"
+            echo
+            echo "Publishing replaces the live rules with firestore.rules and adds the indexes in firestore.indexes.json. Indexes that aren't in the file are left alone."
+            echo
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              echo "Changed in this push:"
+              echo
+              echo '```diff'
+              git diff "$BEFORE" "$GITHUB_SHA" -- firestore.rules firestore.indexes.json
+              echo '```'
+            else
+              echo "Latest changes to them:"
+              echo
+              git log -5 --format='- %h %s (%as)' -- firestore.rules firestore.indexes.json
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to Firebase
+    needs: test
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: firestore-rules
+      url: https://console.firebase.google.com/project/eyelevel-2025/firestore/rules
+    # One publish at a time. A newer run waits for this one instead of
+    # cancelling it.
+    concurrency:
+      group: firestore-rules
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Sign in to Google Cloud (no stored key)
+        env:
+          PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+        run: |
+          if ! [[ "$PROJECT_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Rules publishing isn't set up yet::The firestore-rules environment needs a GCP_PROJECT_NUMBER variable. Run scripts/setup-rules-deploy.sh in Google Cloud Shell: it sets up Google's side and prints the number. DEPLOYMENT.md has the steps."
+            exit 1
+          fi
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "::error::GitHub gave this job no identity token. It needs the id-token: write permission."
+            exit 1
+          fi
+          provider="projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$WORKLOAD_IDENTITY_POOL/providers/$WORKLOAD_IDENTITY_PROVIDER"
+          credentials="$RUNNER_TEMP/google-credentials.json"
+          # Google's client libraries, the Firebase CLI's included, read this
+          # file: they fetch the job's identity token from GitHub, swap it for a
+          # Google token (STS), then act as the service account.
+          umask 077
+          jq -n \
+            --arg audience "//iam.googleapis.com/$provider" \
+            --arg source "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$(jq -rn --arg a "https://iam.googleapis.com/$provider" '$a | @uri')" \
+            --arg authorization "Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --arg account "$SERVICE_ACCOUNT" \
+            '{
+              type: "external_account",
+              audience: $audience,
+              subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+              token_url: "https://sts.googleapis.com/v1/token",
+              service_account_impersonation_url: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/\($account):generateAccessToken",
+              credential_source: {
+                url: $source,
+                headers: {Authorization: $authorization},
+                format: {type: "json", subject_token_field_name: "value"}
+              }
+            }' > "$credentials"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$credentials" >> "$GITHUB_ENV"
+      - name: Publish rules and indexes
+        run: npm run deploy:firestore -- --project "$FIREBASE_PROJECT" --non-interactive
+      - name: Summary
+        run: echo "Published firestore.rules and firestore.indexes.json from ${GITHUB_SHA::7} to $FIREBASE_PROJECT." >> "$GITHUB_STEP_SUMMARY"

@@ -197,7 +197,8 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 | `npm test` | Unit and API tests |
 | `npm run test:rules` | Firestore security rules and data layer tests (starts the Firestore emulator) |
 | `npm run test:e2e` | Builds the app, starts the emulators, mock movie API and server, then runs Playwright |
-| `npm run deploy:firestore -- --project eyelevel-2025` | Publish the security rules and indexes |
+| `npm run deploy:firestore -- --project eyelevel-2025` | Publish the security rules and indexes by hand (GitHub Actions does it after your approval) |
+| `bash scripts/setup-rules-deploy.sh` | One-time Google Cloud setup, run in Cloud Shell, that lets GitHub Actions publish the rules and indexes without a stored key |
 
 ## Testing
 
@@ -205,7 +206,7 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 - **Security rules tests** (`tests/rules`): every Firestore rule, plus the app's data layer, against the Firestore emulator.
 - **End-to-end tests** (`e2e/`): Watch together (the friend it opens on, a group of three and every view, filters and orders, a reload, Pick for us, adding a friend's film, suggestions, recent groups, old comparison links, a phone layout, and the ways in from Discover, the Friends tab, profiles and film pages; signed out and with no friends yet), sign-up and sign-in with email, Google, GitHub and Facebook (through the Auth emulator, including connecting GitHub to an existing account), password reset, the privacy page, search and filters, lenses (and the arrows that scroll them with a mouse), filmographies and credit links, the logo, avatar and other links between pages (including pages opened from a link, Back, new tabs and tapping the current tab), where to watch and streaming services (signed out and signed in), Editor's Choice from its row on Discover and the built-in lists to the editor's desk (signed out and signed in), programming Discover's featured lists, lenses and heading and what everyone then sees, infinite scroll, watchlists, the diary (logging, reviews with spoilers, editing and deleting), friends' activity with likes and comments, importing from Letterboxd and IMDb (and importing again), friends and privacy boundaries, finding friends (choosing whether you can be found, contacts, email addresses, the people you follow on GitHub, invite links, and deleted accounts no longer found), layouts at phone, tablet and desktop sizes (including the top bars hiding while scrolling on phones), and a check that the app never violates its Content-Security-Policy, on desktop and on emulated phones. They run in Chromium against the production build, the Firebase emulators and the mock movie API.
 
-GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK. For a version tag it publishes that APK as a GitHub release, signed with the release key; every build rehearses that signing with a throwaway key.
+GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). When `firestore.rules` or `firestore.indexes.json` changes on `master`, `.github/workflows/firestore-rules.yml` runs the rules tests again and, once you approve, publishes both to Firebase. When dependencies or native configuration change, `.github/workflows/android.yml` also generates the Android project and compiles a release APK. For a version tag it publishes that APK as a GitHub release, signed with the release key; every build rehearses that signing with a throwaway key.
 
 ## Deployment
 
@@ -213,7 +214,7 @@ The live site, <https://eyelevel-pi.vercel.app>, is deployed by Vercel from `mas
 
 To deploy your own copy, the quickest route is Vercel, which builds from this repository and redeploys on every push:
 
-1. Publish the Firestore rules and indexes: `npm run deploy:firestore -- --project eyelevel-2025`. Publish them again whenever `firestore.rules` or `firestore.indexes.json` changes, before the new app goes live: an app that writes a field the published rules don't allow yet (such as `streaming`) gets a permission error. Until the rules with the diary are published, the app keeps working: the diary, friends' activity and importing say they aren't available yet.
+1. Publish the Firestore rules and indexes. Here GitHub Actions publishes them whenever they change on `master`, once you approve the run (the one-time setup is in DEPLOYMENT.md, section 1.2); by hand it's `npm run deploy:firestore -- --project eyelevel-2025`. Publish them before the new app goes live: an app that writes a field the published rules don't allow yet (such as `streaming`) gets a permission error. Until the rules with the diary are published, the app keeps working: the diary, friends' activity and importing say they aren't available yet.
 2. Import the repository at <https://vercel.com/new>. The build settings come from `vercel.json`.
 3. Set the environment variables: the TMDB key, which stays on the server, and the six public Firebase web config values. Then deploy.
 4. Check the live site:

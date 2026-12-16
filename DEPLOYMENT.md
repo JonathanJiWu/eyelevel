@@ -26,9 +26,34 @@ Any host that can run the Expo server output works. The repo ships ready-to-use 
 4. **Authentication → Settings → Authorized domains** → add your production domain (e.g. `eyelevel.vercel.app`). Required for Google, GitHub and Facebook sign-in and for password-reset links that return to the app.
 5. Restrict the API key, and optionally turn on App Check: see [1.3](#13-restrict-the-firebase-api-key-and-enable-app-check).
 
-### 1.2 Deploy Firestore security rules and indexes
+### 1.2 Publish Firestore security rules and indexes
 
-From a machine where you can log in to Firebase:
+GitHub Actions publishes `firestore.rules` and `firestore.indexes.json` for you (`.github/workflows/firestore-rules.yml`, *Publish Firestore rules*). Whenever either file changes on `master`, or when you choose **Run workflow** on the Actions tab, it runs the rules tests, shows what changed and waits for your approval. Once you approve, it signs in to Google without a stored key and publishes both files.
+
+**Approving.** GitHub notifies you by email, and in the GitHub app if you use it. Open the run and read the summary (the rules diff for a push), then choose **Review deployments**, tick *firestore-rules* and choose **Approve and deploy**. If you reject it, the live rules stay as they are.
+
+#### One-time setup
+
+1. **Google's side**, in [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal), signed in with the Google account that owns the Firebase project. There's nothing to install:
+
+   ```bash
+   git clone https://github.com/JonathanJiWu/eyelevel && bash eyelevel/scripts/setup-rules-deploy.sh
+   ```
+
+   The script creates a service account, `github-firestore-rules`, that can change Firestore rules and indexes and nothing else: it can't read or write any data. It lets GitHub jobs act as that account only if they run in this repository's *firestore-rules* environment, on `master`. No key is created. At the end it prints your project number. It's safe to run again.
+
+2. **GitHub's side.** Go to Settings → [Environments](https://github.com/JonathanJiWu/eyelevel/settings/environments) → *New environment* and name it `firestore-rules`. Then set:
+   - **Required reviewers**: add yourself. Leave *Prevent self-review* off, or you couldn't approve your own changes.
+   - **Deployment branches and tags**: choose *Selected branches and tags* and add `master`.
+   - **Environment variables**: add `GCP_PROJECT_NUMBER`, set to the number the script printed.
+
+3. On the Actions tab, choose *Publish Firestore rules* → **Run workflow** (on `master`), then approve the run. That publishes whatever is waiting.
+
+New permissions can take a few minutes to reach Google's servers. If the first run fails with a permission error, run it again five minutes later. A fork changes the project and repository names at the top of the workflow and of the script.
+
+#### Publishing by hand
+
+The workflow runs the same command you can run yourself, from any machine where you can log in to Firebase (Cloud Shell included):
 
 ```bash
 npx firebase-tools@15.37.0 login
@@ -37,6 +62,10 @@ npx firebase-tools@15.37.0 login
 ```bash
 npm run deploy:firestore -- --project eyelevel-2025
 ```
+
+For the rules alone, you can also paste `firestore.rules` into the Firebase console (*Firestore Database* → *Rules* → *Publish*).
+
+#### What gets published
 
 This publishes `firestore.rules` and `firestore.indexes.json`: composite indexes for people search, for friends reading a diary (logs marked *Friends*, newest first) and for the comments on your logs; one for finding a person's comments across diaries (used when deleting an account); and indexing exemptions for the shared-index maps, friends' activity, review text and likes. **Rules are the authorization layer — deploy them before (or together with) the app.** Index builds can take a few minutes; until they finish, people search, friends' diaries and *Likes & comments* return an error.
 
@@ -184,8 +213,8 @@ Then check by hand what needs a person (and email):
 ## 5. Redeploy / roll back
 
 - **App:** push to `master` (Vercel builds and deploys automatically). Roll back from *Vercel → Deployments → ⋯ → Promote to Production* on an earlier deployment.
-- **Firestore rules / indexes:** `npm run deploy:firestore -- --project eyelevel-2025` after editing `firestore.rules` / `firestore.indexes.json`. Run `npm run test:rules` first.
-- **CI:** `.github/workflows/ci.yml` runs typecheck, lint, unit/API tests, Firestore rules tests, the production build and the Playwright end-to-end suite on every push. `.github/workflows/android.yml` generates the Android project and compiles a release APK whenever dependencies or native configuration change (or on demand), and keeps the APK as a downloadable artifact for 7 days. For a version tag it publishes the APK as a GitHub release, signed with your release key ([Android releases on GitHub](#android-releases-on-github)).
+- **Firestore rules / indexes:** push the change to `master` and approve the *Publish Firestore rules* run ([1.2](#12-publish-firestore-security-rules-and-indexes)). Run `npm run test:rules` first. To roll back, revert the commit on `master` and approve the run that follows, which publishes the previous rules. Publishing never deletes indexes; remove an unused one in the Firebase console.
+- **CI:** `.github/workflows/ci.yml` runs typecheck, lint, unit/API tests, Firestore rules tests, the production build and the Playwright end-to-end suite on every push. `.github/workflows/firestore-rules.yml` tests and publishes the rules and indexes after your approval ([1.2](#12-publish-firestore-security-rules-and-indexes)). `.github/workflows/android.yml` generates the Android project and compiles a release APK whenever dependencies or native configuration change (or on demand), and keeps the APK as a downloadable artifact for 7 days. For a version tag it publishes the APK as a GitHub release, signed with your release key ([Android releases on GitHub](#android-releases-on-github)).
 
 ## Environment variables reference
 
