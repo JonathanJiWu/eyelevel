@@ -313,6 +313,9 @@ export default function MovieScreen() {
                 loading={savingId === movie.id}
                 onPress={() => (saved ? openPicker(snapshot) : quickSave(snapshot))}
                 testID="save-movie"
+                // As wide as "Add to watchlist", so the buttons after it stay
+                // put when your lists load and it turns into "In 2 lists".
+                style={{ minWidth: 178 }}
               />
               <Button title="Choose lists" icon="playlist-add" variant="outline" onPress={() => openPicker(snapshot)} testID="choose-lists" />
               <Button
@@ -324,6 +327,19 @@ export default function MovieScreen() {
                 testID="toggle-watched"
               />
             </View>
+
+            <View style={[styles.yours, { borderColor: colors.border }]} testID="your-film">
+              <View style={{ gap: 4 }}>
+                <AppText variant="label">{entry?.rating ? `Your rating · ${ratingWords(entry.rating)}` : "Your rating"}</AppText>
+                <HalfStarRating value={entry?.rating ?? null} onChange={rate} disabled={busy === "rating"} />
+              </View>
+              <View style={{ gap: 4, alignItems: "center" }}>
+                <AppText variant="label">{entry?.liked ? "Liked" : "Like"}</AppText>
+                <LikeHeart liked={entry?.liked ?? false} onToggle={toggleLike} disabled={busy === "like"} testID="like-film" label={entry?.liked ? "Unlike this film" : "Like this film"} />
+              </View>
+              <Button title="Log or review" icon="edit-calendar" variant="secondary" onPress={() => diary.openLog(snapshot)} testID="log-film" style={{ marginLeft: "auto" }} />
+            </View>
+            {/* Below the stars: it appears once your lists load, and above them it would push them away from a tap. */}
             {savedLists.length ? (
               <AppText variant="caption" testID="saved-in">
                 Saved in:{" "}
@@ -337,18 +353,6 @@ export default function MovieScreen() {
                 ))}
               </AppText>
             ) : null}
-
-            <View style={[styles.yours, { borderColor: colors.border }]} testID="your-film">
-              <View style={{ gap: 4 }}>
-                <AppText variant="label">{entry?.rating ? `Your rating · ${ratingWords(entry.rating)}` : "Your rating"}</AppText>
-                <HalfStarRating value={entry?.rating ?? null} onChange={rate} disabled={busy === "rating"} />
-              </View>
-              <View style={{ gap: 4, alignItems: "center" }}>
-                <AppText variant="label">{entry?.liked ? "Liked" : "Like"}</AppText>
-                <LikeHeart liked={entry?.liked ?? false} onToggle={toggleLike} disabled={busy === "like"} testID="like-film" label={entry?.liked ? "Unlike this film" : "Like this film"} />
-              </View>
-              <Button title="Log or review" icon="edit-calendar" variant="secondary" onPress={() => diary.openLog(snapshot)} testID="log-film" style={{ marginLeft: "auto" }} />
-            </View>
 
             {user ? <FilmDiary movieId={movie.id} /> : null}
 

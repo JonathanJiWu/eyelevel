@@ -1,4 +1,5 @@
-import { addToLists, expect, register, signIn, signOut, test, toast, trackErrors, uniqueUser } from "./helpers";
+import type { Browser, Page } from "@playwright/test";
+import { addToLists, expect, patchPage, register, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
 const INTERSTELLAR = 157336;
 const INCEPTION = 27205;
@@ -119,4 +120,47 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
   await expect(page.getByTestId("activity")).toContainText("Deleted the list Date nights");
   await expect(page.getByTestId("activity")).toContainText("Rated Inception");
   expect(errors).toEqual([]);
+});
+
+/** What a visitor taps on a film page, under its title. */
+const CONTROLS = ["choose-lists", "toggle-watched", "rate-4", "like-film", "log-film"];
+
+/** Where each control sits once the page and its fonts have settled. */
+async function controlsAt(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  const boxes: Record<string, { x: number; y: number }> = {};
+  for (const id of CONTROLS) boxes[id] = (await visible(page.getByTestId(id)).boundingBox())!;
+  return boxes;
+}
+
+/** The film page as it first appears to everyone: signed out, which is also how it shows until a signed-in visitor's lists load. */
+async function firstAppearance(browser: Browser, viewport: { width: number; height: number }) {
+  const context = await browser.newContext({ viewport });
+  const page = patchPage(await context.newPage());
+  await page.goto(`/movie/${INCEPTION}`);
+  const boxes = await controlsAt(page);
+  await context.close();
+  return boxes;
+}
+
+test("a film's buttons and stars stay put while your lists load, on a computer and a phone", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await register(page, uniqueUser("steady"));
+  await addToLists(page, INCEPTION, ["Watchlist"]);
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/movie/${INCEPTION}`);
+    // Loaded: the page names the list and the button says so.
+    await expect(visible(page.getByTestId("saved-in"))).toHaveText("Saved in: Watchlist");
+    await expect(visible(page.getByTestId("save-movie"))).toContainText("In 1 list");
+    const loaded = await controlsAt(page);
+    const first = await firstAppearance(browser, viewport);
+    for (const id of CONTROLS) {
+      const [dx, dy] = [loaded[id].x - first[id].x, loaded[id].y - first[id].y];
+      expect(Math.hypot(dx, dy), `${id} moved ${Math.round(dx)}px across and ${Math.round(dy)}px down at ${viewport.width}px wide`).toBeLessThan(1);
+    }
+  }
 });
