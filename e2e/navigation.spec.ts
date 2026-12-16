@@ -163,13 +163,18 @@ test("the films appear once, in their final columns, so no card is swapped out f
 });
 
 test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens in place", async ({ page, context, browser }) => {
-  // Note every tab the browser itself makes, whether or not Playwright reports
-  // it, so a missing tab says which of the two dropped it.
+  // Whether a Ctrl-click opened a tab is read from the browser's own list of
+  // tabs. On CI, Playwright now and then never reported a tab that the browser
+  // had opened (its list showed the tab, twice in a row), so the test doesn't
+  // depend on Playwright for that.
   const cdp = await browser.newBrowserCDPSession();
-  const made: string[] = [];
-  cdp.on("Target.targetCreated", ({ targetInfo }) => {
-    if (targetInfo.type === "page") made.push(targetInfo.targetId);
-  });
+  const tabs = new Map<string, { url: string; browserContextId?: string }>();
+  const note = ({ targetInfo }: { targetInfo: { targetId: string; type: string; url: string; browserContextId?: string } }) => {
+    if (targetInfo.type === "page") tabs.set(targetInfo.targetId, { url: targetInfo.url, browserContextId: targetInfo.browserContextId });
+  };
+  cdp.on("Target.targetCreated", note);
+  cdp.on("Target.targetInfoChanged", note);
+  cdp.on("Target.targetDestroyed", ({ targetId }) => tabs.delete(targetId));
   await cdp.send("Target.setDiscoverTargets", { discover: true });
   // Note what each click lands on, so a click that opens nothing says why.
   await page.addInitScript(() => {
@@ -200,38 +205,31 @@ test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens 
   const id = (await card.getAttribute("data-testid"))!.replace("movie-card-", "");
   const link = card.getByRole("link");
   await expect(link).toHaveAttribute("href", `/movie/${id}`);
+  const pageSession = await context.newCDPSession(page);
+  const self = (await pageSession.send("Target.getTargetInfo")).targetInfo;
+  await pageSession.detach();
+  // A tab other than this one, in this test's browser context, at the film's page.
+  const filmTab = () =>
+    [...tabs].find(([targetId, tab]) => targetId !== self.targetId && tab.browserContextId === self.browserContextId && tab.url.endsWith(`/movie/${id}`));
 
-  const ctrlClick = async () => {
-    const before = made.length;
-    const newTab = context.waitForEvent("page", { timeout: 8_000 }).catch(() => null);
-    await link.click({ modifiers: ["ControlOrMeta"] });
-    const tab = await newTab;
-    const clicks = await page.evaluate(() => (window as unknown as { __clicks: string[] }).__clicks.splice(0));
-    return {
-      tab,
-      // The app's part: the click reached the card's link with the modifier, nothing cancelled it, and the page stayed put.
-      appDidItsPart:
-        clicks.length > 0 &&
-        clicks.every((c) => c.includes(`in link /movie/${id},`) && c.includes("modifier true") && c.includes("default prevented false")) &&
-        HOME.test(page.url()),
-      why: `Clicks: ${clicks.join("; ") || "none reached the page"}. Tabs the browser made: ${made.length - before}. Page at ${page.url()}.`,
-    };
-  };
-  let attempt = await ctrlClick();
-  if (!attempt.tab && attempt.appDidItsPart) {
-    // Headless Chromium on CI now and then makes no tab for a Ctrl-click that
-    // reached the link untouched (never seen locally, even under load). The
-    // app has done its part then, so click again, as a person would. Anything
-    // the app gets wrong (a cancelled click, a page that navigates in place)
-    // fails on the first click.
-    console.warn(`A Ctrl-click opened no tab; clicking again. ${attempt.why}`);
-    attempt = await ctrlClick();
-  }
-  expect(attempt.tab, `No new tab opened. ${attempt.why}`).not.toBeNull();
-  const tab = attempt.tab!;
-  await tab.waitForURL(new RegExp(`/movie/${id}$`));
-  await tab.close();
+  const reported = context.waitForEvent("page", { timeout: 5_000 }).catch(() => null);
+  await link.click({ modifiers: ["ControlOrMeta"] });
+  const deadline = Date.now() + 15_000;
+  while (!filmTab() && Date.now() < deadline) await page.waitForTimeout(100);
+  const opened = filmTab();
+  const clicks = await page.evaluate(() => (window as unknown as { __clicks: string[] }).__clicks);
+  const otherTabs = [...tabs]
+    .filter(([targetId]) => targetId !== self.targetId)
+    .map(([, tab]) => `${tab.url || "(blank)"}${tab.browserContextId === self.browserContextId ? "" : " in another browser context"}`);
+  expect(opened, `No tab opened at /movie/${id}. Clicks: ${clicks.join("; ") || "none reached the page"}. Other tabs: ${otherTabs.join(", ") || "none"}.`).toBeTruthy();
   await expect(page).toHaveURL(HOME);
+  const tab = await reported;
+  if (tab) {
+    await tab.close();
+  } else {
+    console.warn(`Playwright didn't report the tab the browser opened at /movie/${id}; closing it through the browser.`);
+    await cdp.send("Target.closeTarget", { targetId: opened![0] });
+  }
 
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/movie/${id}$`));
