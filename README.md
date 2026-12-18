@@ -16,7 +16,35 @@ Free, in your browser, on your phone or your computer. Nothing to install.
 
 </div>
 
-## How it works
+## Swipe together
+
+In the same room and can't decide? One of you starts a round, everyone joins on their own phone, and you all swipe through the same ten films. No account needed.
+
+<table>
+<tr>
+<td align="center" valign="top" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/swipe-invite-dark.webp"><img src="docs/screenshots/swipe-invite-light.webp" width="240" alt="A round of Swipe together on a phone: Maya, Priya and Sam are in, and a QR code and a six-character code let anyone else join."></picture>
+<br><b>1. Get everyone in</b>
+<br>They scan the QR code, type the code, or open the link you send them.
+</td>
+<td align="center" valign="top" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/swipe-deck-dark.webp"><img src="docs/screenshots/swipe-deck-light.webp" width="240" alt="Swiping on a phone: Maya drags a film's card to the right and it's stamped YES. Priya and Sam have finished."></picture>
+<br><b>2. Swipe through ten films</b>
+<br>Right if you'd watch it, left if not. Everyone gets the same ten.
+</td>
+<td align="center" valign="top" width="33%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/swipe-matches-dark.webp"><img src="docs/screenshots/swipe-matches-light.webp" width="240" alt="The matches on a phone: three films Maya, Priya and Sam all want to watch, and a button to pick one of them."></picture>
+<br><b>3. Watch a match</b>
+<br>The films you all said yes to. Can't choose? Let eyelevel pick.
+</td>
+</tr>
+</table>
+
+Want ten more? One tap, and everyone follows. Rounds disappear after a day.
+
+## Watch together
+
+Already friends on eyelevel? Put your watchlists side by side instead.
 
 <table>
 <tr>

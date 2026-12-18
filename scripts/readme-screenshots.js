@@ -402,6 +402,71 @@ async function openGroup(page, members) {
   await page.getByTestId("together-results").locator('[data-testid^="movie-card-"]').first().waitFor();
 }
 
+// Swipe together: one round that Maya starts, with Priya and Sam in it. By
+// position, all three like cards 2, 4 and 6 (three matches), and Priya and
+// Sam like card 1, which Maya passes.
+const SWIPES = { maya: [2, 3, 4, 6, 8], priya: [1, 2, 4, 6, 7], sam: [1, 2, 4, 5, 6, 9] };
+const demoRound = { code: null, swiped: false };
+
+/** Signs `name` in on a phone of their own, does `fn` there, and puts the phone away. */
+async function asMember(tools, members, name, fn) {
+  const { context, page } = await newContext(tools.browser, PHONE, tools.errors, name);
+  try {
+    await signIn(page, members[name]);
+    await fn(page);
+    await saved(page);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Swipes from the card on top to card `upTo` (1 to 10), liking the cards at the positions in `likes`. */
+async function swipeTo(page, likes, upTo = 10) {
+  const progress = visible(page.getByTestId("swipe-progress"));
+  await progress.waitFor();
+  for (;;) {
+    if (!(await progress.isVisible())) return;
+    const at = Number((await progress.textContent()).split(" ")[0]);
+    if (at > upTo) return;
+    await visible(page.getByTestId(likes.includes(at) ? "swipe-like" : "swipe-pass")).click();
+    await page.waitForFunction((at) => {
+      const shown = [...document.querySelectorAll('[data-testid="swipe-progress"]')].filter((el) => el.offsetParent !== null);
+      return !shown.length || !shown[0].textContent.startsWith(`${at} of`);
+    }, at);
+  }
+}
+
+/** Maya's round: she starts it, then Priya and Sam open its link (members are in as soon as they do). */
+async function swipeRound(members, tools) {
+  if (demoRound.code) return demoRound.code;
+  await asMember(tools, members, "maya", async (page) => {
+    await open(page, "/swipe");
+    await page.getByTestId("swipe-start-round").click();
+    await visible(page.getByTestId("swipe-card")).waitFor({ timeout: 60000 });
+    demoRound.code = new URL(page.url()).pathname.split("/").pop();
+  });
+  for (const name of ["priya", "sam"]) {
+    await asMember(tools, members, name, async (page) => {
+      await open(page, `/swipe/${demoRound.code}`);
+      await visible(page.getByTestId("swipe-card")).waitFor();
+    });
+  }
+  return demoRound.code;
+}
+
+/** Priya and Sam swipe the whole round. */
+async function friendsSwipe(members, tools) {
+  if (demoRound.swiped) return;
+  for (const name of ["priya", "sam"]) {
+    await asMember(tools, members, name, async (page) => {
+      await open(page, `/swipe/${demoRound.code}`);
+      await swipeTo(page, SWIPES[name]);
+      await visible(page.getByTestId("round-results")).waitFor();
+    });
+  }
+  demoRound.swiped = true;
+}
+
 /** Each picture: where it's taken from and what's in it. */
 const SHOTS = {
   // The README's main picture: Watch together on a computer.
@@ -445,6 +510,40 @@ const SHOTS = {
       await page.getByTestId("together-pick").waitFor();
       await settle(page);
       await reveal(page.getByTestId("together-summary"));
+    },
+  },
+  // Swipe together, 1: getting everyone in (Priya and Sam have just joined).
+  "swipe-invite": {
+    async take(page, members, tools) {
+      const code = await swipeRound(members, tools);
+      await open(page, `/swipe/${code}?invite=1`);
+      await visible(page.getByTestId("round-qr")).waitFor();
+      await visible(page.getByTestId("round-people")).filter({ hasText: "Sam" }).waitFor();
+    },
+  },
+  // 2: the same ten films for everyone, one card at a time (Maya mid-swipe).
+  "swipe-deck": {
+    async take(page, members, tools) {
+      const code = await swipeRound(members, tools);
+      await friendsSwipe(members, tools);
+      await open(page, `/swipe/${code}`);
+      await swipeTo(page, SWIPES.maya, 2);
+      await settle(page);
+      const box = await visible(page.getByTestId("swipe-card")).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 70, box.y + box.height / 2 + 6, { steps: 10 });
+    },
+  },
+  // 3: the films all three want.
+  "swipe-matches": {
+    async take(page, members, tools) {
+      const code = await swipeRound(members, tools);
+      await friendsSwipe(members, tools);
+      await open(page, `/swipe/${code}`);
+      await swipeTo(page, SWIPES.maya);
+      await visible(page.getByTestId("round-matches")).waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   // Discover, filtered to dramas from the 1990s.
@@ -534,7 +633,7 @@ async function main() {
       const { context, page } = await newContext(browser, shot.device ?? PHONE, errors, name);
       try {
         await signIn(page, members.maya);
-        await shot.take(page, members);
+        await shot.take(page, members, { browser, errors });
         await settle(page);
       } catch (error) {
         const where = path.join("test-results", `demo-${name}-failed.png`);

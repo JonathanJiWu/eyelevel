@@ -7,7 +7,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 15, 2026";
+const UPDATED = "December 18, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -54,6 +54,10 @@ export default function PrivacyScreen() {
           <B>If you let friends find you:</B> a one-way code made from your verified email address, and the id of your GitHub account if you connected
           one, each pointing to your profile. See “Finding friends” below.
         </Item>
+        <Item>
+          <B>If you swipe together:</B> the round’s ten films, and for each person in it a first name, a colour and which films they said yes or no
+          to. See “Swipe together” below.
+        </Item>
       </Section>
 
       <Section title="Who can see it">
@@ -69,6 +73,22 @@ export default function PrivacyScreen() {
         <Item>
           Your friends can also see which films you’ve watched and how you rated them, unless you turn that off in your privacy settings. Your activity
           history is visible only to you.
+        </Item>
+      </Section>
+
+      <Section title="Swipe together" testID="privacy-swipe">
+        <Item>
+          A round of Swipe together is open to anyone with its link, QR code or six-character code: they can see its films, who started it and who has
+          joined. Once you join, everyone in the round sees your first name (your display name if you’re signed in) and which films you said yes or
+          no to.
+        </Item>
+        <Item>
+          Joining without an account uses an anonymous sign-in from Firebase: a random id kept in your browser, with no email address or password.
+          It can only take part in rounds.
+        </Item>
+        <Item>
+          A round closes a day after it starts, and it’s deleted with everyone’s swipes in it, usually within a day after that. Saving a match to your
+          watchlist keeps that film in your lists, as any save does.
         </Item>
       </Section>
 
@@ -115,7 +135,8 @@ export default function PrivacyScreen() {
       <Section title="Stored on your device">
         <Item>
           Your browser keeps your sign-in session, your light or dark theme and, when you’re signed out, your streaming services. While you sign up,
-          it also holds the name and username you chose until your account is ready. Clearing this site’s data removes them.
+          it also holds the name and username you chose until your account is ready. If you swipe together, it remembers the first name you gave and
+          the codes of the rounds you joined in the last day. Clearing this site’s data removes them.
         </Item>
       </Section>
 

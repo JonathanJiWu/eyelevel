@@ -168,7 +168,8 @@ function FilmGrid({ films, tile, notes, testID }: { films: RoundFilm[]; tile: nu
             ) : null}
             {user ? (
               <Button
-                title={saved ? "In your lists" : "Add to watchlist"}
+                title={saved ? "Saved" : "Save"}
+                accessibilityLabel={saved ? `${film.title} is in your lists` : `Add ${film.title} to your watchlist`}
                 size="sm"
                 variant={saved ? "ghost" : "outline"}
                 icon={saved ? "bookmark-added" : "bookmark-add"}

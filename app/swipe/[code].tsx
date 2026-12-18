@@ -29,7 +29,9 @@ import { radius, spacing } from "@/src/theme/colors";
  * matches as everyone swipes. The invite panel is always one tap away.
  */
 export default function RoundScreen() {
-  const params = useLocalSearchParams<{ code: string; invite?: string }>();
+  // invite=1: just started, so show how to get everyone in. follow=1: came
+  // from the round before (ten more), so join as before.
+  const params = useLocalSearchParams<{ code: string; invite?: string; follow?: string }>();
   const code = typeof params.code === "string" ? params.code.toUpperCase() : "";
   const router = useRouter();
   const { colors } = useTheme();
@@ -53,12 +55,12 @@ export default function RoundScreen() {
     if (identity.savedName) setName((current) => current || identity.savedName);
   }, [identity.savedName]);
 
-  const join = useCallback(async () => {
+  const join = useCallback(async (asName?: string) => {
     if (!round) return;
     setJoining(true);
     setJoinError(null);
     try {
-      const who = await identity.identify(name);
+      const who = await identity.identify(asName ?? name);
       await joinRound(getFirebase().db, round, who.uid, { name: who.name, color: who.color, account: who.account });
     } catch (e) {
       setJoinError(swipeError(e, "We couldn't join this round."));
@@ -67,12 +69,16 @@ export default function RoundScreen() {
     }
   }, [round, identity, name]);
 
-  // Members join as themselves, straight away; guests give a name first.
+  // Members join as themselves, straight away; guests give a name first,
+  // unless they're following on from the round before.
+  const following = params.follow === "1";
   useEffect(() => {
-    if (!round || me || expired || !identity.member || autoJoined.current === round.code) return;
+    if (!round || me || expired || autoJoined.current === round.code) return;
+    const asGuest = following && !identity.member && identity.guestId && identity.savedName;
+    if (!identity.member && !asGuest) return;
     autoJoined.current = round.code;
-    void join();
-  }, [round, me, expired, identity.member, join]);
+    void join(identity.member ? undefined : identity.savedName);
+  }, [round, me, expired, following, identity.member, identity.guestId, identity.savedName, join]);
 
   // Remember the round on this device once you're in it.
   const { remember } = recent;
@@ -125,7 +131,7 @@ export default function RoundScreen() {
   const tenMore = async () => {
     if (!round || !mine) return;
     if (round.next) {
-      router.push({ pathname: "/swipe/[code]", params: { code: round.next } });
+      router.push({ pathname: "/swipe/[code]", params: { code: round.next, follow: "1" } });
       return;
     }
     setTenMoreBusy(true);
@@ -136,7 +142,7 @@ export default function RoundScreen() {
         genreName,
       });
       const next = await startNextRound(getFirebase().db, mine.id, round, { hostName: mine.name, pool: round.pool, films });
-      router.push({ pathname: "/swipe/[code]", params: { code: next } });
+      router.push({ pathname: "/swipe/[code]", params: { code: next, follow: "1" } });
     } catch (e) {
       toast(swipeError(e, "We couldn't start ten more.").message, { type: "error" });
     } finally {
@@ -177,7 +183,9 @@ export default function RoundScreen() {
 
   const wide = !isPhone;
   const mainWidth = wide ? Math.min(460, contentWidth - 360) : contentWidth;
-  const deckHeight = Math.max(360, Math.min(mainWidth * 1.5, windowHeight - (wide ? 260 : 300)));
+  // Room around the cards for the header, who's in, "n of 10" and the
+  // buttons (and on a computer the hint under them), so they all fit.
+  const deckHeight = Math.max(320, Math.min(mainWidth * 1.5, windowHeight - (wide ? 350 : 300)));
   const deckWidth = Math.min(mainWidth, Math.round(deckHeight / 1.5));
 
   // Not in it yet: who started it, what's in it, and joining.
@@ -197,7 +205,7 @@ export default function RoundScreen() {
             </AppText>
             <PosterStrip films={round.films} />
             {identity.member ? (
-              <Button title={`Join as ${identity.member.name}`} size="lg" loading={joining} onPress={join} testID="round-join-button" />
+              <Button title={`Join as ${identity.member.name}`} size="lg" loading={joining} onPress={() => join()} testID="round-join-button" />
             ) : (
               <>
                 <TextField
@@ -208,10 +216,10 @@ export default function RoundScreen() {
                   maxLength={MAX_SWIPER_NAME}
                   autoComplete="given-name"
                   returnKeyType="go"
-                  onSubmitEditing={join}
+                  onSubmitEditing={() => join()}
                   testID="round-join-name"
                 />
-                <Button title="Join and start swiping" size="lg" loading={joining} disabled={!identity.ready} onPress={join} testID="round-join-button" />
+                <Button title="Join and start swiping" size="lg" loading={joining} disabled={!identity.ready} onPress={() => join()} testID="round-join-button" />
                 <AppText variant="caption">No account needed. Have one? Sign in first to swipe as yourself and save your matches.</AppText>
               </>
             )}
@@ -260,7 +268,7 @@ export default function RoundScreen() {
 
         {round.next && finished ? (
           <Notice tone="success">
-            Someone started ten more films. <AppText variant="label" color={colors.primary} onPress={() => router.push({ pathname: "/swipe/[code]", params: { code: round.next! } })} testID="round-next-link">Swipe them →</AppText>
+            Someone started ten more films. <AppText variant="label" color={colors.primary} onPress={() => router.push({ pathname: "/swipe/[code]", params: { code: round.next!, follow: "1" } })} testID="round-next-link">Swipe them →</AppText>
           </Notice>
         ) : null}
 
@@ -274,7 +282,7 @@ export default function RoundScreen() {
                 <AppText variant="caption" testID="swipe-progress">
                   {index + 1} of {round.films.length}
                 </AppText>
-                <SwipeDeck films={round.films} index={index} onSwipe={swipe} width={deckWidth} height={deckHeight} />
+                <SwipeDeck films={round.films} index={index} onSwipe={swipe} width={deckWidth} height={deckHeight} showKeys={wide} />
               </View>
             )}
           </View>

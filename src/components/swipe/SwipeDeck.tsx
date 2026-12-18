@@ -5,8 +5,9 @@
  * Animated, so it works the same with a finger, a mouse or a keyboard.
  */
 import { MaterialIcons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useCallback, useLayoutEffect, useState } from "react";
 import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, View, type PanResponderGestureState } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -24,6 +25,8 @@ interface Props {
   onSwipe: (film: RoundFilm, liked: boolean) => void;
   width: number;
   height: number;
+  /** Say that the arrow keys work too (on a computer). */
+  showKeys?: boolean;
 }
 
 type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width">;
@@ -42,9 +45,11 @@ class Deck {
     onMoveShouldSetPanResponderCapture: (_, g) => this.wants(g),
     onPanResponderMove: (_, g) => this.position.setValue({ x: g.dx, y: g.dy * 0.25 }),
     onPanResponderRelease: (_, g) => {
+      // Far enough, or a little way out and flicked that way; otherwise it
+      // goes back (dragged out and back to the middle is "not yet").
       const w = this.latest.width;
-      if (g.dx > w * 0.28 || g.vx > 0.8) this.fling(true);
-      else if (g.dx < -w * 0.28 || g.vx < -0.8) this.fling(false);
+      if (g.dx > w * 0.28 || (g.dx > w * 0.08 && g.vx > 0.6)) this.fling(true);
+      else if (g.dx < -w * 0.28 || (g.dx < -w * 0.08 && g.vx < -0.6)) this.fling(false);
       else this.settle();
     },
     onPanResponderTerminate: () => this.settle(),
@@ -81,7 +86,7 @@ class Deck {
   }
 }
 
-export function SwipeDeck({ films, index, onSwipe, width, height }: Props) {
+export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false }: Props) {
   const { colors } = useTheme();
   const [deck] = useState(() => new Deck());
   const current = films[index] ?? null;
@@ -93,18 +98,21 @@ export function SwipeDeck({ films, index, onSwipe, width, height }: Props) {
     deck.reset();
   }, [current?.id, deck]);
 
-  // On a computer, the arrow keys swipe.
-  useEffect(() => {
-    if (!WEB || typeof window === "undefined") return;
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (event.key === "ArrowRight") deck.fling(true);
-      else if (event.key === "ArrowLeft") deck.fling(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [deck]);
+  // On a computer, the arrow keys swipe (only while this screen is in front:
+  // rounds you've moved on from stay mounted behind it).
+  useFocusEffect(
+    useCallback(() => {
+      if (!WEB || typeof window === "undefined") return;
+      const onKey = (event: KeyboardEvent) => {
+        const target = event.target as HTMLElement | null;
+        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+        if (event.key === "ArrowRight") deck.fling(true);
+        else if (event.key === "ArrowLeft") deck.fling(false);
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [deck]),
+  );
 
   const { position } = deck;
   const rotate = position.x.interpolate({ inputRange: [-width, 0, width], outputRange: ["-14deg", "0deg", "14deg"], extrapolate: "clamp" });
@@ -157,7 +165,7 @@ export function SwipeDeck({ films, index, onSwipe, width, height }: Props) {
         <SwipeButton icon="close" label="Not tonight" tint={colors.danger} onPress={() => deck.fling(false)} disabled={!current} testID="swipe-pass" />
         <SwipeButton icon="favorite" label="I'd watch it" tint={colors.success} onPress={() => deck.fling(true)} disabled={!current} testID="swipe-like" />
       </View>
-      {WEB ? (
+      {WEB && showKeys ? (
         <AppText variant="caption" style={{ textAlign: "center" }}>
           Drag the card, or use ← and →
         </AppText>

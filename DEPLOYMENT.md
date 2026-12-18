@@ -21,6 +21,7 @@ Any host that can run the Expo server output works. The repo ships ready-to-use 
 ### 1.1 Firebase console
 
 1. **Authentication → Sign-in method** → enable **Email/Password** and **Google**. The web app shows "Continue with Google" by default; GitHub and Facebook need the extra setup in [1.5](#15-turn-on-github-and-facebook-sign-in). `EXPO_PUBLIC_SIGN_IN_PROVIDERS` chooses which of the three the site offers.
+   Enable **Anonymous** too: it lets people join a round of Swipe together with just a first name. The rules keep those guests to rounds. Without it, joining or starting a round without an account asks people to sign in.
 2. **Firestore Database** → create the database in **production mode** if it doesn't exist yet.
 3. **Project settings → General → Your apps** → add a **Web app** if there is none, and copy its config values (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`).
 4. **Authentication → Settings → Authorized domains** → add your production domain (e.g. `eyelevel.vercel.app`). Required for Google, GitHub and Facebook sign-in and for password-reset links that return to the app.
@@ -68,6 +69,8 @@ For the rules alone, you can also paste `firestore.rules` into the Firebase cons
 #### What gets published
 
 This publishes `firestore.rules` and `firestore.indexes.json`: composite indexes for people search, for friends reading a diary (logs marked *Friends*, newest first) and for the comments on your logs; one for finding a person's comments across diaries (used when deleting an account); and indexing exemptions for the shared-index maps, friends' activity, review text and likes. **Rules are the authorization layer — deploy them before (or together with) the app.** Index builds can take a few minutes; until they finish, people search, friends' diaries and *Likes & comments* return an error.
+
+Swipe together needs them as well: the `swipes` rounds and the TTL policy that deletes rounds and swipes after they close (a field override on `expiresAt`; Firestore deletes expired documents within about a day). Until they're published, starting or joining a round says swiping together isn't switched on yet.
 
 The app checks whether the published rules include the diary. If they don't yet, it keeps everything else working and says the diary, friends' activity and importing aren't available yet.
 
