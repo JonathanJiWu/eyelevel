@@ -390,3 +390,21 @@ test("a round's link says what it is in a chat app: its own title, description a
   expect(discover.titles).toEqual(["eyelevel"]);
   expect(discover.meta.description).toEqual([expect.stringContaining("Find the film you and your friends all want to watch")]);
 });
+
+test("the browser tab names the page on screen as the app moves between pages", async ({ page }) => {
+  const title = "Pick a film together on eyelevel";
+  // Opened from a round's link...
+  await page.goto("/swipe/ZZZZZZ");
+  await expect(page).toHaveTitle(title);
+  // ...then on to Discover with the logo...
+  await visible(page.getByTestId("header-home")).click();
+  await expect(visible(page.getByTestId("swipe-hero-start"))).toBeVisible();
+  await expect(page).toHaveTitle("eyelevel");
+  // ...in again from there, and Back.
+  await visible(page.getByTestId("swipe-hero-start")).click();
+  await expect(page).toHaveURL(/\/swipe$/);
+  await expect(page).toHaveTitle(title);
+  await page.goBack();
+  await expect(visible(page.getByTestId("swipe-hero-start"))).toBeVisible();
+  await expect(page).toHaveTitle("eyelevel");
+});

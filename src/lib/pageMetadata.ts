@@ -28,8 +28,20 @@ export function pageMetadata(title: string, description: string): Metadata {
   };
 }
 
+const SWIPE_TITLE = "Pick a film together on eyelevel";
+
 /** Swipe together: a round's link (/swipe/<code>), and the page that starts one (/swipe). */
 export const SWIPE_METADATA = pageMetadata(
-  "Pick a film together on eyelevel",
+  SWIPE_TITLE,
   "Swipe through the same ten films on your phone, and see the ones you all want to watch. No account or app needed.",
 );
+
+/**
+ * The title in a page's HTML, by its path. The browser tab keeps the title of
+ * the page that was loaded while the app moves between pages without loading
+ * new HTML, so the app names the tab with this (app/_layout.tsx). A page with
+ * its own title needs its path here too.
+ */
+export function pageTitle(pathname: string): string {
+  return /^\/swipe(\/|$)/.test(pathname) ? SWIPE_TITLE : SITE_NAME;
+}
