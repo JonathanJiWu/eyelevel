@@ -103,7 +103,12 @@ jobs:
       # Tap phones to join: the phone-as-an-NFC-tag protocol (modules/nfc-share).
       - name: Unit-test the NFC tag the app answers taps with
         working-directory: android
-        run: ./gradlew :nfc-share:testReleaseUnitTest --no-daemon
+        run: |
+          ./gradlew :nfc-share:test --no-daemon
+          # A build without unit-test variants would pass without running them: check they ran.
+          report=$(find .. -path ../node_modules -prune -o -name 'TEST-expo.modules.nfcshare.Type4TagTest.xml' -print | head -1)
+          if [ -z "$report" ]; then echo "::error::The NFC tag's unit tests didn't run"; exit 1; fi
+          grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$report"
       # The release job signs the APK with the real key, which never reaches
       # this job. This signs a copy the same way with a key made on the spot,
       # in the format Windows exports, so a signing problem shows up on every

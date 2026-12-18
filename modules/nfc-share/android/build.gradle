@@ -15,6 +15,6 @@ android {
 }
 
 dependencies {
-  // Type4TagTest: the tag protocol, on the JVM (./gradlew :nfc-share:testReleaseUnitTest).
+  // Type4TagTest: the tag protocol, on the JVM (./gradlew :nfc-share:test).
   testImplementation 'junit:junit:4.13.2'
 }
