@@ -2,10 +2,13 @@
  * Getting everyone into a round, in the same room or not: a QR code to point
  * a phone's camera at, the code to type in, and the link, sent with the
  * phone's share sheet or copied. (AirDrop and Quick Share in that sheet send
- * it to a phone nearby over Bluetooth and Wi-Fi.)
+ * it to a phone nearby over Bluetooth and Wi-Fi.) Where the phone allows it,
+ * NFC too: tap phones in the Android app, or write the link to a tag
+ * (NfcInvite).
  */
 import React, { useState } from "react";
 import { Platform, Share, StyleSheet, View } from "react-native";
+import { NfcInvite } from "@/src/components/swipe/NfcInvite";
 import { QrCode } from "@/src/components/swipe/QrCode";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
@@ -76,6 +79,7 @@ export function ShareRound({ code, hostName, qrSize = 188 }: { code: string; hos
           {url}
         </AppText>
       ) : null}
+      <NfcInvite link={url} />
     </View>
   );
 }

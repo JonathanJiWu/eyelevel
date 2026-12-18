@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { GuestsOffError, useAuth } from "@/src/context/AuthContext";
 import { RoundsOffError, subscribeRound, subscribeSwipers, type Round } from "@/src/data/swipes";
 import { moviesApi } from "@/src/lib/api";
-import { friendlyError } from "@/src/lib/errors";
+import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { defaultFilters, filtersToParams, parseFilters, type MovieFilters } from "@/src/lib/filters";
 import {
@@ -63,7 +63,9 @@ export function useRound(code: string | undefined) {
       },
       (e) => {
         setStatus("error");
-        setError(friendlyError(e, "We couldn't open this round."));
+        // Anyone may read a round, so a refusal means the site's database
+        // rules don't have rounds yet.
+        setError(errorCode(e) === "permission-denied" ? new RoundsOffError().message : friendlyError(e, "We couldn't open this round."));
       },
     );
   }, [code]);

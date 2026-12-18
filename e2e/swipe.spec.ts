@@ -78,6 +78,8 @@ test("two people, one round: the same ten films on their own phones, and the fil
   await expect(share.getByTestId("round-qr")).toBeVisible();
   await expect(share.getByTestId("round-code")).toHaveText(`${code.slice(0, 3)} ${code.slice(3)}`);
   await expect(share.getByTestId("copy-round-link")).toBeVisible();
+  // No NFC in a computer's browser.
+  await expect(share.getByTestId("nfc-write")).toHaveCount(0);
 
   const ben = await newPhonePage(browser);
   const benErrors = trackErrors(ben.page);
@@ -215,6 +217,54 @@ test("ten more: the next ten films, none from before, and everyone follows", asy
 
   await ana.context.close();
   await ben.context.close();
+});
+
+test("on a phone with NFC, the round's link goes onto a tag anyone can tap to join", async ({ browser }) => {
+  // Chrome on Android has Web NFC. This stands in for it, and for the tag:
+  // window.__tag() is a tag touching the phone, __tag("NetworkError") one
+  // pulled away too soon.
+  const host = await newPhonePage(browser);
+  await host.page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__tagWrites = [];
+    w.NDEFReader = class {
+      write(message: unknown, options?: { signal?: AbortSignal }) {
+        (w.__tagWrites as unknown[]).push(message);
+        return new Promise<void>((resolve, reject) => {
+          w.__tag = (error?: string) => (error ? reject(Object.assign(new Error(error), { name: error })) : resolve());
+          options?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+        });
+      }
+    };
+  });
+  const errors = trackErrors(host.page);
+  const page = host.page;
+  const code = await startRound(page, "Ana");
+  const tag = (error?: string) => page.evaluate((e) => (window as unknown as { __tag: (e?: string) => void }).__tag(e), error);
+
+  // Just started on a phone, so the invite is open.
+  await page.getByTestId("nfc-write").click();
+  const status = page.getByTestId("nfc-write-status");
+  await expect(status).toContainText("Hold an NFC tag to the back of your phone");
+  await tag();
+  await expect(status).toContainText("Done. Anyone can tap their phone on the tag to join this round.");
+  const origin = new URL(page.url()).origin;
+  expect(await page.evaluate(() => (window as unknown as { __tagWrites: unknown[] }).__tagWrites)).toEqual([
+    { records: [{ recordType: "url", data: `${origin}/swipe/${code}` }] },
+  ]);
+
+  // A tag pulled away too soon says so, and another try can be cancelled.
+  await page.getByTestId("nfc-write").click();
+  await tag("NetworkError");
+  await expect(status).toContainText("The tag moved away before it was written");
+  await page.getByTestId("nfc-write").click();
+  await expect(status).toContainText("Hold an NFC tag");
+  await page.getByTestId("nfc-write-cancel").click();
+  await expect(page.getByTestId("nfc-write-status")).toHaveCount(0);
+  await expect(page.getByTestId("nfc-write")).toBeVisible();
+
+  expect(errors).toEqual([]);
+  await host.context.close();
 });
 
 test("a code with no round leads to starting one, and a round from yesterday says it's over", async ({ browser }) => {

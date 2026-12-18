@@ -25,7 +25,7 @@ In the same room and can't decide? One of you starts a round, everyone joins on 
 <td align="center" valign="top" width="33%">
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/swipe-invite-dark.webp"><img src="docs/screenshots/swipe-invite-light.webp" width="240" alt="A round of Swipe together on a phone: Maya, Priya and Sam are in, and a QR code and a six-character code let anyone else join."></picture>
 <br><b>1. Get everyone in</b>
-<br>They scan the QR code, type the code, or open the link you send them.
+<br>They scan the QR code, type the code, open the link you send, or tap their phone on yours (Android app).
 </td>
 <td align="center" valign="top" width="33%">
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/swipe-deck-dark.webp"><img src="docs/screenshots/swipe-deck-light.webp" width="240" alt="Swiping on a phone: Maya drags a film's card to the right and it's stamped YES. Priya and Sam have finished."></picture>

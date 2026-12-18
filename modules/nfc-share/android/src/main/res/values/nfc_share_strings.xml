@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="nfc_share_service_description">eyelevel: share a round by tapping phones</string>
+  <string name="nfc_share_aid_description">A round of Swipe together</string>
+</resources>

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'io.github.jonathanjiwu.eyelevel'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.nfcshare"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Type4TagTest: the tag protocol, on the JVM (./gradlew :nfc-share:testReleaseUnitTest).
+  testImplementation 'junit:junit:4.13.2'
+}

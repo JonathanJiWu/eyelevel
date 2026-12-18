@@ -87,6 +87,10 @@ export default function PrivacyScreen() {
           It can only take part in rounds.
         </Item>
         <Item>
+          Tapping phones, or a tag you write the round’s link to, passes only that link, over NFC, between the phones or the tag. Nothing about it
+          is stored.
+        </Item>
+        <Item>
           A round closes a day after it starts, and it’s deleted with everyone’s swipes in it, usually within a day after that. Saving a match to your
           watchlist keeps that film in your lists, as any save does.
         </Item>

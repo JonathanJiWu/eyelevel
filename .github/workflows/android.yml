@@ -29,6 +29,7 @@ on:
       - app.json
       - eas.json
       - metro.config.js
+      - modules/**
       - scripts/android-build-config.js
       - scripts/android-sign.sh
       - .github/workflows/android.yml
@@ -39,6 +40,7 @@ on:
       - app.json
       - eas.json
       - metro.config.js
+      - modules/**
       - scripts/android-build-config.js
       - scripts/android-sign.sh
       - .github/workflows/android.yml
@@ -98,6 +100,10 @@ jobs:
       - name: Compile the release APK (embeds the JS bundle)
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      # Tap phones to join: the phone-as-an-NFC-tag protocol (modules/nfc-share).
+      - name: Unit-test the NFC tag the app answers taps with
+        working-directory: android
+        run: ./gradlew :nfc-share:testReleaseUnitTest --no-daemon
       # The release job signs the APK with the real key, which never reaches
       # this job. This signs a copy the same way with a key made on the spot,
       # in the format Windows exports, so a signing problem shows up on every
