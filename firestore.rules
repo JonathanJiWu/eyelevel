@@ -19,11 +19,23 @@ rules_version = '2';
 //    published. Only editors, listed in editors/{uid} by the site owner
 //    (Firebase console; no client can write that collection), can see drafts
 //    or publish.
+//  * Swipe together rounds (swipes/{code}) open to anyone who has the link,
+//    including guests with no account (Firebase anonymous sign-in). Guests can
+//    take part in rounds and nothing else. Everyone writes only their own
+//    swipes, only for the round's ten films, and only for a day.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // ------------------------------------------------------------------ helpers
+    // A member: signed in with an account. Guests who joined a swipe round
+    // without one (anonymous sign-in) are not members.
     function signedIn() {
+      return request.auth != null
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+    }
+
+    // Anyone signed in, member or guest: only for swipe rounds.
+    function present() {
       return request.auth != null;
     }
 
@@ -529,6 +541,94 @@ service cloud.firestore {
         && request.resource.data.publishedAt is timestamp
         && existsAfter(/databases/$(database)/documents/programmeDrafts/$(page));
       allow delete: if isEditor();
+    }
+
+    // ----------------------------------------------------------- swipe together
+    // The code is the round's address: easy to read out, no 0, O, 1, I or L.
+    function roundCode(code) {
+      return code is string && code.matches('^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$');
+    }
+
+    // One of a round's films: tied to its id, its fields counted and its long
+    // texts capped. Lean on purpose: rules stop after 1,000 expressions per
+    // write and this runs ten times, so the fullest round must still fit with
+    // room to spare (tests/rules/swipes.test.ts checks it). The app checks
+    // the rest when it reads a round (toRoundFilm in src/data/swipes.ts).
+    function validRoundFilm(f, id) {
+      return f.size() <= 8 && f.id == id && f.title.size() <= 200 && f.overview.size() <= 300;
+    }
+
+    // Ten films, the same for everyone, set when the round starts.
+    function validRound(d) {
+      return d.keys().hasOnly(['createdBy', 'hostName', 'pool', 'query', 'seen', 'films', 'filmIds', 'number', 'prev', 'createdAt', 'expiresAt'])
+        && d.size() == 11
+        && d.createdBy == uid()
+        && str(d.hostName, 1, 40)
+        && str(d.pool, 1, 60)
+        // Where the films came from (Discover filters, for ten more like them)
+        // and the films earlier rounds showed (so they don't come back).
+        && str(d.query, 0, 500)
+        && d.seen is list && d.seen.size() <= 50
+        && d.filmIds is list && d.filmIds.size() == 10 && d.filmIds.toSet().size() == 10 && d.filmIds[0] is int
+        && d.films is list && d.films.size() == 10
+        && validRoundFilm(d.films[0], d.filmIds[0]) && validRoundFilm(d.films[1], d.filmIds[1])
+        && validRoundFilm(d.films[2], d.filmIds[2]) && validRoundFilm(d.films[3], d.filmIds[3])
+        && validRoundFilm(d.films[4], d.filmIds[4]) && validRoundFilm(d.films[5], d.filmIds[5])
+        && validRoundFilm(d.films[6], d.filmIds[6]) && validRoundFilm(d.films[7], d.filmIds[7])
+        && validRoundFilm(d.films[8], d.filmIds[8]) && validRoundFilm(d.films[9], d.filmIds[9])
+        && d.number is int && d.number >= 1 && d.number <= 50
+        && (d.prev == null || roundCode(d.prev))
+        && d.createdAt == request.time
+        // A day from now, give or take the phone's clock.
+        && d.expiresAt is timestamp
+        && d.expiresAt > request.time + duration.value(23, 'h')
+        && d.expiresAt < request.time + duration.value(25, 'h');
+    }
+
+    // Someone in a round: a name, a colour, and which of its films they'd
+    // watch (likes) or not (passes). Only members can say they have an account.
+    function validSwiper(d, round) {
+      return d.keys().hasOnly(['name', 'color', 'likes', 'passes', 'account', 'joinedAt', 'updatedAt', 'expiresAt'])
+        && d.keys().hasAll(['name', 'color', 'likes', 'passes', 'account', 'joinedAt', 'updatedAt', 'expiresAt'])
+        && str(d.name, 1, 40)
+        && d.color is string && d.color.matches('^#[0-9A-Fa-f]{6}$')
+        && d.likes is list && d.likes.size() <= 10 && d.likes.hasOnly(round.filmIds)
+        && d.passes is list && d.passes.size() <= 10 && d.passes.hasOnly(round.filmIds)
+        && d.account is bool && (d.account == false || signedIn())
+        && d.updatedAt == request.time
+        && d.expiresAt == round.expiresAt
+        && request.time < round.expiresAt;
+    }
+
+    function round(code) {
+      return get(/databases/$(database)/documents/swipes/$(code)).data;
+    }
+
+    match /swipes/{code} {
+      // Anyone with the link can see who started it and its films, before
+      // joining. Rounds can't be listed: you need the code.
+      allow get: if true;
+      allow create: if present() && roundCode(code) && validRound(request.resource.data);
+      // Another round of ten: someone in this one points it at the next, once.
+      allow update: if present()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['next'])
+        && !('next' in resource.data)
+        && roundCode(request.resource.data.next)
+        && request.resource.data.next != code
+        && exists(/databases/$(database)/documents/swipes/$(request.resource.data.next))
+        && exists(/databases/$(database)/documents/swipes/$(code)/swipers/$(uid()))
+        && request.time < resource.data.expiresAt;
+
+      match /swipers/{personId} {
+        allow read: if present();
+        allow create: if present() && personId == uid()
+          && validSwiper(request.resource.data, round(code))
+          && request.resource.data.joinedAt == request.time;
+        allow update: if present() && personId == uid()
+          && validSwiper(request.resource.data, round(code))
+          && request.resource.data.joinedAt == resource.data.joinedAt;
+        allow delete: if present() && personId == uid();
+      }
     }
   }
 }

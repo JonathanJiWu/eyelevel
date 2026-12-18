@@ -9,7 +9,7 @@ import { DiscoverHeading } from "@/src/components/movies/DiscoverHeading";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { LensRow } from "@/src/components/movies/LensRow";
 import { MovieCard } from "@/src/components/movies/MovieCard";
-import { TogetherBanner } from "@/src/components/together/TogetherBanner";
+import { SwipeHero } from "@/src/components/swipe/SwipeHero";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Container } from "@/src/components/ui/Layout";
@@ -220,7 +220,7 @@ export default function DiscoverScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      {atHome ? <TogetherBanner /> : null}
+      {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
       {atHome ? <EditorsChoiceStrip /> : null}
       {!searching ? (
         <LensRow

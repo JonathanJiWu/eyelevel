@@ -7,6 +7,9 @@
  *   subscribed. Missing profiles are created automatically (new accounts,
  *   Google sign-ins, and legacy v1 users, whose data is migrated without
  *   deleting anything).
+ * - Guests: someone who joins a swipe round without an account gets an
+ *   anonymous Firebase sign-in. To the rest of the app they're signed out
+ *   (`user` is null); `guest` is that sign-in, for rounds only.
  */
 import {
   EmailAuthProvider,
@@ -23,6 +26,7 @@ import {
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -90,10 +94,26 @@ async function currentFindKeys(user: User): Promise<FindKey[]> {
   return ownFindKeys(claims);
 }
 
+/** Guests can't join without an account: anonymous sign-in is off in the Firebase project. */
+export class GuestsOffError extends Error {
+  constructor() {
+    super("Joining without an account isn't switched on yet. Sign in or create an account to join.");
+    this.name = "GuestsOffError";
+  }
+}
+
 interface AuthValue {
   configured: boolean;
   initializing: boolean;
+  /** The signed-in member (never a guest). */
   user: User | null;
+  /** A guest in swipe rounds: an anonymous sign-in, with no account. */
+  guest: User | null;
+  /**
+   * The member or guest who is signed in, or a new guest (anonymous sign-in).
+   * Throws GuestsOffError when the Firebase project doesn't allow guests.
+   */
+  startGuest: () => Promise<User>;
   profile: Profile | null;
   userDoc: UserDoc | null;
   /** Signed in AND profile + private doc are loaded. */
@@ -158,6 +178,7 @@ async function readPendingRegistration(email: string | null): Promise<PendingReg
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<User | null>(null);
+  const [guest, setGuest] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [userDoc, setUserDoc] = useState<UserDoc | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -198,10 +219,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const { auth } = getFirebase();
     return onAuthStateChanged(auth, (next) => {
-      setUser(next);
+      // A guest isn't signed in as far as the rest of the app is concerned.
+      const member = next && !next.isAnonymous ? next : null;
+      setUser(member);
+      setGuest(next?.isAnonymous ? next : null);
       setInitializing(false);
-      settle(next);
+      settle(member);
     });
+  }, []);
+
+  const startGuest = useCallback(async (): Promise<User> => {
+    const { auth } = getFirebase();
+    if (auth.currentUser) return auth.currentUser;
+    try {
+      return (await signInAnonymously(auth)).user;
+    } catch (error) {
+      if (["auth/operation-not-allowed", "auth/admin-restricted-operation"].includes(errorCode(error) ?? "")) throw new GuestsOffError();
+      throw error;
+    }
   }, []);
 
   const waitForAuth = useCallback(
@@ -552,6 +587,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       configured: isFirebaseConfigured,
       initializing,
       user,
+      guest,
+      startGuest,
       profile,
       userDoc,
       accountReady,
@@ -580,6 +617,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       initializing,
       user,
+      guest,
+      startGuest,
       profile,
       userDoc,
       accountReady,

@@ -1,0 +1,321 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { RoundPeople } from "@/src/components/swipe/RoundPeople";
+import { RoundResults } from "@/src/components/swipe/RoundResults";
+import { ShareRound } from "@/src/components/swipe/ShareRound";
+import { SwipeDeck } from "@/src/components/swipe/SwipeDeck";
+import { AppText } from "@/src/components/ui/AppText";
+import { Button } from "@/src/components/ui/Button";
+import { Card } from "@/src/components/ui/Layout";
+import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
+import { TextField } from "@/src/components/ui/TextField";
+import { useFeedback } from "@/src/context/FeedbackContext";
+import { useReferenceData } from "@/src/context/ReferenceDataContext";
+import { useTheme } from "@/src/context/ThemeContext";
+import { joinRound, recordSwipe, startNextRound } from "@/src/data/swipes";
+import { useResponsive } from "@/src/hooks/useResponsive";
+import { buildRoundFilms, sourceParams, swipeError, useRecentRounds, useRound, useSwipeIdentity } from "@/src/hooks/useSwipe";
+import { friendlyError } from "@/src/lib/errors";
+import { getFirebase } from "@/src/lib/firebase";
+import { tmdbImage } from "@/src/lib/images";
+import { formatRoundCode, MAX_SWIPER_NAME, nextFilmIndex, type RoundFilm } from "@/src/lib/swipe";
+import { radius, spacing } from "@/src/theme/colors";
+
+/**
+ * A round of Swipe together (/swipe/<code>): where its link, QR code and code
+ * lead. Before joining: who started it and what's in it, and a first name for
+ * guests (members join as themselves). Then the ten films to swipe, and the
+ * matches as everyone swipes. The invite panel is always one tap away.
+ */
+export default function RoundScreen() {
+  const params = useLocalSearchParams<{ code: string; invite?: string }>();
+  const code = typeof params.code === "string" ? params.code.toUpperCase() : "";
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { toast } = useFeedback();
+  const { height: windowHeight } = useWindowDimensions();
+  const { isPhone, contentWidth } = useResponsive();
+  const { genreName } = useReferenceData();
+  const { round, status, error, expired, swipers, me, myId } = useRound(code);
+  const identity = useSwipeIdentity();
+  const recent = useRecentRounds();
+
+  const [name, setName] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<{ message: string; signIn: boolean } | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(params.invite === "1");
+  // Swipes on their way to the database, so the next card shows at once.
+  const [pending, setPending] = useState<Record<number, boolean>>({});
+  const [tenMoreBusy, setTenMoreBusy] = useState(false);
+  const autoJoined = useRef<string | null>(null);
+  useEffect(() => {
+    if (identity.savedName) setName((current) => current || identity.savedName);
+  }, [identity.savedName]);
+
+  const join = useCallback(async () => {
+    if (!round) return;
+    setJoining(true);
+    setJoinError(null);
+    try {
+      const who = await identity.identify(name);
+      await joinRound(getFirebase().db, round, who.uid, { name: who.name, color: who.color, account: who.account });
+    } catch (e) {
+      setJoinError(swipeError(e, "We couldn't join this round."));
+    } finally {
+      setJoining(false);
+    }
+  }, [round, identity, name]);
+
+  // Members join as themselves, straight away; guests give a name first.
+  useEffect(() => {
+    if (!round || me || expired || !identity.member || autoJoined.current === round.code) return;
+    autoJoined.current = round.code;
+    void join();
+  }, [round, me, expired, identity.member, join]);
+
+  // Remember the round on this device once you're in it.
+  const { remember } = recent;
+  useEffect(() => {
+    if (me && code) void remember(code);
+  }, [me, code, remember]);
+
+  // Your swipes: saved ones, plus those still on their way.
+  const mine = useMemo(() => {
+    if (!me) return null;
+    const likes = new Set(me.likes);
+    const passes = new Set(me.passes);
+    for (const [key, liked] of Object.entries(pending)) {
+      const id = Number(key);
+      (liked ? likes : passes).add(id);
+      (liked ? passes : likes).delete(id);
+    }
+    return { ...me, likes: [...likes], passes: [...passes] };
+  }, [me, pending]);
+  const people = useMemo(() => (mine ? swipers.map((s) => (s.id === mine.id ? mine : s)) : swipers), [swipers, mine]);
+
+  // Forget a pending swipe once the database has it.
+  useEffect(() => {
+    if (!me) return;
+    setPending((current) => {
+      const keys = Object.keys(current).filter((key) => {
+        const id = Number(key);
+        return current[id] ? !me.likes.includes(id) : !me.passes.includes(id);
+      });
+      return keys.length === Object.keys(current).length ? current : Object.fromEntries(keys.map((k) => [k, current[Number(k)]]));
+    });
+  }, [me]);
+
+  const swipe = useCallback(
+    (film: RoundFilm, liked: boolean) => {
+      if (!myId) return;
+      setPending((current) => ({ ...current, [film.id]: liked }));
+      recordSwipe(getFirebase().db, code, myId, film.id, liked).catch((e) => {
+        setPending((current) => {
+          const next = { ...current };
+          delete next[film.id];
+          return next;
+        });
+        toast(friendlyError(e, "That swipe didn't save. Try again."), { type: "error" });
+      });
+    },
+    [code, myId, toast],
+  );
+
+  const tenMore = async () => {
+    if (!round || !mine) return;
+    if (round.next) {
+      router.push({ pathname: "/swipe/[code]", params: { code: round.next } });
+      return;
+    }
+    setTenMoreBusy(true);
+    try {
+      const { films } = await buildRoundFilms({
+        params: sourceParams(round.query),
+        exclude: new Set([...round.seen, ...round.films.map((f) => f.id)]),
+        genreName,
+      });
+      const next = await startNextRound(getFirebase().db, mine.id, round, { hostName: mine.name, pool: round.pool, films });
+      router.push({ pathname: "/swipe/[code]", params: { code: next } });
+    } catch (e) {
+      toast(swipeError(e, "We couldn't start ten more.").message, { type: "error" });
+    } finally {
+      setTenMoreBusy(false);
+    }
+  };
+
+  if (status === "loading") return <LoadingState />;
+  if (status === "error") return <ErrorState message={error ?? "We couldn't open this round."} />;
+  if (status === "missing" || !round) {
+    return (
+      <Centered>
+        <EmptyState
+          icon="search-off"
+          title="There's no round with this code"
+          message="Check the code, or start a round of your own."
+          actionLabel="Start a round"
+          onAction={() => router.replace("/swipe")}
+          testID="round-missing"
+        />
+      </Centered>
+    );
+  }
+  if (expired) {
+    return (
+      <Centered>
+        <EmptyState
+          icon="timer-off"
+          title="This round has ended"
+          message="Rounds last a day. Start a new one and get everyone back in."
+          actionLabel="Start a round"
+          onAction={() => router.replace("/swipe")}
+          testID="round-expired"
+        />
+      </Centered>
+    );
+  }
+
+  const wide = !isPhone;
+  const mainWidth = wide ? Math.min(460, contentWidth - 360) : contentWidth;
+  const deckHeight = Math.max(360, Math.min(mainWidth * 1.5, windowHeight - (wide ? 260 : 300)));
+  const deckWidth = Math.min(mainWidth, Math.round(deckHeight / 1.5));
+
+  // Not in it yet: who started it, what's in it, and joining.
+  if (!me) {
+    return (
+      <Centered>
+        <Card testID="round-join">
+          <View style={{ gap: spacing.md }}>
+            <AppText variant="eyebrow" color={colors.primary}>
+              Swipe together
+            </AppText>
+            <AppText variant="display" accessibilityRole="header" testID="round-join-title">
+              {round.hostName} wants to pick a film with you
+            </AppText>
+            <AppText variant="muted">
+              Swipe through ten films: right if you&apos;d watch it, left if not. Whatever you all like is a match. From {round.pool}.
+            </AppText>
+            <PosterStrip films={round.films} />
+            {identity.member ? (
+              <Button title={`Join as ${identity.member.name}`} size="lg" loading={joining} onPress={join} testID="round-join-button" />
+            ) : (
+              <>
+                <TextField
+                  label="Your first name"
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="So everyone knows who's who"
+                  maxLength={MAX_SWIPER_NAME}
+                  autoComplete="given-name"
+                  returnKeyType="go"
+                  onSubmitEditing={join}
+                  testID="round-join-name"
+                />
+                <Button title="Join and start swiping" size="lg" loading={joining} disabled={!identity.ready} onPress={join} testID="round-join-button" />
+                <AppText variant="caption">No account needed. Have one? Sign in first to swipe as yourself and save your matches.</AppText>
+              </>
+            )}
+            {joinError ? (
+              <View style={{ gap: spacing.sm }}>
+                <Notice tone="danger">{joinError.message}</Notice>
+                {joinError.signIn ? (
+                  <View style={styles.row}>
+                    <Button title="Sign in" variant="outline" onPress={() => router.push({ pathname: "/login", params: { redirect: `/swipe/${code}` } })} />
+                    <Button title="Create account" variant="outline" onPress={() => router.push({ pathname: "/register", params: { redirect: `/swipe/${code}` } })} />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </Card>
+      </Centered>
+    );
+  }
+
+  const index = nextFilmIndex(mine, round.films);
+  const finished = index >= round.films.length;
+  const filmIds = round.films.map((f) => f.id);
+  const invite = <ShareRound code={round.code} hostName={round.hostName} qrSize={wide ? 200 : 180} />;
+
+  return (
+    <ScrollView contentContainerStyle={[styles.page, { alignItems: "center" }]} testID="round-screen">
+      <View style={{ width: wide ? mainWidth + 360 : contentWidth, gap: spacing.lg }}>
+        <View style={{ gap: spacing.sm }}>
+          <View style={[styles.row, { justifyContent: "space-between" }]}>
+            <View style={{ gap: 2, flexShrink: 1 }}>
+              <AppText variant="eyebrow" color={colors.primary}>
+                Round {round.number > 1 ? `${round.number} · ` : ""}
+                {formatRoundCode(round.code)}
+              </AppText>
+              <AppText variant="caption" numberOfLines={1}>
+                {round.pool}
+              </AppText>
+            </View>
+            {!wide ? (
+              <Button title={inviteOpen ? "Hide" : "Invite"} icon={inviteOpen ? "expand-less" : "qr-code-2"} variant="outline" size="sm" onPress={() => setInviteOpen((v) => !v)} testID="round-invite-toggle" />
+            ) : null}
+          </View>
+          <RoundPeople swipers={people} filmIds={filmIds} myId={myId} />
+        </View>
+
+        {round.next && finished ? (
+          <Notice tone="success">
+            Someone started ten more films. <AppText variant="label" color={colors.primary} onPress={() => router.push({ pathname: "/swipe/[code]", params: { code: round.next! } })} testID="round-next-link">Swipe them →</AppText>
+          </Notice>
+        ) : null}
+
+        <View style={[styles.columns, { flexDirection: wide ? "row" : "column" }]}>
+          <View style={{ width: mainWidth, gap: spacing.md }}>
+            {!wide && inviteOpen ? invite : null}
+            {finished ? (
+              <RoundResults round={round} swipers={people} myId={myId} width={mainWidth} onTenMore={tenMore} tenMoreBusy={tenMoreBusy} onNewRound={() => router.push("/swipe")} />
+            ) : (
+              <View style={{ gap: spacing.sm, alignItems: "center" }}>
+                <AppText variant="caption" testID="swipe-progress">
+                  {index + 1} of {round.films.length}
+                </AppText>
+                <SwipeDeck films={round.films} index={index} onSwipe={swipe} width={deckWidth} height={deckHeight} />
+              </View>
+            )}
+          </View>
+          {wide ? <View style={{ width: 320, gap: spacing.md }}>{invite}</View> : null}
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return (
+    <ScrollView contentContainerStyle={[styles.page, { alignItems: "center" }]}>
+      <View style={{ width: "100%", maxWidth: 560 }}>{children}</View>
+    </ScrollView>
+  );
+}
+
+function PosterStrip({ films }: { films: RoundFilm[] }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.strip} accessibilityLabel={`Films in this round include ${films.slice(0, 3).map((f) => f.title).join(", ")}`}>
+      {films.slice(0, 5).map((film, i) => {
+        const poster = tmdbImage(film.posterPath, "w154");
+        return (
+          <View key={film.id} style={[styles.stripPoster, { backgroundColor: colors.posterFallback, borderColor: colors.border, marginLeft: i ? -18 : 0, transform: [{ rotate: `${(i - 2) * 4}deg` }] }]}>
+            {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+          </View>
+        );
+      })}
+      <AppText variant="caption" style={{ marginLeft: spacing.md }}>
+        + {films.length - Math.min(5, films.length)} more
+      </AppText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: spacing.lg, paddingBottom: spacing.xxl * 2 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  columns: { gap: spacing.xl, alignItems: "flex-start" },
+  strip: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.sm },
+  stripPoster: { width: 64, height: 96, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
+});

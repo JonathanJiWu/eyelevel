@@ -38,10 +38,11 @@ test("signed out, Watch together explains itself and leads to an account", async
   const errors = trackErrors(page);
   await page.goto("/");
   await expect(visible(page.getByTestId("tab-together"))).toBeVisible();
-  const banner = page.getByTestId("together-banner");
-  await expect(banner).toBeVisible();
-  await expect(banner).toHaveAttribute("href", "/together");
-  await banner.click();
+  // The top of Discover leads here too, under Swipe together.
+  await expect(page.getByTestId("swipe-hero")).toBeVisible();
+  const link = page.getByTestId("swipe-hero-together");
+  await expect(link).toHaveAttribute("href", "/together");
+  await link.click();
   await expect(page).toHaveURL(/\/together$/);
   await expect(visible(page.getByTestId("together-pitch"))).toContainText("Find the film you’ll all want to watch.");
   await visible(page.getByTestId("together-sign-up")).click();
