@@ -14,4 +14,4 @@ export const DEVELOPER_LINKS = {
  * card, Apple Pay, Google Pay, PayPal or Venmo. The button stays hidden while
  * this is empty, and in the iPhone app, where tips must go through Apple.
  */
-export const TIP_URL = "";
+export const TIP_URL = "https://ko-fi.com/jonathanwubrave";
