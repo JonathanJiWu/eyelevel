@@ -13,13 +13,13 @@ import { TextField } from "@/src/components/ui/TextField";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useTheme } from "@/src/context/ThemeContext";
-import { joinRound, recordSwipe, startNextRound } from "@/src/data/swipes";
+import { joinRound, recordSwipe, removeSwiper, startNextRound } from "@/src/data/swipes";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { buildRoundFilms, sourceParams, swipeError, useRecentRounds, useRound, useSwipeIdentity } from "@/src/hooks/useSwipe";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { tmdbImage } from "@/src/lib/images";
-import { formatRoundCode, MAX_SWIPER_NAME, nextFilmIndex, type RoundFilm } from "@/src/lib/swipe";
+import { formatRoundCode, MAX_SWIPER_NAME, nextFilmIndex, type RoundFilm, type Swiper } from "@/src/lib/swipe";
 import { radius, spacing } from "@/src/theme/colors";
 
 /**
@@ -35,7 +35,7 @@ export default function RoundScreen() {
   const code = typeof params.code === "string" ? params.code.toUpperCase() : "";
   const router = useRouter();
   const { colors } = useTheme();
-  const { toast } = useFeedback();
+  const { toast, confirm } = useFeedback();
   const { height: windowHeight } = useWindowDimensions();
   const { isPhone, contentWidth } = useResponsive();
   const { genreName } = useReferenceData();
@@ -240,6 +240,24 @@ export default function RoundScreen() {
     );
   }
 
+  // Matches only count once everyone in the round has swiped, so whoever
+  // started it can take out someone who left without finishing.
+  const takeOut = async (person: Swiper) => {
+    const ok = await confirm({
+      title: `Take ${person.name} out of this round?`,
+      message: `Their swipes won't count, so the rest of you get your matches. They can join again with the link.`,
+      confirmLabel: "Take out",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await removeSwiper(getFirebase().db, round.code, person.id);
+      toast(`${person.name} is out of this round`);
+    } catch (e) {
+      toast(friendlyError(e, "We couldn't take them out."), { type: "error" });
+    }
+  };
+
   const index = nextFilmIndex(mine, round.films);
   const finished = index >= round.films.length;
   const filmIds = round.films.map((f) => f.id);
@@ -263,7 +281,7 @@ export default function RoundScreen() {
               <Button title={inviteOpen ? "Hide" : "Invite"} icon={inviteOpen ? "expand-less" : "qr-code-2"} variant="outline" size="sm" onPress={() => setInviteOpen((v) => !v)} testID="round-invite-toggle" />
             ) : null}
           </View>
-          <RoundPeople swipers={people} filmIds={filmIds} myId={myId} />
+          <RoundPeople swipers={people} filmIds={filmIds} myId={myId} onRemove={round.createdBy === myId ? takeOut : undefined} />
         </View>
 
         {round.next && finished ? (

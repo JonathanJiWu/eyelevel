@@ -10,7 +10,7 @@ import { AVATAR_COLORS } from "@/src/data/types";
 
 /** Films in a round. */
 export const ROUND_SIZE = 10;
-/** Rounds and everyone's swipes are deleted (a Firestore TTL policy) this long after a round starts. */
+/** A round closes this long after it starts; the nightly cleanup then deletes it with everyone's swipes. */
 export const ROUND_HOURS = 24;
 export const MAX_SWIPER_NAME = 40;
 /** Easy to read aloud and to type: no 0 or O, no 1, I or L. */

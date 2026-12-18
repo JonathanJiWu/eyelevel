@@ -72,18 +72,6 @@
       "collectionGroup": "users",
       "fieldPath": "watchlist",
       "indexes": []
-    },
-    {
-      "collectionGroup": "swipes",
-      "fieldPath": "expiresAt",
-      "ttl": true,
-      "indexes": []
-    },
-    {
-      "collectionGroup": "swipers",
-      "fieldPath": "expiresAt",
-      "ttl": true,
-      "indexes": []
     }
   ]
 }

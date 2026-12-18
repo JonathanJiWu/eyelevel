@@ -1,13 +1,27 @@
-/** Who's in a round, and how far each person has got. */
+/**
+ * Who's in a round, and how far each person has got. The person who started
+ * it can take out someone who hasn't finished (onRemove), say someone who
+ * left: matches only count once everyone in the round has swiped.
+ */
 import { MaterialIcons } from "@expo/vector-icons";
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
 import { swipedCount, type Swiper } from "@/src/lib/swipe";
 import { radius, spacing } from "@/src/theme/colors";
 
-export function RoundPeople({ swipers, filmIds, myId }: { swipers: Swiper[]; filmIds: number[]; myId: string | null }) {
+export function RoundPeople({
+  swipers,
+  filmIds,
+  myId,
+  onRemove,
+}: {
+  swipers: Swiper[];
+  filmIds: number[];
+  myId: string | null;
+  onRemove?: (person: Swiper) => void;
+}) {
   const { colors } = useTheme();
   // You first, then everyone else in the order they joined (as listed).
   const people = [...swipers].sort((a, b) => (a.id === myId ? -1 : b.id === myId ? 1 : 0));
@@ -33,6 +47,18 @@ export function RoundPeople({ swipers, filmIds, myId }: { swipers: Swiper[]; fil
                 {done}/{filmIds.length}
               </AppText>
             )}
+            {onRemove && !finished && s.id !== myId ? (
+              <Pressable
+                onPress={() => onRemove(s)}
+                accessibilityRole="button"
+                accessibilityLabel={`Take ${s.name} out of this round`}
+                hitSlop={8}
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, marginLeft: 2 })}
+                testID={`round-remove-${s.name}`}
+              >
+                <MaterialIcons name="close" size={16} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
           </View>
         );
       })}

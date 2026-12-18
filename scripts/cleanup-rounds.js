@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+/**
+ * Deletes the rounds of Swipe together that have closed (their expiresAt has
+ * passed, a day after they started), each with everyone's swipes in it, in
+ * one atomic write per round. Run every night by
+ * .github/workflows/rounds-cleanup.yml.
+ *
+ *   node scripts/cleanup-rounds.js [--dry-run]
+ *
+ * Env, to sign in (one of):
+ *   WORKLOAD_IDENTITY_PROVIDER and SERVICE_ACCOUNT
+ *                        in GitHub Actions: swaps the job's identity token for
+ *                        a ten-minute Google token as that service account (no
+ *                        key anywhere; the job needs id-token: write)
+ *   GOOGLE_ACCESS_TOKEN  a token for a Google account that can list, read and
+ *                        delete Firestore documents ("owner" for the emulator)
+ * and:
+ *   FIREBASE_PROJECT     default eyelevel-2025
+ *   FIRESTORE_URL        default https://firestore.googleapis.com (the emulator
+ *                        in tests, e.g. http://127.0.0.1:8080)
+ * --dry-run lists what it would delete (the first 100 rounds) and deletes nothing.
+ */
+
+const PAGE = 100;
+const WRITES_PER_COMMIT = 450; // Firestore allows 500 writes in one commit.
+
+async function call(url, token, init = {}) {
+  const response = await fetch(url, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init.headers },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    throw new Error(`${init.method ?? "GET"} ${url.replace(/\?.*$/, "")}: HTTP ${response.status} ${detail}`);
+  }
+  return response.json();
+}
+
+/** The names of up to PAGE closed rounds, oldest first. */
+async function closedRounds(database, token, now) {
+  const rows = await call(`${database}/documents:runQuery`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "swipes" }],
+        where: { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: now.toISOString() } } },
+        orderBy: [{ field: { fieldPath: "expiresAt" }, direction: "ASCENDING" }],
+        limit: PAGE,
+      },
+    }),
+  });
+  return rows
+    .map((row) => row.document)
+    .filter(Boolean)
+    // Belt and braces: never touch a round that hasn't closed.
+    .filter((doc) => Date.parse(doc.fields?.expiresAt?.timestampValue ?? "") < now.getTime())
+    .map((doc) => doc.name);
+}
+
+/** The names of everyone's swipes in a round (its swipers subcollection). */
+async function swipersOf(base, round, token) {
+  const names = [];
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ pageSize: "300", "mask.fieldPaths": "expiresAt" });
+    if (pageToken) query.set("pageToken", pageToken);
+    const page = await call(`${base}/v1/${round}/swipers?${query}`, token);
+    for (const doc of page.documents ?? []) names.push(doc.name);
+    pageToken = page.nextPageToken ?? "";
+  } while (pageToken);
+  return names;
+}
+
+async function deleteAll(database, token, names) {
+  for (let i = 0; i < names.length; i += WRITES_PER_COMMIT) {
+    const writes = names.slice(i, i + WRITES_PER_COMMIT).map((name) => ({ delete: name }));
+    await call(`${database}/documents:commit`, token, { method: "POST", body: JSON.stringify({ writes }) });
+  }
+}
+
+/**
+ * Deletes every closed round with its swipes. Returns how many rounds and
+ * swipes it deleted (or, with dryRun, would delete).
+ */
+async function cleanupRounds({ baseUrl = "https://firestore.googleapis.com", project, token, now = new Date(), dryRun = false, log = console.log }) {
+  if (!project || !token) throw new Error("cleanupRounds needs a project and a token");
+  const base = baseUrl.replace(/\/+$/, "");
+  const database = `${base}/v1/projects/${project}/databases/(default)`;
+  const done = { rounds: 0, swipes: 0 };
+  for (;;) {
+    const rounds = await closedRounds(database, token, now);
+    for (const round of rounds) {
+      const swipers = await swipersOf(base, round, token);
+      // Swipes first, then the round, in the same commit (one, unless a
+      // round has hundreds of people), so nothing is left without its round.
+      if (!dryRun) await deleteAll(database, token, [...swipers, round]);
+      done.rounds += 1;
+      done.swipes += swipers.length;
+      log(`${dryRun ? "Would delete" : "Deleted"} round ${round.split("/").pop()} and ${swipers.length} ${swipers.length === 1 ? "person's swipes" : "people's swipes"}`);
+    }
+    if (dryRun || rounds.length < PAGE) break;
+  }
+  return done;
+}
+
+async function json(url, init, what) {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`${what}: HTTP ${response.status} ${body.slice(0, 500)}`);
+  return JSON.parse(body);
+}
+
+/**
+ * A ten-minute Google token for the service account, from this GitHub Actions
+ * job's identity token (workload identity federation): GitHub's token, then
+ * Google's token exchange (STS), then acting as the service account.
+ */
+async function googleTokenFromGitHub({ provider, serviceAccount, env = process.env }) {
+  const { ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: requestToken } = env;
+  if (!url || !requestToken) throw new Error("GitHub gave this job no identity token. It needs the id-token: write permission.");
+  const github = await json(
+    `${url}&audience=${encodeURIComponent(`https://iam.googleapis.com/${provider}`)}`,
+    { headers: { Authorization: `Bearer ${requestToken}` } },
+    "Getting GitHub's identity token",
+  );
+  const federated = await json(
+    "https://sts.googleapis.com/v1/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+        audience: `//iam.googleapis.com/${provider}`,
+        scope: "https://www.googleapis.com/auth/cloud-platform",
+        requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+        subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+        subjectToken: github.value,
+      }),
+    },
+    "Swapping it for a Google token",
+  );
+  const account = await json(
+    `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${serviceAccount}:generateAccessToken`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${federated.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: ["https://www.googleapis.com/auth/datastore"], lifetime: "600s" }),
+    },
+    `Acting as ${serviceAccount}`,
+  );
+  return account.accessToken;
+}
+
+module.exports = { cleanupRounds, googleTokenFromGitHub };
+
+async function signIn(env) {
+  if (env.WORKLOAD_IDENTITY_PROVIDER && env.SERVICE_ACCOUNT) {
+    return googleTokenFromGitHub({ provider: env.WORKLOAD_IDENTITY_PROVIDER, serviceAccount: env.SERVICE_ACCOUNT, env });
+  }
+  if (env.GOOGLE_ACCESS_TOKEN) return env.GOOGLE_ACCESS_TOKEN;
+  throw new Error("Nothing to sign in with: set WORKLOAD_IDENTITY_PROVIDER and SERVICE_ACCOUNT (in GitHub Actions) or GOOGLE_ACCESS_TOKEN.");
+}
+
+if (require.main === module) {
+  const dryRun = process.argv.includes("--dry-run");
+  signIn(process.env)
+    .then((token) => cleanupRounds({ baseUrl: process.env.FIRESTORE_URL, project: process.env.FIREBASE_PROJECT || "eyelevel-2025", token, dryRun }))
+    .then(({ rounds, swipes }) => {
+      const summary = `${dryRun ? "Would delete" : "Deleted"} ${rounds} closed ${rounds === 1 ? "round" : "rounds"} and ${swipes} people's swipes in them.`;
+      console.log(summary);
+      if (process.env.GITHUB_STEP_SUMMARY) require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+    })
+    .catch((error) => {
+      console.error(`Cleaning up rounds failed: ${error.message}`);
+      process.exit(1);
+    });
+}

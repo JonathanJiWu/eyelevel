@@ -70,7 +70,7 @@ For the rules alone, you can also paste `firestore.rules` into the Firebase cons
 
 This publishes `firestore.rules` and `firestore.indexes.json`: composite indexes for people search, for friends reading a diary (logs marked *Friends*, newest first) and for the comments on your logs; one for finding a person's comments across diaries (used when deleting an account); and indexing exemptions for the shared-index maps, friends' activity, review text and likes. **Rules are the authorization layer — deploy them before (or together with) the app.** Index builds can take a few minutes; until they finish, people search, friends' diaries and *Likes & comments* return an error.
 
-Swipe together needs them as well: the `swipes` rounds and the TTL policy that deletes rounds and swipes after they close (a field override on `expiresAt`; Firestore deletes expired documents within about a day). Until they're published, starting or joining a round says swiping together isn't switched on yet.
+Swipe together needs them as well, for the `swipes` rounds. Until they're published, starting or joining a round says swiping together isn't switched on yet. Closed rounds are deleted by a job every night (see [1.6](#16-delete-closed-rounds-every-night)), not by Firestore's own TTL deletion, which only works on projects with billing turned on.
 
 The app checks whether the published rules include the diary. If they don't yet, it keeps everything else working and says the diary, friends' activity and importing aren't available yet.
 
@@ -147,6 +147,29 @@ With GitHub on, the website also offers Friends → *People you follow on GitHub
 **Accounts that share an email address.** Keep **Authentication → Settings → User account linking** on *Link accounts that use the same email* (the default). Someone who signs in with GitHub or Facebook using an email that already has an eyelevel account is asked to sign in the way they did before; the app then connects GitHub or Facebook to that account, and either works from then on.
 
 ---
+
+### 1.6 Delete closed rounds every night
+
+A round of Swipe together closes a day after it starts. GitHub Actions deletes closed rounds, with everyone's swipes in them, every night (`.github/workflows/rounds-cleanup.yml`, *Delete closed rounds*, which runs `scripts/cleanup-rounds.js`). It works on Firebase's free plan; Firestore's own TTL deletion would need billing. Like rules publishing, it signs in to Google without a stored key, as a service account of its own that can read and delete documents but not create or change them, through a workload identity pool of its own, so it can't act as the rules publisher.
+
+One-time setup:
+
+1. **Google's side**, in [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal), signed in with the Google account that owns the Firebase project:
+
+   ```bash
+   git clone https://github.com/JonathanJiWu/eyelevel && bash eyelevel/scripts/setup-rounds-cleanup.sh
+   ```
+
+   It creates the service account `github-rounds-cleanup`, a custom role that allows only finding and deleting documents, and the pool `github-cleanup`, which accepts only this repository's *firestore-cleanup* environment on `master`. No key is created. At the end it prints your project number. It's safe to run again.
+
+2. **GitHub's side.** Settings → [Environments](https://github.com/JonathanJiWu/eyelevel/settings/environments) → *New environment*, named `firestore-cleanup`:
+   - **Required reviewers**: none. It runs at night, on its own.
+   - **Deployment branches and tags**: *Selected branches and tags*, then add `master`.
+   - **Environment variables**: `GCP_PROJECT_NUMBER`, set to the number the script printed.
+
+3. On the Actions tab, choose *Delete closed rounds* → **Run workflow**, with *dry run* ticked: it lists the closed rounds it would delete. After that it runs every night at 03:37 UTC.
+
+Until this is set up, the nightly run only leaves a warning saying so (a run you start from the Actions tab fails), and closed rounds stay in the database: no one can join or change them, and the app just says they're over.
 
 ## 2. Deploy to Vercel (recommended)
 

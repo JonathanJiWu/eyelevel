@@ -10,7 +10,7 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, type Firestore } from "firebase/firestore";
-import { createRound, fetchRound, joinRound, recordSwipe, roundRefs, RoundsOffError, startNextRound, toSwiper } from "@/src/data/swipes";
+import { createRound, fetchRound, joinRound, recordSwipe, removeSwiper, roundRefs, RoundsOffError, startNextRound, toSwiper } from "@/src/data/swipes";
 import type { RoundFilm } from "@/src/lib/swipe";
 
 jest.setTimeout(60_000);
@@ -170,6 +170,19 @@ describe("swipes", () => {
     await assertFails(updateDoc(doc(guest("dee"), "swipes/K7P4QX/swipers/cy"), { likes: [], updatedAt: serverTimestamp() }));
     await assertFails(deleteDoc(doc(guest("dee"), "swipes/K7P4QX/swipers/cy")));
     await assertSucceeds(deleteDoc(doc(cy, "swipes/K7P4QX/swipers/cy")));
+  });
+
+  it("can be taken out by the person who started the round, and no one else", async () => {
+    const exp = await expiresAt();
+    await setDoc(doc(guest("cy"), "swipes/K7P4QX/swipers/cy"), base({ expiresAt: exp }));
+    await setDoc(doc(guest("dee"), "swipes/K7P4QX/swipers/dee"), base({ expiresAt: exp, name: "Dee" }));
+    await assertFails(deleteDoc(doc(guest("dee"), "swipes/K7P4QX/swipers/cy")));
+    await assertFails(deleteDoc(doc(member("eve"), "swipes/K7P4QX/swipers/cy")));
+    await assertFails(deleteDoc(doc(nobody(), "swipes/K7P4QX/swipers/cy")));
+    // Ana started it.
+    await assertSucceeds(deleteDoc(doc(guest("ana"), "swipes/K7P4QX/swipers/cy")));
+    await removeSwiper(guest("ana"), "K7P4QX", "dee");
+    expect((await getDocs(roundRefs.swipers(guest("ana"), "K7P4QX"))).size).toBe(0);
   });
 
   it("stop once the round has expired", async () => {

@@ -1,0 +1,70 @@
+name: Delete closed rounds
+
+# Deletes the rounds of Swipe together that have closed (a day after they
+# started), each with everyone's swipes in it: every night, and whenever you
+# run it from the Actions tab (tick "dry run" to see what it would delete).
+#
+# It signs in to Google without a stored key, like "Publish Firestore rules":
+# GitHub gives the job a short-lived identity token, and Google swaps it for a
+# ten-minute token as a service account that can read and delete Firestore
+# documents but not create or change them. Google accepts the token only from
+# this repository, in its firestore-cleanup environment, on master, through a
+# workload identity pool of its own, so this job can't act as the rules
+# publisher (which waits for your approval).
+#
+# One-time setup: scripts/setup-rounds-cleanup.sh in Google Cloud Shell, then
+# the environment on GitHub. DEPLOYMENT.md, "Delete closed rounds every
+# night", has the steps.
+
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list what would be deleted
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FIREBASE_PROJECT: eyelevel-2025
+  # Created by scripts/setup-rounds-cleanup.sh; keep the names in step with it.
+  SERVICE_ACCOUNT: github-rounds-cleanup@eyelevel-2025.iam.gserviceaccount.com
+  POOL: github-cleanup
+  PROVIDER: eyelevel-cleanup
+
+jobs:
+  cleanup:
+    name: Delete closed rounds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: firestore-cleanup
+    concurrency:
+      group: rounds-cleanup
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Delete closed rounds and their swipes
+        env:
+          PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+          EVENT: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          if ! [[ "$PROJECT_NUMBER" =~ ^[0-9]+$ ]]; then
+            note="The firestore-cleanup environment needs a GCP_PROJECT_NUMBER variable. Run scripts/setup-rounds-cleanup.sh in Google Cloud Shell: it sets up Google's side and says what to add. DEPLOYMENT.md has the steps."
+            # Not set up yet: a warning at night (no failure email every day), an error when run by hand.
+            if [ "$EVENT" = "schedule" ]; then echo "::warning title=The nightly cleanup isn't set up yet::$note"; exit 0; fi
+            echo "::error title=The nightly cleanup isn't set up yet::$note"
+            exit 1
+          fi
+          export WORKLOAD_IDENTITY_PROVIDER="projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"
+          node scripts/cleanup-rounds.js $DRY_RUN

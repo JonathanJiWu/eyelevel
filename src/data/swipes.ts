@@ -2,13 +2,14 @@
  * Swipe together rounds in Firestore: swipes/{code} holds a round's ten films,
  * and swipes/{code}/swipers/{uid} each person's swipes. Members and guests
  * (anonymous sign-in) take part alike. firestore.rules says who may write
- * what; rounds and swipes are deleted a day after a round starts (a TTL policy
- * on expiresAt, in firestore.indexes.json).
+ * what. A round closes a day after it starts (expiresAt), and a job every
+ * night deletes closed rounds with their swipes (scripts/cleanup-rounds.js).
  */
 import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -210,6 +211,11 @@ export async function recordSwipe(db: Firestore, code: string, uid: string, film
       ? { likes: arrayUnion(filmId), passes: arrayRemove(filmId), updatedAt: serverTimestamp() }
       : { passes: arrayUnion(filmId), likes: arrayRemove(filmId), updatedAt: serverTimestamp() },
   );
+}
+
+/** Takes someone out of a round (yourself, or anyone if you started it): their swipes stop counting. */
+export async function removeSwiper(db: Firestore, code: string, personId: string): Promise<void> {
+  await deleteDoc(roundRefs.swiper(db, code, personId));
 }
 
 /**

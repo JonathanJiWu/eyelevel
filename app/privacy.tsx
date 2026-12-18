@@ -91,6 +91,9 @@ export default function PrivacyScreen() {
           is stored.
         </Item>
         <Item>
+          Whoever started a round can take someone out of it, which deletes that person’s swipes in it.
+        </Item>
+        <Item>
           A round closes a day after it starts, and it’s deleted with everyone’s swipes in it, usually within a day after that. Saving a match to your
           watchlist keeps that film in your lists, as any save does.
         </Item>

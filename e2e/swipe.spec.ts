@@ -68,6 +68,29 @@ async function drag(page: Page, card: Locator, dx: number, back = 0) {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** What a phone's camera reads from a QR code on screen: decoded with jsQR, in a blank page. */
+async function readQrCode(browser: Browser, png: Buffer): Promise<string | null> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.setContent("<!doctype html><title>QR</title>");
+  await page.addScriptTag({ path: require.resolve("jsqr/dist/jsQR.js") });
+  const text = await page.evaluate(async (src) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context2d = canvas.getContext("2d")!;
+    context2d.drawImage(image, 0, 0);
+    const { data, width, height } = context2d.getImageData(0, 0, image.width, image.height);
+    const jsQR = (window as unknown as { jsQR: (data: Uint8ClampedArray, width: number, height: number) => { data: string } | null }).jsQR;
+    return jsQR(data, width, height)?.data ?? null;
+  }, `data:image/png;base64,${png.toString("base64")}`);
+  await context.close();
+  return text;
+}
+
 test("two people, one round: the same ten films on their own phones, and the films both liked are matches", async ({ browser }) => {
   test.setTimeout(180_000);
   const ana = await newPage(browser);
@@ -81,9 +104,13 @@ test("two people, one round: the same ten films on their own phones, and the fil
   // No NFC in a computer's browser.
   await expect(share.getByTestId("nfc-write")).toHaveCount(0);
 
+  // Ben points his phone's camera at the QR code. His phone has never been
+  // here: no account, no app, just the browser the link opens in.
+  const link = await readQrCode(browser, await share.getByTestId("round-qr").screenshot());
+  expect(link).toBe(`${new URL(ana.page.url()).origin}/swipe/${code}`);
   const ben = await newPhonePage(browser);
   const benErrors = trackErrors(ben.page);
-  await ben.page.goto(`/swipe/${code}`);
+  await ben.page.goto(link!);
   await expect(ben.page.getByTestId("round-join-title")).toHaveText("Ana wants to pick a film with you");
   await ben.page.getByTestId("round-join-name").fill("Ben");
   await ben.page.getByTestId("round-join-button").click();
@@ -215,6 +242,34 @@ test("ten more: the next ten films, none from before, and everyone follows", asy
   expect(after).toHaveLength(10);
   expect(after.filter((title) => before.includes(title))).toEqual([]);
 
+  await ana.context.close();
+  await ben.context.close();
+});
+
+test("someone who joins and leaves can be taken out by the host, so the rest still get their matches", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const ana = await newPage(browser);
+  const code = await startRound(ana.page, "Ana");
+  const ben = await newPage(browser);
+  await joinAsGuest(ben.page, code, "Ben");
+  const cy = await newPage(browser);
+  await joinAsGuest(cy.page, code, "Cy");
+  await cy.context.close(); // Cy leaves without swiping.
+
+  await swipeAll(ana.page, [1, 2]);
+  await swipeAll(ben.page, [2, 3]);
+  // Matches count once everyone has swiped, so Cy holds them up.
+  await expect(onScreen(ana.page, "round-results-heading")).toHaveText("No match yet");
+  await expect(onScreen(ana.page, "round-results-status")).toHaveText("Still swiping: Cy (0/10)");
+  // Only the person who started the round can take someone out.
+  await expect(ben.page.getByTestId("round-remove-Cy")).toHaveCount(0);
+  await ana.page.getByTestId("round-remove-Cy").click();
+  await expect(ana.page.getByTestId("confirm-dialog")).toContainText("Take Cy out of this round?");
+  await ana.page.getByTestId("confirm-dialog-confirm").click();
+  for (const page of [ana.page, ben.page]) {
+    await expect(onScreen(page, "round-results-heading")).toHaveText("1 film you both want to watch");
+    await expect(onScreen(page, "round-people")).not.toContainText("Cy");
+  }
   await ana.context.close();
   await ben.context.close();
 });

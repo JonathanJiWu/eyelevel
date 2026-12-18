@@ -627,7 +627,9 @@ service cloud.firestore {
         allow update: if present() && personId == uid()
           && validSwiper(request.resource.data, round(code))
           && request.resource.data.joinedAt == resource.data.joinedAt;
-        allow delete: if present() && personId == uid();
+        // You can leave. The person who started the round can take out
+        // someone who left without finishing, so the rest still get matches.
+        allow delete: if present() && (personId == uid() || round(code).createdBy == uid());
       }
     }
   }
