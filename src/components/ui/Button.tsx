@@ -1,6 +1,6 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius } from "@/src/theme/colors";
 import { AppText } from "./AppText";
@@ -71,6 +71,22 @@ export function Button({
         </View>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * A button that opens a page on another site: on the web a real link that
+ * opens in a new tab, and in the apps the phone's browser.
+ */
+export function ExternalLinkButton({ url, ...props }: Omit<ButtonProps, "onPress"> & { url: string }) {
+  const web = Platform.OS === "web";
+  return (
+    <Button
+      {...props}
+      accessibilityRole="link"
+      {...(web ? ({ href: url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object) : null)}
+      onPress={web ? undefined : () => void Linking.openURL(url)}
+    />
   );
 }
 

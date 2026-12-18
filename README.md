@@ -117,6 +117,16 @@ Coming from Letterboxd or IMDb? Bring your diary, ratings and lists with you. [S
 - Friends see only what you choose to share. Private lists stay private, even when you watch together.
 - No ads, no tracking, and your data is never sold. Read the [privacy page](https://eyelevel-pi.vercel.app/privacy).
 
+## About the developer
+
+Hi, I'm Jonathan Wu. I built eyelevel mostly for my wife.
+
+We love spending time together watching movies. It's one of the ways we connect. But our tastes are very particular, and we each have our own favorite kinds of film, so finding one we both want to watch is hard. Sometimes it takes longer than the movie itself.
+
+eyelevel is my engineering answer to that: less time picking, more time with my wife.
+
+[LinkedIn](https://www.linkedin.com/in/jonathanjiwu) · [GitHub](https://github.com/JonathanJiWu)
+
 ## For developers
 
 eyelevel is open source. One Expo (React Native) codebase runs the website and the Android and iOS apps. Accounts live in Firebase, and film data comes from TMDB.

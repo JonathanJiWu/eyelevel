@@ -38,8 +38,11 @@ GitHub Actions publishes `firestore.rules` and `firestore.indexes.json` for you 
 1. **Google's side**, in [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal), signed in with the Google account that owns the Firebase project. There's nothing to install:
 
    ```bash
-   git clone https://github.com/JonathanJiWu/eyelevel && bash eyelevel/scripts/setup-rules-deploy.sh
+   git clone https://github.com/JonathanJiWu/eyelevel || git -C eyelevel pull
+   bash eyelevel/scripts/setup-rules-deploy.sh
    ```
+
+   (If you've cloned it before, the first line brings that copy up to date instead.)
 
    The script creates a service account, `github-firestore-rules`, that can change Firestore rules and indexes and nothing else: it can't read or write any data. It lets GitHub jobs act as that account only if they run in this repository's *firestore-rules* environment, on `master`. No key is created. At the end it prints your project number. It's safe to run again.
 
@@ -157,8 +160,11 @@ One-time setup:
 1. **Google's side**, in [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal), signed in with the Google account that owns the Firebase project:
 
    ```bash
-   git clone https://github.com/JonathanJiWu/eyelevel && bash eyelevel/scripts/setup-rounds-cleanup.sh
+   git clone https://github.com/JonathanJiWu/eyelevel || git -C eyelevel pull
+   bash eyelevel/scripts/setup-rounds-cleanup.sh
    ```
+
+   (If you've cloned it before, the first line brings that copy up to date instead.)
 
    It creates the service account `github-rounds-cleanup`, a custom role that allows only finding and deleting documents, and the pool `github-cleanup`, which accepts only this repository's *firestore-cleanup* environment on `master`. No key is created. At the end it prints your project number. It's safe to run again.
 

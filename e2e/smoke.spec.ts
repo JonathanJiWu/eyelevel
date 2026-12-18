@@ -10,6 +10,22 @@ test("home page renders popular movies without console errors", async ({ page })
   expect(errors).toEqual([]);
 });
 
+test("the Profile tab says who made eyelevel and why, with links to LinkedIn and GitHub that open in a new tab", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/profile");
+  const about = visible(page.getByTestId("about-card"));
+  await expect(about).toContainText("About the developer");
+  await expect(about).toContainText("I built eyelevel mostly for my wife.");
+  const links = { "about-linkedin": "https://www.linkedin.com/in/jonathanjiwu", "about-github": "https://github.com/JonathanJiWu" };
+  for (const [testId, url] of Object.entries(links)) {
+    const link = about.getByTestId(testId);
+    await expect(link).toHaveAttribute("href", url);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
+  expect(errors).toEqual([]);
+});
+
 test("pages are served with a Content-Security-Policy that the app never violates", async ({ page, request }) => {
   const violations = await trackCspViolations(page);
 

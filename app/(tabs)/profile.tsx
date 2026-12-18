@@ -9,7 +9,7 @@ import { StreamingSettingsCard } from "@/src/components/movies/StreamingSettings
 import { FINDABLE_BY, findableNote, findFriendsError } from "@/src/components/social/FindFriends";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
-import { Button } from "@/src/components/ui/Button";
+import { Button, ExternalLinkButton } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { Card, Divider, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
 import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
@@ -48,6 +48,7 @@ export default function ProfileScreen() {
         {/* Signed in, the card sits with the account settings instead. */}
         {!user && !initializing ? <StreamingSettingsCard /> : null}
         <ThemeCard />
+        <AboutCard />
       </View>
     </ScrollScreen>
   );
@@ -583,6 +584,31 @@ function ThemeCard() {
           { value: "dark", label: "Dark" },
         ]}
       />
+    </Card>
+  );
+}
+
+const DEVELOPER_LINKS = { linkedin: "https://www.linkedin.com/in/jonathanjiwu", github: "https://github.com/JonathanJiWu" };
+
+/** Who made eyelevel, and why. */
+function AboutCard() {
+  return (
+    <Card testID="about-card">
+      <AppText variant="title" accessibilityRole="header" style={{ marginBottom: spacing.sm }}>
+        About the developer
+      </AppText>
+      <View style={{ gap: spacing.sm }}>
+        <AppText>Hi, I&apos;m Jonathan. I built eyelevel mostly for my wife.</AppText>
+        <AppText>
+          We love spending time together watching movies. It&apos;s one of the ways we connect. But our tastes are very particular, and we each have our own
+          favorite kinds of film, so finding one we both want to watch is hard. Sometimes it takes longer than the movie itself.
+        </AppText>
+        <AppText>eyelevel is my engineering answer to that: less time picking, more time with my wife.</AppText>
+      </View>
+      <View style={[styles.buttons, { marginTop: spacing.md }]}>
+        <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" icon="work-outline" variant="outline" size="sm" testID="about-linkedin" />
+        <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" icon="code" variant="outline" size="sm" testID="about-github" />
+      </View>
     </Card>
   );
 }

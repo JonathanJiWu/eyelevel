@@ -4,7 +4,8 @@
 # Cloud Shell (https://shell.cloud.google.com), signed in as an owner of the
 # Firebase project:
 #
-#   git clone https://github.com/JonathanJiWu/eyelevel && bash eyelevel/scripts/setup-rules-deploy.sh
+#   git clone https://github.com/JonathanJiWu/eyelevel || git -C eyelevel pull
+#   bash eyelevel/scripts/setup-rules-deploy.sh
 #
 # It creates these, or brings them up to date if they already exist, so it's
 # safe to run again:
