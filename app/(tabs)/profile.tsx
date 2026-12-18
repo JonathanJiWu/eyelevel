@@ -1,7 +1,7 @@
 import { limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { DiaryRow } from "@/src/components/diary/EntryViews";
 import { RatingSpread } from "@/src/components/diary/RatingSpread";
@@ -32,6 +32,7 @@ import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
+import { DEVELOPER_LINKS, TIP_URL } from "@/src/lib/links";
 import { type TabPath, useTabNavigation } from "@/src/lib/navigation";
 import { starText } from "@/src/lib/ratings";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
@@ -588,14 +589,10 @@ function ThemeCard() {
   );
 }
 
-const DEVELOPER_LINKS = {
-  website: "https://jonathanjiwu.github.io/jon.dev/",
-  linkedin: "https://www.linkedin.com/in/jonathanjiwu",
-  github: "https://github.com/JonathanJiWu",
-};
-
 /** Who made eyelevel, and why. */
 function AboutCard() {
+  // Not in the iPhone app: Apple requires tips there to go through its own in-app purchase.
+  const tips = Boolean(TIP_URL) && Platform.OS !== "ios";
   return (
     <Card testID="about-card">
       <AppText variant="title" accessibilityRole="header" style={{ marginBottom: spacing.sm }}>
@@ -610,6 +607,7 @@ function AboutCard() {
         <AppText>eyelevel is my engineering answer to that: less time picking, more time with my wife.</AppText>
       </View>
       <View style={[styles.buttons, { marginTop: spacing.md }]}>
+        {tips ? <ExternalLinkButton url={TIP_URL} title="Buy me a coffee" icon="local-cafe" size="sm" testID="about-coffee" /> : null}
         <ExternalLinkButton url={DEVELOPER_LINKS.website} title="Website" icon="language" variant="outline" size="sm" testID="about-website" />
         <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" icon="work-outline" variant="outline" size="sm" testID="about-linkedin" />
         <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" icon="code" variant="outline" size="sm" testID="about-github" />

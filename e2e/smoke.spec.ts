@@ -1,3 +1,4 @@
+import { DEVELOPER_LINKS, TIP_URL } from "../src/lib/links";
 import { expect, patchPage, phoneOptions, test, trackCspViolations, trackErrors, visible } from "./helpers";
 
 test("home page renders popular movies without console errors", async ({ page }) => {
@@ -16,11 +17,14 @@ test("the Profile tab says who made eyelevel and why, with links to the develope
   const about = visible(page.getByTestId("about-card"));
   await expect(about).toContainText("About the developer");
   await expect(about).toContainText("I built eyelevel mostly for my wife.");
-  const links = {
-    "about-website": "https://jonathanjiwu.github.io/jon.dev/",
-    "about-linkedin": "https://www.linkedin.com/in/jonathanjiwu",
-    "about-github": "https://github.com/JonathanJiWu",
+  const links: Record<string, string> = {
+    "about-website": DEVELOPER_LINKS.website,
+    "about-linkedin": DEVELOPER_LINKS.linkedin,
+    "about-github": DEVELOPER_LINKS.github,
   };
+  // "Buy me a coffee" shows once there's a Ko-fi page to send people to.
+  if (TIP_URL) links["about-coffee"] = TIP_URL;
+  else await expect(about.getByTestId("about-coffee")).toHaveCount(0);
   for (const [testId, url] of Object.entries(links)) {
     const link = about.getByTestId(testId);
     await expect(link).toHaveAttribute("href", url);
