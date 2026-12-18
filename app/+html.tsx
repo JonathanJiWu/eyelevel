@@ -1,5 +1,6 @@
 import { ScrollViewStyleReset, useServerDocumentContext } from "expo-router/html";
-import type { PropsWithChildren } from "react";
+import { Children, isValidElement, type PropsWithChildren, type ReactNode } from "react";
+import { SITE_DESCRIPTION, SITE_NAME } from "@/src/lib/pageMetadata";
 
 /**
  * Web-only HTML shell used for static rendering. The inline style keeps the
@@ -10,17 +11,21 @@ export default function Root({ children }: PropsWithChildren) {
   // Expo Router passes the bundle's scripts, styles and metadata through this
   // context; they must be rendered for the page to load.
   const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
+  // A page's own title and description (its generateMetadata, in headNodes)
+  // replace the site's, so there's one of each: a link preview would show the
+  // first (src/lib/pageMetadata.ts).
+  const own = ownMetadata(headNodes);
   return (
     <html lang="en" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
-        <meta name="description" content="Find the film you and your friends all want to watch: match your watchlists, narrow them down, pick one, and discover new films together." />
+        {own.description ? null : <meta name="description" content={SITE_DESCRIPTION} />}
         <meta name="theme-color" content="#0E0D0B" />
         {/* The icon for the website on an iPhone's home screen (public/apple-touch-icon.png, from scripts/make-icons.js). */}
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <title>eyelevel</title>
+        {own.title ? null : <title>{SITE_NAME}</title>}
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: baseStyles }} />
         {headNodes}
@@ -31,6 +36,15 @@ export default function Root({ children }: PropsWithChildren) {
       </body>
     </html>
   );
+}
+
+/** Whether the page's own metadata has a title, and a description. */
+function ownMetadata(headNodes: ReactNode) {
+  const tags = Children.toArray(headNodes).filter(isValidElement<{ name?: unknown }>);
+  return {
+    title: tags.some((tag) => tag.type === "title"),
+    description: tags.some((tag) => tag.type === "meta" && tag.props.name === "description"),
+  };
 }
 
 // Film grain: a small tile of fractal noise over everything, click-through.

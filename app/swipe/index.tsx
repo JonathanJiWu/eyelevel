@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import type { Metadata } from "expo-server";
 import React, { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
@@ -16,9 +17,15 @@ import { useCurated } from "@/src/hooks/useCurated";
 import { usePublishedProgramme } from "@/src/hooks/useProgramme";
 import { buildRoundFilms, swipeError, useRecentRounds, useSwipeIdentity } from "@/src/hooks/useSwipe";
 import { getFirebase } from "@/src/lib/firebase";
+import { SWIPE_METADATA } from "@/src/lib/pageMetadata";
 import { liveLenses } from "@/src/lib/programme";
 import { formatRoundCode, MAX_SWIPER_NAME, parseRoundCode } from "@/src/lib/swipe";
 import { spacing } from "@/src/theme/colors";
+
+/** What a link to this page shows in a chat app: the same as a round's link. */
+export function generateMetadata(): Metadata {
+  return SWIPE_METADATA;
+}
 
 const POPULAR = { id: "popular", title: "Popular right now", blurb: "What everyone's watching", params: null as Record<string, string> | null };
 

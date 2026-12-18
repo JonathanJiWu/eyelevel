@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import type { Metadata } from "expo-server";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { RoundPeople } from "@/src/components/swipe/RoundPeople";
@@ -19,8 +20,17 @@ import { buildRoundFilms, sourceParams, swipeError, useRecentRounds, useRound, u
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { tmdbImage } from "@/src/lib/images";
+import { SWIPE_METADATA } from "@/src/lib/pageMetadata";
 import { formatRoundCode, MAX_SWIPER_NAME, nextFilmIndex, type RoundFilm, type Swiper } from "@/src/lib/swipe";
 import { radius, spacing } from "@/src/theme/colors";
+
+/**
+ * What a round's link shows when it's shared in a chat app. Every round has
+ * the same page, built with the site, so it says what a round is, not whose.
+ */
+export function generateMetadata(): Metadata {
+  return SWIPE_METADATA;
+}
 
 /**
  * A round of Swipe together (/swipe/<code>): where its link, QR code and code
