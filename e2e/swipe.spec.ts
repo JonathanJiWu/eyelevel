@@ -179,8 +179,11 @@ test("ten more: the next ten films, none from before, and everyone follows", asy
 
   await ana.page.getByTestId("round-ten-more").click();
   await expect(onScreen(ana.page, "round-screen")).toContainText("Round 2");
-  const next = new URL(ana.page.url()).pathname.split("/").pop()!;
-  expect(next).not.toBe(code);
+  // The address follows just after the screen does (sooner in some browsers than others).
+  const lastPart = () => new URL(ana.page.url()).pathname.split("/").pop()!;
+  await expect.poll(lastPart).not.toBe(code);
+  const next = lastPart();
+  expect(next).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
   // Ana's already in it (no name to give again)...
   await expect(onScreen(ana.page, "swipe-card")).toBeVisible();
   // ...and Ben, still on the first round, is told and follows.

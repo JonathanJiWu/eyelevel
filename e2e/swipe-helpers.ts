@@ -22,9 +22,9 @@ export async function startRound(page: Page, name: string) {
   await page.getByTestId("swipe-name").fill(name);
   await page.getByTestId("swipe-start-round").click();
   await expect(page.getByTestId("swipe-card")).toBeVisible();
-  const code = new URL(page.url()).pathname.split("/").pop()!;
-  expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
-  return code;
+  // The address follows just after the screen does (sooner in some browsers than others).
+  await expect(page).toHaveURL(/\/swipe\/[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}(\?|$)/);
+  return new URL(page.url()).pathname.split("/").pop()!;
 }
 
 /** Opens a round's link and joins as a guest called `name`. */
