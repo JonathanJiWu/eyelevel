@@ -7,8 +7,9 @@ import { MaterialIcons } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
+import { LiveText } from "@/src/components/ui/LiveText";
 import { useTheme } from "@/src/context/ThemeContext";
-import { swipedCount, type Swiper } from "@/src/lib/swipe";
+import { firstLetter, swipedCount, type Swiper } from "@/src/lib/swipe";
 import { radius, spacing } from "@/src/theme/colors";
 
 export function RoundPeople({
@@ -34,7 +35,7 @@ export function RoundPeople({
           <View key={s.id} style={[styles.person, { backgroundColor: colors.surface, borderColor: colors.border }]} testID={`round-person-${s.id === myId ? "me" : s.name}`}>
             <View style={[styles.avatar, { backgroundColor: s.color }]}>
               <AppText variant="label" color="#FFFFFF">
-                {(s.name[0] ?? "?").toUpperCase()}
+                {firstLetter(s.name)}
               </AppText>
             </View>
             <AppText variant="label" numberOfLines={1} style={{ maxWidth: 110 }}>
@@ -43,9 +44,9 @@ export function RoundPeople({
             {finished ? (
               <MaterialIcons name="check-circle" size={16} color={colors.success} accessibilityLabel="done" />
             ) : (
-              <AppText variant="caption" accessibilityLabel={`${done} of ${filmIds.length} swiped`}>
-                {done}/{filmIds.length}
-              </AppText>
+              <LiveText variant="caption" accessibilityLabel={`${done} of ${filmIds.length} swiped`}>
+                {`${done}/${filmIds.length}`}
+              </LiveText>
             )}
             {onRemove && !finished && s.id !== myId ? (
               <Pressable

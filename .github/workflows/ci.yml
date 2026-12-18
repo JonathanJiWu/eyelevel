@@ -54,6 +54,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # The same build in Safari's engine (WebKit, as on iPhones) and in
+      # Firefox: the smoke tests and Swipe together.
+      - run: npx playwright install --with-deps webkit firefox
+      - name: Safari's engine and Firefox
+        run: npm run test:e2e -- --project=webkit-iphone --project=firefox
+        env:
+          SKIP_BUILD: "1"
+          E2E_OTHER_BROWSERS: "1"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

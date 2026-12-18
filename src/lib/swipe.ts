@@ -19,6 +19,13 @@ export const CODE_LENGTH = 6;
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 const LOOK_ALIKES = /[01IOL]/;
 
+// Capital letters of other alphabets that look like the code's Latin ones,
+// as a Greek or Cyrillic keyboard types them.
+const OTHER_ALPHABETS: Record<string, string> = {
+  А: "A", В: "B", Е: "E", К: "K", М: "M", Н: "H", О: "O", Р: "P", С: "C", Т: "T", Х: "X", У: "Y", Ѕ: "S", І: "I", Ј: "J", Ԛ: "Q", Ԝ: "W",
+  Α: "A", Β: "B", Ε: "E", Ζ: "Z", Η: "H", Ι: "I", Κ: "K", Μ: "M", Ν: "N", Ο: "O", Ρ: "P", Τ: "T", Υ: "Y", Χ: "X",
+};
+
 /** A film as everyone in a round sees it. Kept in the round, so every phone shows the same ten. */
 export interface RoundFilm {
   id: number;
@@ -66,10 +73,29 @@ export function isRoundCode(value: unknown): value is string {
  * character codes never contain (0, O, 1, I or L), to explain why.
  */
 export function parseRoundCode(input: string): { code: string | null; lookAlike: boolean } {
-  const fromLink = input.match(/swipe\/([A-Za-z0-9]{6})(?![A-Za-z0-9])/);
-  const raw = (fromLink ? fromLink[1] : input).toUpperCase().replace(/[\s-]/g, "");
+  // Full-width letters and digits (Japanese and Chinese keyboards) become plain ones.
+  const text = typeof input.normalize === "function" ? input.normalize("NFKC") : input;
+  const fromLink = text.match(/swipe\/([A-Za-z0-9]{6})(?![A-Za-z0-9])/);
+  const raw = Array.from((fromLink ? fromLink[1] : text).toUpperCase(), (ch) => OTHER_ALPHABETS[ch] ?? ch)
+    .join("")
+    .replace(/[^A-Z0-9]/g, "");
   if (CODE_RE.test(raw)) return { code: raw, lookAlike: false };
   return { code: null, lookAlike: raw.length === CODE_LENGTH && LOOK_ALIKES.test(raw) };
+}
+
+/**
+ * The first letter of a name for an avatar: a whole character, emoji and
+ * accented letters included (not half of one), in capitals.
+ */
+export function firstLetter(name: string): string {
+  const text = name.trim();
+  if (!text) return "?";
+  const Segmenter = (Intl as unknown as { Segmenter?: new (locale?: string, options?: { granularity: "grapheme" }) => { segment(text: string): Iterable<{ segment: string }> } })
+    .Segmenter;
+  if (Segmenter) {
+    for (const { segment } of new Segmenter(undefined, { granularity: "grapheme" }).segment(text)) return segment.toLocaleUpperCase();
+  }
+  return (Array.from(text)[0] ?? "?").toLocaleUpperCase();
 }
 
 /** "K7P4QX" → "K7P 4QX", easier to read out. */

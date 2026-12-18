@@ -1,14 +1,15 @@
 /**
  * The round's films as a stack of cards. Drag the top card right for "I'd
- * watch it" or left for "not tonight", or use the buttons below it, or the
- * arrow keys on a computer. Built on React Native's own PanResponder and
- * Animated, so it works the same with a finger, a mouse or a keyboard.
+ * watch it" or left for "not tonight", or use the buttons below it, the small
+ * arrows beside it, or the arrow keys on a computer. Built on React Native's
+ * own PanResponder and Animated, so it works the same with a finger, a mouse
+ * or a keyboard.
  */
 import { MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useCallback, useLayoutEffect, useState } from "react";
-import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, View, type PanResponderGestureState } from "react-native";
+import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Animated, Image, PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type PanResponderGestureState } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
 import { tmdbImage } from "@/src/lib/images";
@@ -17,6 +18,37 @@ import { formatRuntime } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 
 const WEB = Platform.OS === "web";
+
+const FINE_POINTER = "(hover: hover) and (pointer: fine)";
+
+/** A mouse or trackpad, not a finger (on the web; the apps are touch). */
+function hasFinePointer() {
+  return WEB && typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(FINE_POINTER).matches;
+}
+
+function onPointerChange(callback: () => void) {
+  if (!WEB || typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
+  const query = window.matchMedia(FINE_POINTER);
+  if (typeof query.addEventListener !== "function") return () => undefined;
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+
+/**
+ * Whether you're pointing with a mouse or trackpad rather than a finger, kept
+ * up to date: a tablet's keyboard and trackpad can come and go.
+ */
+export function useFinePointer(): boolean {
+  return useSyncExternalStore(onPointerChange, hasFinePointer, () => false);
+}
+
+const ARROW = { fine: { size: 40, gap: 16, icon: 26 }, touch: { size: 26, gap: 8, icon: 18 } };
+
+/** The room each side of the card that its arrows take, for laying the deck out. */
+export function swipeArrowRoom(fine: boolean): number {
+  const arrow = fine ? ARROW.fine : ARROW.touch;
+  return arrow.size + arrow.gap;
+}
 
 interface Props {
   films: RoundFilm[];
@@ -27,6 +59,8 @@ interface Props {
   height: number;
   /** Say that the arrow keys work too (on a computer). */
   showKeys?: boolean;
+  /** Small arrows beside the card, to click (left: pass, right: like). */
+  arrows?: boolean;
 }
 
 type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width">;
@@ -86,7 +120,8 @@ class Deck {
   }
 }
 
-export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false }: Props) {
+export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false, arrows = false }: Props) {
+  const fine = useFinePointer();
   const { colors } = useTheme();
   const [deck] = useState(() => new Deck());
   const current = films[index] ?? null;
@@ -123,43 +158,47 @@ export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = fal
   const behind = films.slice(index + 1, index + 3);
   return (
     <View style={{ alignItems: "center", gap: spacing.lg }} testID="swipe-deck">
-      <View style={{ width, height }}>
-        {behind
-          .map((film, i) => (
+      <View style={[styles.stage, { gap: (fine ? ARROW.fine : ARROW.touch).gap }]}>
+        {arrows ? <SideArrow side="left" fine={fine} onPress={() => deck.fling(false)} disabled={!current} /> : null}
+        <View style={{ width, height, zIndex: 1 }}>
+          {behind
+            .map((film, i) => (
+              <Animated.View
+                key={film.id}
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, { transform: [{ translateY: (i + 1) * 10 }, { scale: i === 0 ? nextScale : 0.9 }] }]}
+              >
+                <FilmCard film={film} width={width} height={height} />
+              </Animated.View>
+            ))
+            .reverse()}
+          {current ? (
             <Animated.View
-              key={film.id}
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { transform: [{ translateY: (i + 1) * 10 }, { scale: i === 0 ? nextScale : 0.9 }] }]}
+              key={current.id}
+              {...deck.responder.panHandlers}
+              testID="swipe-card"
+              accessibilityLabel={cardLabel(current)}
+              style={[
+                StyleSheet.absoluteFill,
+                { transform: [{ translateX: position.x }, { translateY: position.y }, { rotate }] },
+                WEB ? ({ cursor: "grab", userSelect: "none", touchAction: "pan-y" } as object) : null,
+              ]}
             >
-              <FilmCard film={film} width={width} height={height} />
+              <FilmCard film={current} width={width} height={height} />
+              <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampYes, { opacity: yes, borderColor: colors.success }]}>
+                <AppText variant="heading" color={colors.success}>
+                  YES
+                </AppText>
+              </Animated.View>
+              <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampNo, { opacity: no, borderColor: colors.danger }]}>
+                <AppText variant="heading" color={colors.danger}>
+                  PASS
+                </AppText>
+              </Animated.View>
             </Animated.View>
-          ))
-          .reverse()}
-        {current ? (
-          <Animated.View
-            key={current.id}
-            {...deck.responder.panHandlers}
-            testID="swipe-card"
-            accessibilityLabel={cardLabel(current)}
-            style={[
-              StyleSheet.absoluteFill,
-              { transform: [{ translateX: position.x }, { translateY: position.y }, { rotate }] },
-              WEB ? ({ cursor: "grab", userSelect: "none", touchAction: "pan-y" } as object) : null,
-            ]}
-          >
-            <FilmCard film={current} width={width} height={height} />
-            <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampYes, { opacity: yes, borderColor: colors.success }]}>
-              <AppText variant="heading" color={colors.success}>
-                YES
-              </AppText>
-            </Animated.View>
-            <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampNo, { opacity: no, borderColor: colors.danger }]}>
-              <AppText variant="heading" color={colors.danger}>
-                PASS
-              </AppText>
-            </Animated.View>
-          </Animated.View>
-        ) : null}
+          ) : null}
+        </View>
+        {arrows ? <SideArrow side="right" fine={fine} onPress={() => deck.fling(true)} disabled={!current} /> : null}
       </View>
       <View style={styles.buttons}>
         <SwipeButton icon="close" label="Not tonight" tint={colors.danger} onPress={() => deck.fling(false)} disabled={!current} testID="swipe-pass" />
@@ -167,7 +206,7 @@ export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = fal
       </View>
       {WEB && showKeys ? (
         <AppText variant="caption" style={{ textAlign: "center" }}>
-          Drag the card, or use ← and →
+          {arrows ? "Drag the card, click the arrows, or use ← and →" : "Drag the card, or use ← and →"}
         </AppText>
       ) : null}
     </View>
@@ -212,6 +251,88 @@ function FilmCard({ film, width, height }: { film: RoundFilm; width: number; hei
 
 type Hover = { hovered?: boolean; pressed: boolean };
 
+/**
+ * A small arrow beside the card: a click instead of a drag (left passes,
+ * right likes). With a mouse it's a button. For a finger it's smaller and
+ * fainter, and beside the card rather than on it, so a swipe doesn't press it.
+ * Screen readers and the keyboard use the buttons and keys instead.
+ */
+function SideArrow({ side, fine, onPress, disabled }: { side: "left" | "right"; fine: boolean; onPress: () => void; disabled: boolean }) {
+  const { colors } = useTheme();
+  const arrow = fine ? ARROW.fine : ARROW.touch;
+  const tint = side === "left" ? colors.danger : colors.success;
+  const testID = side === "left" ? "swipe-arrow-left" : "swipe-arrow-right";
+  const icon = side === "left" ? "chevron-left" : "chevron-right";
+  const shape = { width: arrow.size, height: arrow.size, borderRadius: arrow.size / 2, backgroundColor: colors.surface };
+  if (!fine) return <TouchArrow testID={testID} icon={icon} shape={shape} onPress={onPress} disabled={disabled} />;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      focusable={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID={testID}
+      style={({ hovered, pressed }: Hover) => [
+        styles.arrow,
+        shape,
+        { borderColor: hovered ? tint : colors.border, opacity: disabled ? 0.25 : pressed ? 0.75 : 1 },
+        WEB ? ({ cursor: "pointer" } as object) : null,
+      ]}
+    >
+      {({ hovered }: Hover) => <MaterialIcons name={icon} size={arrow.icon} color={hovered ? tint : colors.textMuted} />}
+    </Pressable>
+  );
+}
+
+/**
+ * The arrow for a finger. It isn't a button as far as the browser knows (no
+ * click handler, not focusable) and reads its own taps: phone browsers stretch
+ * a touch to reach a button nearby, which would make the arrow bigger than it
+ * looks and take swipes that start at the card's edge. A touch that starts on
+ * it and lifts without moving away is a tap.
+ */
+function TouchArrow({
+  testID,
+  icon,
+  shape,
+  onPress,
+  disabled,
+}: {
+  testID: string;
+  icon: "chevron-left" | "chevron-right";
+  shape: object;
+  onPress: () => void;
+  disabled: boolean;
+}) {
+  const { colors } = useTheme();
+  const [pressed, setPressed] = useState(false);
+  const start = useRef({ x: 0, y: 0 });
+  const where = (event: GestureResponderEvent) => ({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+  return (
+    <View
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      onStartShouldSetResponder={() => !disabled}
+      onResponderGrant={(event) => {
+        start.current = where(event);
+        setPressed(true);
+      }}
+      onResponderTerminationRequest={() => true}
+      onResponderTerminate={() => setPressed(false)}
+      onResponderRelease={(event) => {
+        setPressed(false);
+        const end = where(event);
+        if (Math.hypot(end.x - start.current.x, end.y - start.current.y) < 10) onPress();
+      }}
+      style={[styles.arrow, shape, { borderColor: colors.border, opacity: disabled ? 0.25 : pressed ? 0.9 : 0.55 }]}
+    >
+      <MaterialIcons name={icon} size={ARROW.touch.icon} color={colors.textMuted} />
+    </View>
+  );
+}
+
 function SwipeButton({
   icon,
   label,
@@ -253,5 +374,7 @@ const styles = StyleSheet.create({
   stampYes: { left: 18, transform: [{ rotate: "-12deg" }] },
   stampNo: { right: 18, transform: [{ rotate: "12deg" }] },
   buttons: { flexDirection: "row", gap: spacing.xxl, justifyContent: "center" },
+  stage: { flexDirection: "row", alignItems: "center" },
+  arrow: { borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   button: { width: 68, height: 68, borderRadius: 34, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
 });

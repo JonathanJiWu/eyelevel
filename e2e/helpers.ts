@@ -1,4 +1,4 @@
-import { test as base, expect, type Browser, type Locator, type Page } from "@playwright/test";
+import { test as base, devices, expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 export { expect };
 
@@ -43,6 +43,15 @@ export const test = base.extend({
     await use(patchPage(page));
   },
 });
+
+/**
+ * A phone's context options for this browser. Firefox can emulate a phone's
+ * size and touch, but not its mobile viewport handling (isMobile).
+ */
+export function phoneOptions(browser: Browser, device: string) {
+  const { defaultBrowserType: _browserType, ...phone } = devices[device];
+  return browser.browserType().name() === "firefox" ? { ...phone, isMobile: false } : phone;
+}
 
 export async function newPage(browser: Browser) {
   const context = await browser.newContext();

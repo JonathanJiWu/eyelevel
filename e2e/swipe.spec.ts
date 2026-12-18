@@ -4,92 +4,8 @@
  * Two or three browsers at once, against the emulators (guests use the Auth
  * emulator's anonymous sign-in).
  */
-import { devices, type Browser, type Locator, type Page } from "@playwright/test";
-import { expect, FIRESTORE_EMULATOR, newPage, newUserPage, patchPage, PROJECT, test, trackErrors, visible } from "./helpers";
-
-/** The round on screen (rounds you moved on from stay mounted, hidden, behind it). */
-const onScreen = (page: Page, testId: string) => visible(page.getByTestId(testId));
-
-/** A phone-sized browser, as someone joining from a link or a QR code would use. */
-async function newPhonePage(browser: Browser) {
-  const context = await browser.newContext({ ...devices["iPhone 13"] });
-  return { context, page: patchPage(await context.newPage()) };
-}
-
-/** Starts a round from Discover as a guest called `name`; returns its code. */
-async function startRound(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByTestId("swipe-hero-start").click();
-  await expect(page).toHaveURL(/\/swipe$/);
-  await page.getByTestId("swipe-name").fill(name);
-  await page.getByTestId("swipe-start-round").click();
-  await expect(page.getByTestId("swipe-card")).toBeVisible();
-  const code = new URL(page.url()).pathname.split("/").pop()!;
-  expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
-  return code;
-}
-
-/** Opens a round's link and joins as a guest called `name`. */
-async function joinAsGuest(page: Page, code: string, name: string) {
-  await page.goto(`/swipe/${code}`);
-  await page.getByTestId("round-join-name").fill(name);
-  await page.getByTestId("round-join-button").click();
-  await expect(page.getByTestId("swipe-card")).toBeVisible();
-}
-
-/**
- * Swipes the rest of the round (from card `from`) with the buttons: likes the
- * cards at the positions (1 to 10) in `likes`, passes the others. Returns the
- * titles in the order shown.
- */
-async function swipeAll(page: Page, likes: number[], from = 1) {
-  const titles: string[] = [];
-  const progress = onScreen(page, "swipe-progress");
-  for (let i = from; i <= 10; i++) {
-    await expect(progress).toHaveText(`${i} of 10`);
-    titles.push(await onScreen(page, "swipe-card").getByTestId("swipe-card-title").innerText());
-    await onScreen(page, likes.includes(i) ? "swipe-like" : "swipe-pass").click();
-  }
-  await expect(onScreen(page, "round-results")).toBeVisible();
-  return titles;
-}
-
-/** Drags the top card sideways by `dx` (then by `back`, if given) and lets go. */
-async function drag(page: Page, card: Locator, dx: number, back = 0) {
-  const box = (await card.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y + 4, { steps: 8 });
-  if (back) await page.mouse.move(x + dx + back, y + 4, { steps: 6 });
-  await page.mouse.up();
-}
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** What a phone's camera reads from a QR code on screen: decoded with jsQR, in a blank page. */
-async function readQrCode(browser: Browser, png: Buffer): Promise<string | null> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.setContent("<!doctype html><title>QR</title>");
-  await page.addScriptTag({ path: require.resolve("jsqr/dist/jsQR.js") });
-  const text = await page.evaluate(async (src) => {
-    const image = new Image();
-    image.src = src;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context2d = canvas.getContext("2d")!;
-    context2d.drawImage(image, 0, 0);
-    const { data, width, height } = context2d.getImageData(0, 0, image.width, image.height);
-    const jsQR = (window as unknown as { jsQR: (data: Uint8ClampedArray, width: number, height: number) => { data: string } | null }).jsQR;
-    return jsQR(data, width, height)?.data ?? null;
-  }, `data:image/png;base64,${png.toString("base64")}`);
-  await context.close();
-  return text;
-}
+import { expect, FIRESTORE_EMULATOR, newPage, newUserPage, PROJECT, test, trackErrors } from "./helpers";
+import { drag, escapeRegExp, joinAsGuest, newPhonePage, onScreen, readQrCode, startRound, swipeAll } from "./swipe-helpers";
 
 test("two people, one round: the same ten films on their own phones, and the films both liked are matches", async ({ browser }) => {
   test.setTimeout(180_000);
@@ -143,7 +59,7 @@ test("two people, one round: the same ten films on their own phones, and the fil
   await ben.context.close();
 });
 
-test("joining with the code from Discover, then swiping with a drag and the arrow keys", async ({ browser }) => {
+test("joining with the code from Discover, then swiping with a drag, the arrow keys and the arrows beside the card", async ({ browser }) => {
   test.setTimeout(120_000);
   const host = await newPage(browser);
   const code = await startRound(host.page, "Ana");
@@ -180,6 +96,24 @@ test("joining with the code from Discover, then swiping with a drag and the arro
   await expect(progress).toHaveText("4 of 10");
   // Everyone sees how far along everyone is.
   await expect(host.page.getByTestId("round-people")).toContainText("3/10");
+
+  // The arrows beside the card, to click: → likes, ← passes. A button-sized
+  // arrow for a mouse; a small one for a finger (when this runs on a phone).
+  const right = page.getByTestId("swipe-arrow-right");
+  const left = page.getByTestId("swipe-arrow-left");
+  const mouse = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+  expect(Math.round((await right.boundingBox())!.width)).toBe(mouse ? 40 : 26);
+  const liked = await card.getByTestId("swipe-card-title").innerText();
+  await right.click();
+  await expect(progress).toHaveText("5 of 10");
+  const passed = await card.getByTestId("swipe-card-title").innerText();
+  await left.click();
+  await expect(progress).toHaveText("6 of 10");
+  await expect(host.page.getByTestId("round-people")).toContainText("5/10");
+  // What the arrow liked could still match (Ana hasn't swiped); what it passed can't.
+  await swipeAll(page, [], 6);
+  await expect(page.getByTestId("round-possible")).toContainText(liked);
+  await expect(page.getByTestId("round-possible")).not.toContainText(passed);
 
   expect(errors).toEqual([]);
   await context.close();

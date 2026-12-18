@@ -2,23 +2,36 @@ import { LIMITS } from "@/src/data/types";
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 
+/**
+ * The first `maxLength` UTF-16 units of `text`, without cutting an emoji or
+ * another character outside the Basic Multilingual Plane in half (half of one
+ * shows as "�", and the database refuses it).
+ */
+export function cutText(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  const last = text.charCodeAt(maxLength - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxLength - 1 : maxLength);
+}
+
 /** Collapse whitespace and strip control characters from free text. */
 export function sanitizeText(value: string, maxLength: number): string {
-  return value
-    .replace(/[\u0000-\u001F\u007F]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLength);
+  return cutText(
+    value
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    maxLength,
+  );
 }
 
 /** Like sanitizeText but keeps single newlines (for bios/descriptions). */
 export function sanitizeMultiline(value: string, maxLength: number): string {
-  return value
+  const cleaned = value
     .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, maxLength);
+    .trim();
+  return cutText(cleaned, maxLength);
 }
 
 export function validateEmail(email: string): string | null {

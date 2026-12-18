@@ -4,10 +4,11 @@ import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-
 import { RoundPeople } from "@/src/components/swipe/RoundPeople";
 import { RoundResults } from "@/src/components/swipe/RoundResults";
 import { ShareRound } from "@/src/components/swipe/ShareRound";
-import { SwipeDeck } from "@/src/components/swipe/SwipeDeck";
+import { SwipeDeck, swipeArrowRoom, useFinePointer } from "@/src/components/swipe/SwipeDeck";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Card } from "@/src/components/ui/Layout";
+import { LiveText } from "@/src/components/ui/LiveText";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { useFeedback } from "@/src/context/FeedbackContext";
@@ -38,6 +39,7 @@ export default function RoundScreen() {
   const { toast, confirm } = useFeedback();
   const { height: windowHeight } = useWindowDimensions();
   const { isPhone, contentWidth } = useResponsive();
+  const finePointer = useFinePointer();
   const { genreName } = useReferenceData();
   const { round, status, error, expired, swipers, me, myId } = useRound(code);
   const identity = useSwipeIdentity();
@@ -183,10 +185,14 @@ export default function RoundScreen() {
 
   const wide = !isPhone;
   const mainWidth = wide ? Math.min(460, contentWidth - 360) : contentWidth;
+  // Small arrows beside the card, where that still leaves room for a good-sized card.
+  const arrowRoom = 2 * swipeArrowRoom(finePointer);
+  const arrows = mainWidth - arrowRoom >= 200;
+  const cardRoom = mainWidth - (arrows ? arrowRoom : 0);
   // Room around the cards for the header, who's in, "n of 10" and the
   // buttons (and on a computer the hint under them), so they all fit.
-  const deckHeight = Math.max(320, Math.min(mainWidth * 1.5, windowHeight - (wide ? 350 : 300)));
-  const deckWidth = Math.min(mainWidth, Math.round(deckHeight / 1.5));
+  const deckHeight = Math.max(320, Math.min(cardRoom * 1.5, windowHeight - (wide ? 350 : 300)));
+  const deckWidth = Math.min(cardRoom, Math.round(deckHeight / 1.5));
 
   // Not in it yet: who started it, what's in it, and joining.
   if (!me) {
@@ -297,10 +303,8 @@ export default function RoundScreen() {
               <RoundResults round={round} swipers={people} myId={myId} width={mainWidth} onTenMore={tenMore} tenMoreBusy={tenMoreBusy} onNewRound={() => router.push("/swipe")} />
             ) : (
               <View style={{ gap: spacing.sm, alignItems: "center" }}>
-                <AppText variant="caption" testID="swipe-progress">
-                  {index + 1} of {round.films.length}
-                </AppText>
-                <SwipeDeck films={round.films} index={index} onSwipe={swipe} width={deckWidth} height={deckHeight} showKeys={wide} />
+                <LiveText variant="caption" testID="swipe-progress">{`${index + 1} of ${round.films.length}`}</LiveText>
+                <SwipeDeck films={round.films} index={index} onSwipe={swipe} width={deckWidth} height={deckHeight} showKeys={wide} arrows={arrows} />
               </View>
             )}
           </View>

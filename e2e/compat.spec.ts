@@ -1,0 +1,313 @@
+/**
+ * eyelevel across browsers, devices and languages, in Chromium: older
+ * browsers (newer built-ins taken away before the page loads), phones from the
+ * narrowest to tablets and landscape, real touch, other languages and time
+ * zones, and the page translation browsers offer. (Real Safari and Firefox
+ * engines run the smoke and swipe tests in CI.)
+ */
+import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "@playwright/test";
+import { expect, newPage, patchPage, phoneOptions, test, trackErrors, visible } from "./helpers";
+import { joinAsGuest, newPhonePage, onScreen, startRound, swipeAll } from "./swipe-helpers";
+
+/** Takes away built-ins that iPhones on iOS 15 and Firefox before 115 don't have. */
+function olderBrowser() {
+  const array = Array.prototype as unknown as Record<string, unknown>;
+  for (const name of ["findLast", "findLastIndex", "toSpliced", "toSorted", "toReversed", "with"]) delete array[name];
+  if (typeof Crypto !== "undefined") delete (Crypto.prototype as unknown as Record<string, unknown>).randomUUID;
+}
+
+test("works in browsers without the newest built-ins (iPhones on iOS 15, older Firefox)", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const ana = await newPage(browser);
+  await ana.page.addInitScript(olderBrowser);
+  const anaErrors = trackErrors(ana.page);
+
+  // Getting around: tabs, a film, back.
+  await ana.page.goto("/");
+  expect(await ana.page.evaluate(() => typeof (Array.prototype as unknown as Record<string, unknown>).toSpliced)).toBe("function");
+  await visible(ana.page.getByTestId("tab-together")).click();
+  await expect(ana.page).toHaveURL(/\/together$/);
+  await visible(ana.page.getByTestId("tab-discover")).click();
+  await expect(ana.page).toHaveURL(/\/$/);
+  await visible(ana.page.getByTestId(/^movie-card-\d+$/)).first().click();
+  await expect(ana.page).toHaveURL(/\/movie\/\d+/);
+  await ana.page.goBack();
+  await expect(ana.page).toHaveURL(/\/$/);
+
+  // A round, start to finish.
+  const code = await startRound(ana.page, "Ana");
+  const ben = await newPhonePage(browser);
+  await ben.page.addInitScript(olderBrowser);
+  const benErrors = trackErrors(ben.page);
+  await joinAsGuest(ben.page, code, "Ben");
+  await swipeAll(ana.page, [1, 2]);
+  await swipeAll(ben.page, [2, 3]);
+  await expect(onScreen(ana.page, "round-results-heading")).toHaveText("1 film you both want to watch");
+  await expect(onScreen(ben.page, "round-results-heading")).toHaveText("1 film you both want to watch");
+
+  expect(anaErrors).toEqual([]);
+  expect(benErrors).toEqual([]);
+  await ana.context.close();
+  await ben.context.close();
+});
+
+/**
+ * What a browser's page translation (Google Translate in Chrome) does to the
+ * page: every bit of text is swapped for <font> elements holding the
+ * translation, and anything that changes later is translated again.
+ */
+function translatePage() {
+  const translate = () => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.nodeValue?.trim() && !node.parentElement?.closest("font, script, style, textarea, input") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+    });
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    for (const node of nodes) {
+      const outer = document.createElement("font");
+      const inner = document.createElement("font");
+      outer.style.verticalAlign = inner.style.verticalAlign = "inherit";
+      inner.textContent = `«${node.nodeValue}»`;
+      outer.appendChild(inner);
+      node.parentNode?.replaceChild(outer, node);
+    }
+  };
+  translate();
+  new MutationObserver(translate).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+/** A locator's text without the stand-in translation's « » marks. */
+const untranslated = (locator: Locator) => expect.poll(async () => ((await locator.textContent()) ?? "").replace(/[«»]/g, ""), { timeout: 15_000 });
+
+test("keeps working, and counting, while the browser translates the page", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const ana = await newPage(browser);
+  const anaErrors = trackErrors(ana.page);
+  const code = await startRound(ana.page, "Ana");
+  await ana.page.evaluate(translatePage);
+  const ben = await newPhonePage(browser);
+  await joinAsGuest(ben.page, code, "Ben");
+
+  // Ana swipes on the translated page: the cards, the count and the results keep up.
+  const progress = onScreen(ana.page, "swipe-progress");
+  for (let i = 1; i <= 10; i++) {
+    await untranslated(progress).toBe(`${i} of 10`);
+    await onScreen(ana.page, [1, 2].includes(i) ? "swipe-like" : "swipe-pass").click();
+  }
+  await expect(onScreen(ana.page, "round-results")).toBeVisible();
+  await untranslated(onScreen(ana.page, "round-results-status")).toBe("Still swiping: Ben (0/10)");
+  await swipeAll(ben.page, [2, 3]);
+  await untranslated(onScreen(ana.page, "round-results-heading")).toBe("1 film you both want to watch");
+  await untranslated(onScreen(ana.page, "round-results-status")).toBe("Everyone's done.");
+  await untranslated(onScreen(ana.page, "round-people")).toContain("Ben");
+  // Taking out text the translation moved doesn't break the page.
+  const moved = await ana.page.evaluate(() => {
+    const parent = document.createElement("div");
+    const text = document.createTextNode("Ben");
+    parent.appendChild(text);
+    const font = document.createElement("font");
+    parent.replaceChild(font, text);
+    font.appendChild(text);
+    try {
+      parent.removeChild(text);
+      parent.insertBefore(document.createTextNode("Cy"), text);
+      return parent.textContent;
+    } catch (error) {
+      return String(error);
+    }
+  });
+  expect(moved).toBe("BenCy");
+
+  expect(anaErrors).toEqual([]);
+  await ana.context.close();
+  await ben.context.close();
+});
+
+/** No part of the page reaches past the side of the screen. */
+async function expectNoSidewaysScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+}
+
+/** The element is wholly within the screen's width. */
+async function expectWithinWidth(page: Page, locator: Locator) {
+  const box = (await locator.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+}
+
+/**
+ * Screens from the narrowest phone to a big monitor. `arrows`: the arrows
+ * beside the card expected there (small and faint for a finger, a proper
+ * button for a mouse, none where the card can't spare the room).
+ */
+const SCREENS: { name: string; arrows: "none" | "touch" | "mouse"; options: (browser: Browser) => BrowserContextOptions }[] = [
+  {
+    name: "a folding phone's cover screen (280 px)",
+    arrows: "none",
+    options: () => ({ viewport: { width: 280, height: 653 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }),
+  },
+  { name: "an iPhone SE (320 px)", arrows: "touch", options: (browser) => phoneOptions(browser, "iPhone SE") },
+  { name: "a Galaxy S8 (360 px)", arrows: "touch", options: (browser) => phoneOptions(browser, "Galaxy S8") },
+  { name: "a Pixel 7", arrows: "touch", options: (browser) => phoneOptions(browser, "Pixel 7") },
+  { name: "an iPhone on its side", arrows: "touch", options: (browser) => phoneOptions(browser, "iPhone 13 landscape") },
+  { name: "an iPad mini", arrows: "touch", options: (browser) => phoneOptions(browser, "iPad Mini") },
+  { name: "an iPad Pro on its side", arrows: "touch", options: (browser) => phoneOptions(browser, "iPad Pro 11 landscape") },
+  { name: "a 2560 px screen", arrows: "mouse", options: () => ({ viewport: { width: 2560, height: 1440 } }) },
+];
+
+/** The arrows beside the card: on the screen, beside the card rather than on it, and the size and strength expected. */
+async function expectArrows(page: Page, card: Locator, kind: "touch" | "mouse") {
+  const cardBox = (await card.boundingBox())!;
+  for (const side of ["left", "right"] as const) {
+    const arrow = onScreen(page, `swipe-arrow-${side}`);
+    await expectWithinWidth(page, arrow);
+    const box = (await arrow.boundingBox())!;
+    if (side === "left") expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x);
+    else expect(box.x).toBeGreaterThanOrEqual(cardBox.x + cardBox.width);
+    const opacity = Number(await arrow.evaluate((el) => getComputedStyle(el).opacity));
+    if (kind === "touch") {
+      expect(box.width).toBeLessThanOrEqual(28);
+      expect(opacity).toBeLessThan(0.7);
+    } else {
+      expect(Math.round(box.width)).toBe(40);
+      expect(opacity).toBe(1);
+    }
+  }
+}
+
+test.describe("every size of screen", () => {
+  let host: { context: BrowserContext; page: Page };
+  let code = "";
+  test.beforeAll(async ({ browser }) => {
+    host = await newPage(browser);
+    code = await startRound(host.page, "Ana");
+  });
+  test.afterAll(async () => host?.context.close());
+
+  for (const screen of SCREENS) {
+    test(`Discover and a round fit ${screen.name}`, async ({ browser }) => {
+      const context = await browser.newContext(screen.options(browser));
+      const page = patchPage(await context.newPage());
+      const errors = trackErrors(page);
+      await page.goto("/");
+      await expect(page.getByTestId("swipe-hero")).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      for (const id of ["swipe-hero", "swipe-hero-start", "swipe-hero-join"]) await expectWithinWidth(page, page.getByTestId(id));
+
+      await page.goto(`/swipe/${code}`);
+      await page.getByTestId("round-join-name").fill("Kim");
+      await page.getByTestId("round-join-button").click();
+      const card = onScreen(page, "swipe-card");
+      await expect(card).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await expectWithinWidth(page, card);
+      if (screen.arrows === "none") await expect(page.getByTestId("swipe-arrow-right")).toHaveCount(0);
+      else await expectArrows(page, card, screen.arrows);
+      // The buttons are there to tap, scrolling if the screen is short.
+      const like = onScreen(page, "swipe-like");
+      await like.scrollIntoViewIfNeeded();
+      await expect(like).toBeInViewport();
+      await expectWithinWidth(page, like);
+      await like.click();
+      await expect(onScreen(page, "swipe-progress")).toHaveText("2 of 10");
+      // And the arrow, tapped or clicked.
+      if (screen.arrows === "touch") await onScreen(page, "swipe-arrow-right").tap();
+      if (screen.arrows === "mouse") await onScreen(page, "swipe-arrow-right").click();
+      if (screen.arrows !== "none") await expect(onScreen(page, "swipe-progress")).toHaveText("3 of 10");
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
+});
+
+test("a finger swipe on a phone's touch screen", async ({ browser }) => {
+  test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
+  const host = await newPage(browser);
+  const code = await startRound(host.page, "Ana");
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  await joinAsGuest(page, code, "Kim");
+  const cdp = await context.newCDPSession(page);
+  const card = onScreen(page, "swipe-card");
+  const middle = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  /** A finger on the card, moved `dx` sideways (then `back`), and lifted. */
+  const swipe = async (dx: number, back = 0) => {
+    const { x, y } = await middle(card);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", at: number) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: at, y, id: 1 }] });
+    await touch("touchStart", x);
+    for (let i = 1; i <= 8; i++) await touch("touchMove", x + (dx * i) / 8);
+    for (let i = 1; i <= 6 && back; i++) await touch("touchMove", x + dx + (back * i) / 6);
+    await touch("touchEnd", x);
+  };
+  const progress = onScreen(page, "swipe-progress");
+  await swipe(60, -55); // out and back to the middle: still deciding
+  await page.waitForTimeout(400);
+  await expect(progress).toHaveText("1 of 10");
+  await swipe(-220); // left: not tonight
+  await expect(progress).toHaveText("2 of 10");
+  await swipe(220); // right: yes
+  await expect(progress).toHaveText("3 of 10");
+  await expect(host.page.getByTestId("round-people")).toContainText("2/10");
+
+  // The small arrows beside the card. A swipe that ends on one is one swipe.
+  const left = onScreen(page, "swipe-arrow-left");
+  const right = onScreen(page, "swipe-arrow-right");
+  await swipe((await middle(left)).x - (await middle(card)).x);
+  await expect(progress).toHaveText("4 of 10");
+  await page.waitForTimeout(400);
+  await expect(progress).toHaveText("4 of 10");
+  // A tap just beside an arrow misses it: it has no extra tap area.
+  const rightBox = (await right.boundingBox())!;
+  await page.touchscreen.tap(rightBox.x - 4, rightBox.y + rightBox.height / 2);
+  await page.waitForTimeout(400);
+  await expect(progress).toHaveText("4 of 10");
+  // A tap on it, though, likes.
+  await right.tap();
+  await expect(progress).toHaveText("5 of 10");
+  await expect(host.page.getByTestId("round-people")).toContainText("4/10");
+  await context.close();
+  await host.context.close();
+});
+
+test("a round between a computer in Japanese and a phone in Arabic, in other time zones, with names in their own scripts", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const hostContext = await browser.newContext({ locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  const host = patchPage(await hostContext.newPage());
+  const hostErrors = trackErrors(host);
+  const code = await startRound(host, "さくら");
+
+  const guestContext = await browser.newContext({ ...phoneOptions(browser, "Pixel 7"), locale: "ar-EG", timezoneId: "America/Los_Angeles" });
+  const guest = patchPage(await guestContext.newPage());
+  const guestErrors = trackErrors(guest);
+  // The code typed on a Japanese keyboard: full-width letters and digits.
+  const fullWidth = Array.from(code, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0xfee0)).join("");
+  await guest.goto("/");
+  await guest.getByTestId("swipe-hero-join").click();
+  await guest.getByTestId("swipe-hero-code").fill(fullWidth);
+  await guest.getByTestId("swipe-hero-go").click();
+  await expect(guest).toHaveURL(new RegExp(`/swipe/${code}$`));
+  await expect(guest.getByTestId("round-join-title")).toHaveText("さくら wants to pick a film with you");
+  await guest.getByTestId("round-join-name").fill("😀 محمد");
+  await guest.getByTestId("round-join-button").click();
+  await expect(onScreen(guest, "swipe-card")).toBeVisible();
+
+  // Avatars show whole first letters, emoji included.
+  await expect(onScreen(host, "round-person-😀 محمد")).toContainText("😀");
+  await expect(onScreen(guest, "round-person-me")).toContainText("😀");
+  await expect(onScreen(guest, "round-person-さくら")).toContainText("さ");
+  expect(await onScreen(guest, "round-people").textContent()).not.toContain("\uFFFD");
+
+  await swipeAll(host, [1, 2]);
+  await swipeAll(guest, [2, 3]);
+  await expect(onScreen(host, "round-results-heading")).toHaveText("1 film you both want to watch");
+  await expect(onScreen(guest, "round-results-heading")).toHaveText("1 film you both want to watch");
+  expect(hostErrors).toEqual([]);
+  expect(guestErrors).toEqual([]);
+  await hostContext.close();
+  await guestContext.close();
+});

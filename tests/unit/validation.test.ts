@@ -1,6 +1,7 @@
 import { LruCache } from "@/src/lib/cache";
 import { friendlyError } from "@/src/lib/errors";
 import {
+  cutText,
   sanitizeMultiline,
   sanitizeText,
   usernameFromName,
@@ -86,5 +87,24 @@ describe("LruCache", () => {
     expect(cache.getStale("b")).toBeUndefined();
     expect(cache.get("a")).toBe(1);
     expect(cache.get("c")).toBe(3);
+  });
+});
+
+describe("cutting text to length", () => {
+  const brokenPair = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  it("never cuts an emoji in half", () => {
+    const name = `a${"😀".repeat(25)}`;
+    const cut = cutText(name, 40);
+    expect(cut.length).toBe(39);
+    expect(brokenPair.test(cut)).toBe(false);
+    expect(brokenPair.test(sanitizeText(name, 40))).toBe(false);
+    expect(brokenPair.test(sanitizeMultiline(`${"x".repeat(9)}😀😀`, 10))).toBe(false);
+  });
+
+  it("leaves text that fits, and other scripts, alone", () => {
+    expect(cutText("Zoë", 40)).toBe("Zoë");
+    expect(cutText("李雷李雷", 3)).toBe("李雷李");
+    expect(sanitizeText("  محمد   علي ", 40)).toBe("محمد علي");
   });
 });

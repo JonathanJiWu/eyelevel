@@ -1,5 +1,4 @@
-import { devices } from "@playwright/test";
-import { expect, patchPage, test, trackCspViolations, trackErrors, visible } from "./helpers";
+import { expect, patchPage, phoneOptions, test, trackCspViolations, trackErrors, visible } from "./helpers";
 
 test("home page renders popular movies without console errors", async ({ page }) => {
   const errors = trackErrors(page);
@@ -44,7 +43,7 @@ test("pages are served with a Content-Security-Policy that the app never violate
 // build. With none on, the app doesn't load them (tests/unit/firebaseAuth.test.ts).
 for (const device of ["iPhone 13", "Pixel 7"]) {
   test(`pages load on a phone (${device}) without CSP violations`, async ({ browser }) => {
-    const context = await browser.newContext({ ...devices[device] });
+    const context = await browser.newContext(phoneOptions(browser, device));
     const page = patchPage(await context.newPage());
     const errors = trackErrors(page);
     const violations = await trackCspViolations(page);

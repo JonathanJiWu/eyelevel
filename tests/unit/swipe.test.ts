@@ -1,6 +1,7 @@
 import {
   CODE_ALPHABET,
   filmVerdicts,
+  firstLetter,
   formatRoundCode,
   guestColor,
   isRoundCode,
@@ -169,5 +170,38 @@ describe("guests and recent rounds", () => {
     expect(parseRecentRounds(stored, now).map((r) => r.code)).toEqual(["AAAAAA", "BBBBBB"]);
     expect(parseRecentRounds("not json", now)).toEqual([]);
     expect(parseRecentRounds(null, now)).toEqual([]);
+  });
+});
+
+describe("other languages and keyboards", () => {
+  it("reads a code typed on a Japanese or Chinese keyboard (full-width)", () => {
+    expect(parseRoundCode("Ｋ７Ｐ　４ＱＸ").code).toBe("K7P4QX");
+    expect(parseRoundCode("ｋ７ｐ－４ｑｘ").code).toBe("K7P4QX");
+  });
+
+  it("reads Greek and Cyrillic letters that look like the code's", () => {
+    // Cyrillic к, р, х and Greek Κ, Ρ, Χ, as those keyboards type them.
+    expect(parseRoundCode("к7р4qх").code).toBe("K7P4QX");
+    expect(parseRoundCode("Κ7Ρ 4QΧ").code).toBe("K7P4QX");
+    // A Cyrillic О is still the O that codes never have.
+    expect(parseRoundCode("К7Р4QО")).toEqual({ code: null, lookAlike: true });
+  });
+
+  it("ignores any separator, and reads full-width links", () => {
+    expect(parseRoundCode("K7P·4QX").code).toBe("K7P4QX");
+    expect(parseRoundCode("K7P_4QX").code).toBe("K7P4QX");
+    expect(parseRoundCode("K7P.4QX").code).toBe("K7P4QX");
+    expect(parseRoundCode("ｈｔｔｐｓ：／／eyelevel-pi.vercel.app／swipe／k7p4qx").code).toBe("K7P4QX");
+  });
+
+  it("gives every name a whole first letter for its avatar", () => {
+    expect(firstLetter("ana")).toBe("A");
+    expect(firstLetter("  ïris ")).toBe("Ï");
+    expect(firstLetter("李雷")).toBe("李");
+    expect(firstLetter("محمد")).toBe("م");
+    expect(firstLetter("😀 Zoë")).toBe("😀");
+    expect(firstLetter("🇯🇵 Yuki")).toBe("🇯🇵");
+    expect(firstLetter("👩‍👩‍👧 family")).toBe("👩‍👩‍👧");
+    expect(firstLetter("   ")).toBe("?");
   });
 });

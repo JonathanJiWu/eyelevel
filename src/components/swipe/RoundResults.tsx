@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
+import { LiveText } from "@/src/components/ui/LiveText";
 import { Button } from "@/src/components/ui/Button";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
@@ -62,15 +63,15 @@ export function RoundResults({ round, swipers, myId, width, onTenMore, tenMoreBu
   return (
     <View style={{ gap: spacing.lg }} testID="round-results">
       <View style={{ gap: 4 }}>
-        <AppText variant="eyebrow" color={colors.primary}>
+        <LiveText variant="eyebrow" color={colors.primary}>
           {matches.length ? "It's a match" : "Results"}
-        </AppText>
-        <AppText variant="title" accessibilityRole="header" testID="round-results-heading">
+        </LiveText>
+        <LiveText variant="title" accessibilityRole="header" testID="round-results-heading">
           {heading}
-        </AppText>
-        <AppText variant="muted" testID="round-results-status">
+        </LiveText>
+        <LiveText variant="muted" testID="round-results-status">
           {subheading}
-        </AppText>
+        </LiveText>
       </View>
 
       {matches.length ? (
@@ -162,9 +163,9 @@ function FilmGrid({ films, tile, notes, testID }: { films: RoundFilm[]; tile: nu
               {film.title}
             </AppText>
             {notes ? (
-              <AppText variant="caption" numberOfLines={2}>
+              <LiveText variant="caption" numberOfLines={2}>
                 {notes[i]}
-              </AppText>
+              </LiveText>
             ) : null}
             {user ? (
               <Button

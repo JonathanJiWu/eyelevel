@@ -26,6 +26,15 @@ export default defineConfig({
     // page, above the films, which would move them under other tests' clicks
     // and measurements. So those tests run on their own, after the rest (and
     // are skipped when another test has failed).
+    // Safari's engine on an iPhone, and Firefox on a computer: the smoke tests
+    // and Swipe together. CI installs these browsers and turns them on with
+    // E2E_OTHER_BROWSERS=1 (the tests also open phones and computers of their own).
+    ...(process.env.E2E_OTHER_BROWSERS
+      ? [
+          { name: "webkit-iphone", testMatch: /(smoke|swipe)\.spec\.ts/, use: { ...devices["iPhone 13"] } },
+          { name: "firefox", testMatch: /(smoke|swipe)\.spec\.ts/, use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 860 } } },
+        ]
+      : []),
     {
       name: "editorial",
       testMatch: /editorial\.spec\.ts/,
