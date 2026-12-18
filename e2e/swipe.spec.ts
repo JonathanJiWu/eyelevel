@@ -4,8 +4,30 @@
  * Two or three browsers at once, against the emulators (guests use the Auth
  * emulator's anonymous sign-in).
  */
-import { expect, FIRESTORE_EMULATOR, newPage, newUserPage, PROJECT, test, trackErrors } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, FIRESTORE_EMULATOR, newPage, newUserPage, PROJECT, test, trackErrors, visible } from "./helpers";
 import { drag, escapeRegExp, joinAsGuest, newPhonePage, onScreen, readQrCode, startRound, swipeAll } from "./swipe-helpers";
+
+/**
+ * What a chat app reads to show a link to `path`: the page's <title>s and its
+ * <meta> tags by name or property, from the HTML the server sends (chat apps
+ * don't run the app), plus its Content-Security-Policy header.
+ */
+async function linkPreview(page: Page, path: string) {
+  const response = await page.request.get(path);
+  expect(response.status(), path).toBe(200);
+  const csp = response.headers()["content-security-policy"];
+  const tags = await page.evaluate((html) => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const meta: Record<string, string[]> = {};
+    for (const tag of Array.from(doc.querySelectorAll("meta[name], meta[property]"))) {
+      const key = tag.getAttribute("property") ?? tag.getAttribute("name") ?? "";
+      (meta[key] ??= []).push(tag.getAttribute("content") ?? "");
+    }
+    return { titles: Array.from(doc.querySelectorAll("title"), (title) => title.textContent), meta };
+  }, await response.text());
+  return { ...tags, csp };
+}
 
 test("two people, one round: the same ten films on their own phones, and the films both liked are matches", async ({ browser }) => {
   test.setTimeout(180_000);
@@ -278,4 +300,46 @@ test("a code with no round leads to starting one, and a round from yesterday say
   await page.reload();
   await expect(page.getByTestId("round-expired")).toBeVisible();
   await context.close();
+});
+
+test("a round's link says what it is in a chat app: its own title, description and Open Graph tags", async ({ page }) => {
+  const title = "Pick a film together on eyelevel";
+  const description = "Swipe through the same ten films on your phone, and see the ones you all want to watch. No account or app needed.";
+  // Every round has the same page, built with the site, so any code shows it.
+  for (const path of ["/swipe/K7P4QX", "/swipe"]) {
+    const preview = await linkPreview(page, path);
+    // One of each: the site's own title and description make way.
+    expect(preview.titles, path).toEqual([title]);
+    expect(preview.meta, path).toMatchObject({
+      description: [description],
+      "og:title": [title],
+      "og:description": [description],
+      "og:type": ["website"],
+      "og:site_name": ["eyelevel"],
+      "twitter:card": ["summary"],
+    });
+    expect(preview.csp, path).toContain("script-src 'self'");
+  }
+  // Other pages keep the site's.
+  const discover = await linkPreview(page, "/");
+  expect(discover.titles).toEqual(["eyelevel"]);
+  expect(discover.meta.description).toEqual([expect.stringContaining("Find the film you and your friends all want to watch")]);
+});
+
+test("the browser tab names the page on screen as the app moves between pages", async ({ page }) => {
+  const title = "Pick a film together on eyelevel";
+  // Opened from a round's link...
+  await page.goto("/swipe/ZZZZZZ");
+  await expect(page).toHaveTitle(title);
+  // ...then on to Discover with the logo...
+  await visible(page.getByTestId("header-home")).click();
+  await expect(visible(page.getByTestId("swipe-hero-start"))).toBeVisible();
+  await expect(page).toHaveTitle("eyelevel");
+  // ...in again from there, and Back.
+  await visible(page.getByTestId("swipe-hero-start")).click();
+  await expect(page).toHaveURL(/\/swipe$/);
+  await expect(page).toHaveTitle(title);
+  await page.goBack();
+  await expect(visible(page.getByTestId("swipe-hero-start"))).toBeVisible();
+  await expect(page).toHaveTitle("eyelevel");
 });

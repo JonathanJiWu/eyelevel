@@ -1,9 +1,9 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { StatusBar } from "expo-status-bar";
-import React from "react";
+import React, { useEffect } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
 import { AutoHideStackHeader, HeaderActions, Wordmark } from "@/src/components/AppChrome";
@@ -17,6 +17,7 @@ import { SaveMovieProvider } from "@/src/context/SaveMovieContext";
 import { SocialProvider } from "@/src/context/SocialContext";
 import { StreamingProvider } from "@/src/context/StreamingContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
+import { pageTitle } from "@/src/lib/pageMetadata";
 import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
 
 // On phones, the header of every page opened from the tabs slides away while
@@ -24,11 +25,25 @@ import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
 // platform header).
 const AUTO_HIDE_HEADER = Platform.OS === "web" ? { header: (props: NativeStackHeaderProps) => <AutoHideStackHeader {...props} /> } : {};
 
+/**
+ * On the web, names the browser tab for the page on screen. The tab starts
+ * with the title in the loaded page's HTML, which would otherwise stay as the
+ * app moves to other pages (src/lib/pageMetadata.ts).
+ */
+function DocumentTitle() {
+  const pathname = usePathname();
+  useEffect(() => {
+    document.title = pageTitle(pathname);
+  }, [pathname]);
+  return null;
+}
+
 function ThemedStack() {
   const { colors, isDark } = useTheme();
   return (
     <>
       <StatusBar style={isDark ? "light" : "dark"} />
+      {Platform.OS === "web" ? <DocumentTitle /> : null}
       <AutoHideBarsProvider>
         <Stack
           screenOptions={{
@@ -39,7 +54,7 @@ function ThemedStack() {
             contentStyle: { backgroundColor: colors.background },
             // Every page shows the wordmark (a link to Discover), so a page
             // opened straight from a shared link has a way in; each page has its
-            // own heading, and `title` still names the browser tab.
+            // own heading. (DocumentTitle names the browser tab.)
             headerTitle: () => <Wordmark />,
             headerBackButtonDisplayMode: "minimal",
             headerRight: () => <HeaderActions />,
