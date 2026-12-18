@@ -588,7 +588,11 @@ function ThemeCard() {
   );
 }
 
-const DEVELOPER_LINKS = { linkedin: "https://www.linkedin.com/in/jonathanjiwu", github: "https://github.com/JonathanJiWu" };
+const DEVELOPER_LINKS = {
+  website: "https://jonathanjiwu.github.io/jon.dev/",
+  linkedin: "https://www.linkedin.com/in/jonathanjiwu",
+  github: "https://github.com/JonathanJiWu",
+};
 
 /** Who made eyelevel, and why. */
 function AboutCard() {
@@ -606,6 +610,7 @@ function AboutCard() {
         <AppText>eyelevel is my engineering answer to that: less time picking, more time with my wife.</AppText>
       </View>
       <View style={[styles.buttons, { marginTop: spacing.md }]}>
+        <ExternalLinkButton url={DEVELOPER_LINKS.website} title="Website" icon="language" variant="outline" size="sm" testID="about-website" />
         <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" icon="work-outline" variant="outline" size="sm" testID="about-linkedin" />
         <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" icon="code" variant="outline" size="sm" testID="about-github" />
       </View>

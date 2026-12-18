@@ -125,7 +125,7 @@ We love spending time together watching movies. It's one of the ways we connect.
 
 eyelevel is my engineering answer to that: less time picking, more time with my wife.
 
-[LinkedIn](https://www.linkedin.com/in/jonathanjiwu) · [GitHub](https://github.com/JonathanJiWu)
+[Website](https://jonathanjiwu.github.io/jon.dev/) · [LinkedIn](https://www.linkedin.com/in/jonathanjiwu) · [GitHub](https://github.com/JonathanJiWu)
 
 ## For developers
 
@@ -138,6 +138,8 @@ eyelevel is open source. One Expo (React Native) codebase runs the website and t
 [![Android build](https://github.com/JonathanJiWu/eyelevel/actions/workflows/android.yml/badge.svg)](https://github.com/JonathanJiWu/eyelevel/actions/workflows/android.yml)
 
 ## Credits
+
+Made by [Jonathan Wu](https://jonathanjiwu.github.io/jon.dev/).
 
 Film data and images come from [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data comes from [JustWatch](https://www.justwatch.com/).
 
