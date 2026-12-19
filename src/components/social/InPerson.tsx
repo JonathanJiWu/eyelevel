@@ -5,7 +5,7 @@
  * each other).
  */
 import React, { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Nearby } from "@/src/components/social/Nearby";
 import { NfcInvite } from "@/src/components/swipe/NfcInvite";
 import { QrCode } from "@/src/components/swipe/QrCode";
@@ -80,7 +80,7 @@ function MyCode({ link, name, username }: { link: string; name: string; username
         Your friend points their phone&apos;s camera at the code and opens the link: your profile, where they add you. New to eyelevel, they make an
         account first.
       </AppText>
-      <AppText variant="caption" selectable style={styles.center} testID="my-code-link">
+      <AppText variant="caption" selectable style={[styles.center, styles.link]} testID="my-code-link">
         {link}
       </AppText>
       <NfcInvite link={link} kind="profile" />
@@ -92,4 +92,6 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   panel: { alignItems: "center", gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   center: { textAlign: "center" },
+  // A long link breaks anywhere rather than running off the side.
+  link: Platform.OS === "web" ? ({ wordBreak: "break-all", alignSelf: "stretch" } as object) : { alignSelf: "stretch" },
 });

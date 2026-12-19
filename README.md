@@ -75,7 +75,7 @@ It works for two of you or a group of up to ten. Narrow it down by genre, length
 <td align="center" valign="top" width="33%">
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/discover-dark.webp"><img src="docs/screenshots/discover-light.webp" width="240" alt="Discover on a phone, filtered to dramas from the 1990s, with one-tap collections such as Hidden gems above the films."></picture>
 <br><b>Find something to watch</b>
-<br>Search any film, even with typos. Filter by genre, decade, country, director and more.
+<br>Swipe through films, right to save one for later. Or search any film, even with typos, and filter by genre, decade, country, director and more.
 </td>
 <td align="center" valign="top" width="33%">
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/where-to-watch-dark.webp"><img src="docs/screenshots/where-to-watch-light.webp" width="240" alt="Where to watch In the Mood for Love in the United States: it's on two of Maya's services, Criterion Channel and HBO Max, and can be rented or bought elsewhere."></picture>

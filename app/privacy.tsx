@@ -7,7 +7,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 18, 2026";
+const UPDATED = "December 19, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -116,7 +116,17 @@ export default function PrivacyScreen() {
           eyelevel reads the list of who you follow from GitHub in your browser, each time you look, and doesn’t keep it.
         </Item>
         <Item>
-          <B>Invite links</B> contain your account’s id and lead to your profile. Nothing is stored about who you invite.
+          <B>Invite links</B> contain your account’s id and lead to your profile. Your QR code on the Friends tab, and tapping phones in the Android
+          app, pass on the same link. Nothing is stored about who you invite.
+        </Item>
+        <Item>
+          <B>People nearby:</B> when you look for people nearby (Friends → Add friends in person), eyelevel asks your browser or phone for your
+          location. Where exactly you are is never sent or kept: eyelevel works out which area of about 150 m you’re in and, while you look, saves
+          that your account is in that area and the eight round it, so people looking there at the same time see your name and can add you. It’s
+          refreshed every minute while you look and stops when you tap Stop, leave the page, put the app away, or after 5 minutes; those entries are
+          then deleted. If the page closes first, others stop seeing you within 2 minutes and the entries left are deleted that night. Your location
+          is never used in the background. Like being seen in a room, anyone looking near that place at the same moment can see you there, so look
+          only when you want to be found.
         </Item>
       </Section>
 
@@ -143,7 +153,9 @@ export default function PrivacyScreen() {
         <Item>
           Your browser keeps your sign-in session, your light or dark theme and, when you’re signed out, your streaming services. While you sign up,
           it also holds the name and username you chose until your account is ready. If you swipe together, it remembers the first name you gave and
-          the codes of the rounds you joined in the last day. Clearing this site’s data removes them.
+          the codes of the rounds you joined in the last day. On Discover’s cards it keeps the films you swiped left on, so they don’t come back,
+          and, while you’re signed out, the ones you swiped right on, until you sign in and they go on your watchlist. People nearby keeps which
+          areas it last put you in until it has deleted them. Clearing this site’s data removes all of these.
         </Item>
       </Section>
 

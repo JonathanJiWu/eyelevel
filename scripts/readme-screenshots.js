@@ -549,7 +549,7 @@ const SHOTS = {
   // Discover, filtered to dramas from the 1990s.
   discover: {
     async take(page) {
-      await open(page, "/?genres=18&decades=1990s");
+      await open(page, "/?genres=18&decades=1990s&view=grid");
       await visible(page.getByTestId("active-filters")).filter({ hasText: "1990s" }).waitFor();
       await visible(page.getByTestId(/^movie-card-\d+$/)).waitFor();
     },
