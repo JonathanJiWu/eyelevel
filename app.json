@@ -18,7 +18,10 @@
         "backgroundColor": "#0E0D0B"
       },
       "package": "io.github.jonathanjiwu.eyelevel",
-      "blockedPermissions": ["android.permission.WRITE_CONTACTS"]
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ],
+      "versionCode": 10200
     },
     "web": {
       "bundler": "metro",

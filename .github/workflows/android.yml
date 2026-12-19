@@ -63,6 +63,7 @@ jobs:
       version: ${{ steps.config.outputs.version }}
       tag: ${{ steps.config.outputs.tag }}
       site: ${{ steps.config.outputs.site }}
+      google: ${{ steps.config.outputs.google }}
     env:
       RELEASE: ${{ github.ref_type == 'tag' || inputs.release == true }}
       # The app's public configuration, inlined into its JavaScript at build
@@ -155,6 +156,7 @@ jobs:
       TAG: ${{ needs.android.outputs.tag }}
       VERSION: ${{ needs.android.outputs.version }}
       SITE: ${{ needs.android.outputs.site }}
+      GOOGLE: ${{ needs.android.outputs.google }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -181,11 +183,17 @@ jobs:
           CERT_SHA256: ${{ steps.sign.outputs.cert_sha256 }}
           CERT_SHA1: ${{ steps.sign.outputs.cert_sha1 }}
         run: |
+          # Whether this build has Google sign-in (its client ID was set).
+          if [ "$GOOGLE" = "yes" ]; then
+            SIGN_IN="Sign in with Google, or with the email and password you use on [the website]($SITE)."
+          else
+            SIGN_IN="Sign in with the email and password you use on [the website]($SITE). Google sign-in isn't in the app yet."
+          fi
           cat > notes.md <<EOF
           Download **eyelevel-$VERSION-arm64.apk** below on your Android phone and open it. Android asks once to allow installs from your browser or Files app.
 
           - Android 7.0 or newer, on a 64-bit (arm64) phone: almost every phone from the last several years.
-          - Sign in with the email and password you use on [the website]($SITE). Your lists, diary and friends are in your account, so they're the same on both. Google sign-in isn't in the app yet.
+          - $SIGN_IN Your lists, diary and friends are in your account, so they're the same on both.
           - Later versions install over this one: they're signed with the same key (certificate SHA-256 \`$CERT_SHA256\`).
 
           Changes: https://github.com/$GH_REPO/commits/$TAG

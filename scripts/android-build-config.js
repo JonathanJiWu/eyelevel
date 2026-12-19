@@ -183,7 +183,10 @@ async function main() {
     env.GITHUB_STEP_SUMMARY,
     `### Android build ${version} (version code ${code})\n\n| Setting | This build |\n| --- | --- |\n${rows.map(([k, v]) => `| ${k} | ${v} |`).join("\n")}\n\n`,
   );
-  append(env.GITHUB_OUTPUT, `version=${version}\ntag=${tag}\nrelease=${release}\nsite=${config.value("EXPO_PUBLIC_API_BASE_URL")}\n`);
+  append(
+    env.GITHUB_OUTPUT,
+    `version=${version}\ntag=${tag}\nrelease=${release}\nsite=${config.value("EXPO_PUBLIC_API_BASE_URL")}\ngoogle=${env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ? "yes" : "no"}\n`,
+  );
 
   for (const text of warnings) annotate("warning", "Android build configuration", text);
   for (const text of errors) annotate("error", release ? "Android release stopped" : "Android build configuration", text);
