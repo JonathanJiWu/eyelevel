@@ -338,6 +338,15 @@ Each one works as a secret or as a variable. The project ID, auth domain and sto
 
 **The release key, once:** releases are signed with your own key. A phone installs an update only if it's signed with the same key as the app it has, so every release from now on uses this key.
 
+**Easiest, on Linux or a Mac:** install the [GitHub CLI](https://cli.github.com) (Fedora: `sudo dnf install gh`, macOS: `brew install gh`), sign in with `gh auth login`, then run:
+
+```bash
+git clone https://github.com/JonathanJiWu/eyelevel || git -C eyelevel pull
+bash eyelevel/scripts/setup-android-release.sh
+```
+
+It makes the key with a long random password and saves both in your home folder (`eyelevel-release.p12` and `eyelevel-release-password.txt`). It then sets up the `android-release` environment (only `master` and `v*` tags) and gives it the key as secrets. It won't replace a key GitHub already has. Back up the two files (step 3). Or do it by hand:
+
 1. Create the key. On Windows, in PowerShell (nothing to install), run these in the same window. The second one asks you to choose a password.
 
    ```powershell
