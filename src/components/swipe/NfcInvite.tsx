@@ -12,7 +12,8 @@
  * reach NFC there, and iPhones can't act as a tag.
  */
 import { MaterialIcons } from "@expo/vector-icons";
-import React, { useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { nfcShare } from "@/modules/nfc-share";
 import { AppText } from "@/src/components/ui/AppText";
@@ -66,12 +67,15 @@ function TapPhones({ link, kind }: { link: string; kind: NfcKind }) {
     return () => subscription.remove();
   }, []);
 
-  // Answer taps with this round's link for as long as the invite is on screen.
-  useEffect(() => {
-    if (!enabled || !nfcShare) return;
-    nfcShare.start(link);
-    return () => nfcShare?.stop();
-  }, [enabled, link]);
+  // Answer taps with this link while it's on the screen in front (tabs stay
+  // mounted behind others, and the phone answers with one link at a time).
+  useFocusEffect(
+    useCallback(() => {
+      if (!enabled || !nfcShare) return;
+      nfcShare.start(link);
+      return () => nfcShare?.stop();
+    }, [enabled, link]),
+  );
 
   if (!enabled) {
     return (

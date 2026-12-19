@@ -2,9 +2,9 @@
 /**
  * Deletes the rounds of Swipe together that have closed (their expiresAt has
  * passed, a day after they started), each with everyone's swipes in it, in
- * one atomic write per round; and the People nearby beacons that have
- * expired (left by someone who closed the page instead of stopping: the app
- * deletes them otherwise). Run every night by
+ * one atomic write per round; and the People nearby beacons left behind
+ * (by someone who closed the page instead of stopping: the app deletes them
+ * otherwise), any not refreshed for ten minutes. Run every night by
  * .github/workflows/rounds-cleanup.yml.
  *
  *   node scripts/cleanup-rounds.js [--dry-run]
@@ -154,16 +154,20 @@ async function googleTokenFromGitHub({ provider, serviceAccount, env = process.e
   return account.accessToken;
 }
 
-/** The names of up to PAGE expired People nearby beacons (nearby/{cell}/beacons/{uid}), oldest first. */
-async function expiredBeacons(database, token, now) {
+/** A People nearby beacon not refreshed for this long has been left behind (they're refreshed every minute). */
+const BEACON_STALE_MS = 10 * 60 * 1000;
+
+/** The names of up to PAGE People nearby beacons left behind (nearby/{cell}/beacons/{uid}), oldest first. */
+async function staleBeacons(database, token, now) {
+  const cutoff = new Date(now.getTime() - BEACON_STALE_MS);
   const rows = await call(`${database}/documents:runQuery`, token, {
     method: "POST",
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId: "beacons", allDescendants: true }],
-        where: { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: now.toISOString() } } },
-        orderBy: [{ field: { fieldPath: "expiresAt" }, direction: "ASCENDING" }],
-        select: { fields: [{ fieldPath: "expiresAt" }] },
+        where: { fieldFilter: { field: { fieldPath: "updatedAt" }, op: "LESS_THAN", value: { timestampValue: cutoff.toISOString() } } },
+        orderBy: [{ field: { fieldPath: "updatedAt" }, direction: "ASCENDING" }],
+        select: { fields: [{ fieldPath: "updatedAt" }] },
         limit: PAGE,
       },
     }),
@@ -172,22 +176,22 @@ async function expiredBeacons(database, token, now) {
     .map((row) => row.document)
     .filter(Boolean)
     .filter((doc) => /\/documents\/nearby\/[^/]+\/beacons\/[^/]+$/.test(doc.name))
-    .filter((doc) => Date.parse(doc.fields?.expiresAt?.timestampValue ?? "") < now.getTime())
+    .filter((doc) => Date.parse(doc.fields?.updatedAt?.timestampValue ?? "") < cutoff.getTime())
     .map((doc) => doc.name);
 }
 
-/** Deletes every expired People nearby beacon. Returns how many it deleted (or, with dryRun, would delete). */
+/** Deletes every People nearby beacon left behind. Returns how many it deleted (or, with dryRun, would delete). */
 async function cleanupBeacons({ baseUrl = "https://firestore.googleapis.com", project, token, now = new Date(), dryRun = false, log = console.log }) {
   if (!project || !token) throw new Error("cleanupBeacons needs a project and a token");
   const database = `${baseUrl.replace(/\/+$/, "")}/v1/projects/${project}/databases/(default)`;
   let beacons = 0;
   for (;;) {
-    const names = await expiredBeacons(database, token, now);
+    const names = await staleBeacons(database, token, now);
     if (!dryRun) await deleteAll(database, token, names);
     beacons += names.length;
     if (dryRun || names.length < PAGE) break;
   }
-  if (beacons) log(`${dryRun ? "Would delete" : "Deleted"} ${beacons} expired People nearby ${beacons === 1 ? "beacon" : "beacons"}`);
+  if (beacons) log(`${dryRun ? "Would delete" : "Deleted"} ${beacons} People nearby ${beacons === 1 ? "beacon" : "beacons"} left behind`);
   return beacons;
 }
 
@@ -214,7 +218,7 @@ if (require.main === module) {
       report(`${dryRun ? "Would delete" : "Deleted"} ${rounds} closed ${rounds === 1 ? "round" : "rounds"} and ${swipes} people's swipes in them.`);
       try {
         const beacons = await cleanupBeacons({ ...options, token });
-        report(`${dryRun ? "Would delete" : "Deleted"} ${beacons} expired People nearby ${beacons === 1 ? "beacon" : "beacons"}.`);
+        report(`${dryRun ? "Would delete" : "Deleted"} ${beacons} People nearby ${beacons === 1 ? "beacon" : "beacons"} left behind.`);
       } catch (error) {
         // Until its index (firestore.indexes.json) is published and built,
         // Firestore can't run the query: say so, and leave it for tomorrow.

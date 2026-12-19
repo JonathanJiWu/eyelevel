@@ -447,30 +447,30 @@ service cloud.firestore {
     // ----------------------------------------------------------- people nearby
     // Friends → Add friends in person → People nearby. While someone looks,
     // they have a beacon in each of the nine map cells round them (geohashes
-    // of seven characters, about 150 m each). You can read the beacons in a
-    // cell only while your own fresh beacon is in it, so two people see each
-    // other only when both are looking, near each other. A beacon says who
-    // and which cell they're in, nothing finer, and must say when it expires
-    // (two minutes on). The app deletes beacons when you stop looking, and
-    // the nightly clean-up deletes any left over (scripts/cleanup-rounds.js).
+    // of seven characters, about 150 m each), refreshed every minute. You can
+    // read the beacons in a cell only while your own beacon in it is fresh
+    // (under two minutes old), so two people see each other only when both
+    // are looking, near each other; and only beacons refreshed in the last 15
+    // minutes, so ones left by a closed page soon can't be read at all. A
+    // beacon says who and which cell they're in, nothing finer, with the
+    // server's time. The app deletes beacons when you stop looking, and the
+    // nightly clean-up deletes any left over (scripts/cleanup-rounds.js).
     function nearbyCell(cell) {
       return cell is string && cell.matches('^[0-9b-hjkmnp-z]{7}$');
     }
 
     function validBeacon(d) {
-      return d.keys().hasOnly(['uid', 'center', 'updatedAt', 'expiresAt'])
-        && d.size() == 4
+      return d.keys().hasOnly(['uid', 'center', 'updatedAt'])
+        && d.size() == 3
         && d.uid == uid()
         && nearbyCell(d.center)
-        && d.updatedAt == request.time
-        // Two minutes from now, give or take the phone's clock.
-        && d.expiresAt is timestamp
-        && d.expiresAt > request.time
-        && d.expiresAt < request.time + duration.value(10, 'm');
+        && d.updatedAt == request.time;
     }
 
     match /nearby/{cell}/beacons/{userId} {
+      // Queries must ask only for beacons refreshed in the last 15 minutes.
       allow read: if signedIn() && nearbyCell(cell)
+        && resource.data.updatedAt > request.time - duration.value(15, 'm')
         && get(/databases/$(database)/documents/nearby/$(cell)/beacons/$(uid())).data.updatedAt > request.time - duration.value(2, 'm');
       allow create, update: if isOwner(userId) && nearbyCell(cell) && validBeacon(request.resource.data);
       allow delete: if isOwner(userId);

@@ -9,8 +9,8 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { deleteDoc, getDoc, getDocs, serverTimestamp, setDoc, setLogLevel, Timestamp, type Firestore } from "firebase/firestore";
-import { beaconRef, beaconsIn, NEARBY_TTL_MS, placeBeacons, removeBeacons, watchNearby, type NearbyPerson } from "@/src/data/nearby";
+import { deleteDoc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, Timestamp, where, type Firestore } from "firebase/firestore";
+import { beaconRef, beaconsIn, placeBeacons, removeBeacons, watchNearby, type NearbyPerson } from "@/src/data/nearby";
 import { encodeGeohash, geohashNeighborhood } from "@/src/lib/geohash";
 
 jest.setTimeout(60_000);
@@ -34,13 +34,10 @@ const ANA = geohashNeighborhood(42.33985, -71.08925);
 const BEN = geohashNeighborhood(42.33992, -71.08890);
 const CARA = geohashNeighborhood(42.3736, -71.1097);
 
-const beacon = (uid: string, center: string, extra: Record<string, unknown> = {}) => ({
-  uid,
-  center,
-  updatedAt: serverTimestamp(),
-  expiresAt: Timestamp.fromMillis(Date.now() + NEARBY_TTL_MS),
-  ...extra,
-});
+const beacon = (uid: string, center: string, extra: Record<string, unknown> = {}) => ({ uid, center, updatedAt: serverTimestamp(), ...extra });
+const minutesAgo = (minutes: number) => Timestamp.fromMillis(Date.now() - minutes * 60_000);
+/** As the app asks: only beacons refreshed in the last few minutes. */
+const recentIn = (db: Firestore, cell: string, minutes = 10) => query(beaconsIn(db, cell), where("updatedAt", ">", minutesAgo(minutes)));
 
 /** The people someone looking in `cell` sees, once the server has answered. */
 function seenFrom(db: Firestore, cell: string, uid: string): Promise<NearbyPerson[]> {
@@ -92,32 +89,45 @@ describe("people nearby", () => {
     await placeBeacons(member("ana"), "ana", ANA);
     const cara = member("cara");
     // Not looking at all, then looking 3 km away.
-    await assertFails(getDocs(beaconsIn(cara, ANA[0])));
+    await assertFails(getDocs(recentIn(cara, ANA[0])));
     await assertFails(getDoc(beaconRef(cara, ANA[0], "ana")));
     await placeBeacons(cara, "cara", CARA);
-    await assertFails(getDocs(beaconsIn(cara, ANA[0])));
-    await assertSucceeds(getDocs(beaconsIn(cara, CARA[0])));
+    await assertFails(getDocs(recentIn(cara, ANA[0])));
+    await assertSucceeds(getDocs(recentIn(cara, CARA[0])));
 
     // A beacon nobody refreshed for over two minutes doesn't let you look.
     const ben = member("ben");
     await placeBeacons(ben, "ben", BEN);
-    await assertSucceeds(getDocs(beaconsIn(ben, BEN[0])));
+    await assertSucceeds(getDocs(recentIn(ben, BEN[0])));
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(beaconRef(ctx.firestore() as unknown as Firestore, BEN[0], "ben"), {
-        uid: "ben",
-        center: BEN[0],
-        updatedAt: Timestamp.fromMillis(Date.now() - 3 * 60_000),
-        expiresAt: Timestamp.fromMillis(Date.now() - 60_000),
-      });
+      await setDoc(beaconRef(ctx.firestore() as unknown as Firestore, BEN[0], "ben"), { uid: "ben", center: BEN[0], updatedAt: minutesAgo(3) });
     });
-    await assertFails(getDocs(beaconsIn(ben, BEN[0])));
+    await assertFails(getDocs(recentIn(ben, BEN[0])));
 
     // Guests and visitors never can.
-    await assertFails(getDocs(beaconsIn(guest("gus"), ANA[0])));
-    await assertFails(getDocs(beaconsIn(nobody(), ANA[0])));
+    await assertFails(getDocs(recentIn(guest("gus"), ANA[0])));
+    await assertFails(getDocs(recentIn(nobody(), ANA[0])));
   });
 
-  it("beacons are your own, say only who and which cell, and expire within minutes", async () => {
+  it("beacons left behind can't be read after 15 minutes, even by someone looking right there", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      await setDoc(beaconRef(db, ANA[0], "gone"), { uid: "gone", center: ANA[0], updatedAt: minutesAgo(20) });
+      await setDoc(beaconRef(db, ANA[0], "quiet"), { uid: "quiet", center: ANA[0], updatedAt: minutesAgo(5) });
+    });
+    const ana = member("ana");
+    await placeBeacons(ana, "ana", ANA);
+    // Asking for everything, or for anything older than 15 minutes, is refused.
+    await assertFails(getDocs(beaconsIn(ana, ANA[0])));
+    await assertFails(getDocs(recentIn(ana, ANA[0], 30)));
+    await assertFails(getDoc(beaconRef(ana, ANA[0], "gone")));
+    // The app's question gets the recent ones; it shows only those under two minutes old.
+    const recent = await getDocs(recentIn(ana, ANA[0]));
+    expect(recent.docs.map((d) => d.id).sort()).toEqual(["ana", "quiet"]);
+    expect(await seenFrom(ana, ANA[0], "ana")).toEqual([]);
+  });
+
+  it("beacons are your own, and say only who and which cell", async () => {
     const ana = member("ana");
     const cell = ANA[0];
     await assertSucceeds(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell)));
@@ -128,10 +138,9 @@ describe("people nearby", () => {
     await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { latitude: 42.33985, longitude: -71.08925 })));
     await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", "drt2zp2q")));
     await assertFails(setDoc(beaconRef(ana, "drt2zpa", "ana"), beacon("ana", cell)));
-    // Expiring soon, by the server's clock.
-    await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { expiresAt: Timestamp.fromMillis(Date.now() + 60 * 60_000) })));
-    await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { expiresAt: Timestamp.fromMillis(Date.now() - 1000) })));
+    // The server's time, not the phone's.
     await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { updatedAt: Timestamp.now() })));
+    await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { expiresAt: Timestamp.fromMillis(Date.now() + 60_000) })));
     // Guests can't look.
     await assertFails(setDoc(beaconRef(guest("gus"), cell, "gus"), beacon("gus", cell)));
 

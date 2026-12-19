@@ -27,6 +27,7 @@ export type Explore = ReturnType<typeof useExplore>;
 
 export function useExplore() {
   const { user } = useAuth();
+  const uid = user?.uid ?? null;
   const library = useLibrary();
   const { toast } = useFeedback();
   const [discarded, setDiscarded] = useState<number[]>([]);
@@ -84,6 +85,12 @@ export function useExplore() {
     });
   const remember = (swipe: Swipe) => setHistory((current) => [...current.slice(-(UNDO_DEPTH - 1)), swipe]);
 
+  // Swipes can be taken back only while they're the ones on screen: not after
+  // signing in or out (the films kept on the device are saved then), nor
+  // after Discover's films change (forget, below).
+  useEffect(() => setHistory([]), [uid]);
+  const forget = useCallback(() => setHistory([]), []);
+
   const like = useCallback(
     (movie: MovieSnapshot) => {
       mark(movie.movieId, true);
@@ -92,8 +99,10 @@ export function useExplore() {
         remember({ movie, liked: true });
         return;
       }
+      // Already in a list (the library hadn't said so yet): Undo mustn't take it out.
+      const wasSaved = library.isSaved(movie.movieId);
       const saved = inTurn(movie.movieId, () => library.quickAdd(movie)).then(
-        (list) => list.id,
+        (list) => (wasSaved ? undefined : list.id),
         (error: unknown) => {
           mark(movie.movieId, null);
           toast(friendlyError(error, "Couldn't save that film."), { type: "error" });
@@ -141,7 +150,6 @@ export function useExplore() {
   // Signed in with films swiped right before: save them to the watchlist now
   // (once each time you sign in; any that fail wait for the next visit).
   const flushedFor = useRef<string | null>(null);
-  const uid = user?.uid ?? null;
   useEffect(() => {
     if (!uid) flushedFor.current = null;
     if (!uid || !library.ready || !pending.length || flushedFor.current === uid) return;
@@ -176,6 +184,9 @@ export function useExplore() {
     pass,
     undo,
     canUndo: history.length > 0,
+    /** The film the last swipe was on, if it can be taken back. */
+    lastSwiped: history[history.length - 1]?.movie.movieId ?? null,
+    forget,
     restoreDiscarded,
     discardedCount: discarded.length,
     keptOnDevice: pending.length,

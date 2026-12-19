@@ -75,7 +75,7 @@
     },
     {
       "collectionGroup": "beacons",
-      "fieldPath": "expiresAt",
+      "fieldPath": "updatedAt",
       "indexes": [
         { "order": "ASCENDING", "queryScope": "COLLECTION" },
         { "order": "DESCENDING", "queryScope": "COLLECTION" },

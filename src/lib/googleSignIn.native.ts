@@ -9,12 +9,15 @@ import { GoogleSignin, isErrorWithCode, statusCodes } from "@react-native-google
 
 let configuredFor = "";
 
+function configureFor(webClientId: string) {
+  if (configuredFor === webClientId) return;
+  GoogleSignin.configure({ webClientId });
+  configuredFor = webClientId;
+}
+
 /** Google's ID token for the account the person picks, or null if they backed out. */
 export async function googleIdToken(webClientId: string): Promise<string | null> {
-  if (configuredFor !== webClientId) {
-    GoogleSignin.configure({ webClientId });
-    configuredFor = webClientId;
-  }
+  configureFor(webClientId);
   try {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     const response = await GoogleSignin.signIn();
@@ -35,10 +38,16 @@ export async function googleIdToken(webClientId: string): Promise<string | null>
   }
 }
 
-/** Forgets the Google account on this phone too, so the next sign-in offers the account picker again. */
-export async function googleSignOut(): Promise<void> {
+/**
+ * Forgets the Google account on this phone too, so the next sign-in offers
+ * the account picker again: also after the app has restarted (Firebase keeps
+ * you signed in; Google's library needs setting up again first).
+ */
+export async function googleSignOut(webClientId: string): Promise<void> {
+  if (!webClientId) return;
   try {
-    if (configuredFor) await GoogleSignin.signOut();
+    configureFor(webClientId);
+    await GoogleSignin.signOut();
   } catch {
     // Not signed in with Google on this phone: nothing to forget.
   }

@@ -76,8 +76,11 @@ interface Props {
   showKeys?: boolean;
   /** Small arrows beside the card, to click (left: pass, right: like). */
   arrows?: boolean;
-  /** Takes back the last swipe (the deck shows an Undo button, and Ctrl+Z or ⌘Z does it on a computer). */
-  onUndo?: () => void;
+  /**
+   * Takes back the last swipe (the deck shows an Undo button, and Ctrl+Z or ⌘Z
+   * does it on a computer). False if that doesn't bring a card back on top.
+   */
+  onUndo?: () => boolean | void;
   /** Whether there's a swipe to take back. */
   canUndo?: boolean;
   labels?: DeckLabels;
@@ -167,7 +170,8 @@ class Deck {
     const { onUndo, canUndo } = this.latest;
     if (!onUndo || !canUndo || this.busy) return;
     this.returning = this.lastSide || -1;
-    onUndo();
+    // No card coming back: the next card mustn't fly in instead.
+    if (onUndo() === false) this.returning = 0;
   }
 
   private settle() {
@@ -212,11 +216,16 @@ export function SwipeDeck({
     useCallback(() => {
       if (!WEB || typeof window === "undefined") return;
       const onKey = (event: KeyboardEvent) => {
+        if (event.defaultPrevented) return;
         const target = event.target as HTMLElement | null;
         if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-        if (event.key === "ArrowRight") deck.fling(true);
-        else if (event.key === "ArrowLeft") deck.fling(false);
-        else if (event.key.toLowerCase() === "z" && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
+        // Not while a sheet or dialog is open over the deck (the keys are its own then).
+        if (typeof document !== "undefined" && document.querySelector('[aria-modal="true"]')) return;
+        // Plain arrows only: with Alt, ⌘ or Ctrl they're the browser's (Back, Forward…).
+        const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+        if (event.key === "ArrowRight" && plain) deck.fling(true);
+        else if (event.key === "ArrowLeft" && plain) deck.fling(false);
+        else if (event.key.toLowerCase() === "z" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
           event.preventDefault();
           deck.undo();
         }

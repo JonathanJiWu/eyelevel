@@ -52,6 +52,11 @@ export function Nearby({ onClose }: { onClose: () => void }) {
     });
     return () => subscription.remove();
   }, [stop]);
+  // Put away while it was finding where you are (not just the permission
+  // dialog): stop as soon as it starts looking.
+  useEffect(() => {
+    if (Platform.OS !== "web" && status.step === "looking" && AppState.currentState === "background") stop();
+  }, [status.step, stop]);
 
   return (
     <View style={[styles.panel, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]} testID="nearby">

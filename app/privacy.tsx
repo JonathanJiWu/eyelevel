@@ -124,9 +124,9 @@ export default function PrivacyScreen() {
           location. Where exactly you are is never sent or kept: eyelevel works out which area of about 150 m you’re in and, while you look, saves
           that your account is in that area and the eight round it, so people looking there at the same time see your name and can add you. It’s
           refreshed every minute while you look and stops when you tap Stop, leave the page, put the app away, or after 5 minutes; those entries are
-          then deleted. If the page closes first, others stop seeing you within 2 minutes and the entries left are deleted that night. Your location
-          is never used in the background. Like being seen in a room, anyone looking near that place at the same moment can see you there, so look
-          only when you want to be found.
+          then deleted. If the page closes first, others stop seeing you within 2 minutes, no one can read the entries left after 15, and they’re
+          deleted that night. Your location is never used in the background. Like being seen in a room, anyone looking near that place at the same
+          moment can see you there, and eyelevel can’t check that people really are where their phone says, so look only when you want to be found.
         </Item>
       </Section>
 

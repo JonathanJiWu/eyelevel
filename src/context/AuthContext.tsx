@@ -64,6 +64,9 @@ import { googleIdToken, googleSignOut } from "@/src/lib/googleSignIn";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { sanitizeText } from "@/src/lib/validation";
 
+/** Google sign-in in the Android app (Google's own screen), once its client ID is built in. */
+const googleInApp = Platform.OS === "android" && !!googleWebClientId;
+
 export interface SignInResult {
   /** A provider connected to the account by this sign-in (see `pendingLink`), if any. */
   linked: SignInProvider | null;
@@ -422,9 +425,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithProvider = useCallback(
     async (provider: SignInProvider, options?: { findable?: boolean }): Promise<SignInResult> => {
-      // In the apps, only Google, with Google's own sign-in screen.
+      // In the apps, only Google, with Google's own sign-in screen (Android).
       const native = Platform.OS !== "web";
-      if (native && !(provider === "google" && googleWebClientId)) throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
+      if (native && !(provider === "google" && googleInApp)) throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
       const { auth } = getFirebase();
       providerFindable.current = options?.findable;
       try {
@@ -455,7 +458,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     pendingLink.current = null;
     providerFindable.current = undefined;
     await firebaseSignOut(auth);
-    await googleSignOut();
+    await googleSignOut(googleWebClientId);
     clearProfileCache();
   }, []);
 
@@ -495,6 +498,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!provider) throw new Error("Please sign out, sign in again, and retry.");
       // Reached even after the account's provider has been turned off for sign-in.
       await reauthenticateWithPopup(current, authProvider(provider), browserPopupRedirectResolver);
+    } else if (googleInApp && current.providerData.some((p) => p.providerId === "google.com")) {
+      // Firebase asks for a recent sign-in before deleting an account: Google's sign-in screen again.
+      const idToken = await googleIdToken(googleWebClientId);
+      if (!idToken) throw new Error("Choose your Google account to continue.");
+      await reauthenticateWithCredential(current, GoogleAuthProvider.credential(idToken));
+    } else {
+      // Checked before anything changes, so nothing is half done.
+      throw new Error("For your security, sign in on eyelevel's website and do this there.");
     }
     return current;
   }, []);

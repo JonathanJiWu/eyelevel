@@ -1,7 +1,7 @@
 /**
  * The nightly cleanup (scripts/cleanup-rounds.js) against the Firestore
  * emulator: closed rounds go, with everyone's swipes; open rounds stay.
- * Expired People nearby beacons go too; live ones stay.
+ * People nearby beacons left behind go too; ones still being refreshed stay.
  *
  * Needs the Firestore emulator: run with `npm run test:rules`.
  */
@@ -111,18 +111,13 @@ describe("the nightly cleanup", () => {
     expect(await exists("swipes/OPENNN/swipers/cy")).toBe(true);
   });
 
-  it("deletes People nearby beacons that have expired, and leaves live ones alone", async () => {
+  it("deletes People nearby beacons left behind, and leaves ones still being refreshed alone", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as unknown as Firestore;
       const batch = writeBatch(db);
-      const beacon = (uid: string, minutesLeft: number) => ({
-        uid,
-        center: "drt2y7d",
-        updatedAt: Timestamp.fromMillis(Date.now() + (minutesLeft - 2) * 60_000),
-        expiresAt: Timestamp.fromMillis(Date.now() + minutesLeft * 60_000),
-      });
-      for (const cell of ["drt2y7d", "drt2y7e", "drt2y76"]) batch.set(doc(db, `nearby/${cell}/beacons/ana`), beacon("ana", -30));
-      batch.set(doc(db, "nearby/drt2y7d/beacons/ben"), beacon("ben", 1.5));
+      const beacon = (uid: string, minutesAgo: number) => ({ uid, center: "drt2y7d", updatedAt: Timestamp.fromMillis(Date.now() - minutesAgo * 60_000) });
+      for (const cell of ["drt2y7d", "drt2y7e", "drt2y76"]) batch.set(doc(db, `nearby/${cell}/beacons/ana`), beacon("ana", 30));
+      batch.set(doc(db, "nearby/drt2y7d/beacons/ben"), beacon("ben", 1));
       await batch.commit();
     });
     const lines: string[] = [];
@@ -130,7 +125,7 @@ describe("the nightly cleanup", () => {
     expect(await cleanupBeacons({ ...options, dryRun: true })).toBe(3);
     expect(await exists("nearby/drt2y7e/beacons/ana")).toBe(true);
     expect(await cleanupBeacons(options)).toBe(3);
-    expect(lines).toEqual(["Would delete 3 expired People nearby beacons", "Deleted 3 expired People nearby beacons"]);
+    expect(lines).toEqual(["Would delete 3 People nearby beacons left behind", "Deleted 3 People nearby beacons left behind"]);
     expect(await exists("nearby/drt2y7d/beacons/ana")).toBe(false);
     expect(await exists("nearby/drt2y7e/beacons/ana")).toBe(false);
     expect(await exists("nearby/drt2y76/beacons/ana")).toBe(false);

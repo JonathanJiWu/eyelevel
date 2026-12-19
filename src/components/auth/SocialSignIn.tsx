@@ -39,7 +39,8 @@ export function SocialSignIn({
   const { configured, signInWithProvider } = useAuth();
   const [busy, setBusy] = useState<SignInProvider | null>(null);
   // The apps offer Google (with Google's own sign-in screen) once it's set up for them.
-  const providers: SignInProvider[] = Platform.OS === "web" ? signInProviders : googleWebClientId ? ["google"] : [];
+  // The Android app has Google's own sign-in (iOS would need its own client, not set up).
+  const providers: SignInProvider[] = Platform.OS === "web" ? signInProviders : Platform.OS === "android" && googleWebClientId ? ["google"] : [];
   if (!providers.length) return null;
 
   const start = async (provider: SignInProvider) => {

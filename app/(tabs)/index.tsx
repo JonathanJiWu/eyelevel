@@ -85,6 +85,9 @@ export default function DiscoverScreen() {
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
   const explore = useExplore();
+  const { user, initializing } = useAuth();
+  // The cards wait for your library, so films you've saved aren't dealt.
+  const cardsReady = hydrated && !initializing && (!user || library.ready);
 
   // Initial state is always the defaults so the statically rendered HTML and
   // the first client render match; URL params are applied right after mount.
@@ -126,6 +129,10 @@ export default function DiscoverScreen() {
       router.replace({ pathname: "/editors-choice/[slug]", params: { slug: oldCollection } });
     }
   }, [oldCollection, router]);
+
+  // Undo is for the swipes on screen: new films (a search, a lens, a filter) start afresh.
+  const { forget } = explore;
+  useEffect(() => forget(), [forget, query, filters]);
 
   // Debounce typing (no request per keystroke).
   useEffect(() => {
@@ -361,7 +368,7 @@ export default function DiscoverScreen() {
         explore={explore}
         feed={feed}
         movies={movies}
-        ready={hydrated}
+        ready={cardsReady}
         width={contentWidth}
         // What's left under the lenses, less the gap, the buttons and the line under them.
         maxHeight={cardsViewport - (aboveDeck || 48) - DECK_CHROME}

@@ -33,7 +33,10 @@ interface Props {
   feed: MovieFeed;
   /** The films so far (none until the page has hydrated). */
   movies: MovieSummary[];
-  /** Whether the page has hydrated (the films and sizes are real). */
+  /**
+   * Whether the films and sizes are real: the page has hydrated, and (signed
+   * in) your library has loaded, so films you've saved aren't shown.
+   */
   ready: boolean;
   /** The room for the deck: the content's width and the most the card can be tall. */
   width: number;
@@ -78,6 +81,14 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
     [loaded, movies, isDecided, genreName],
   );
   const byId = useMemo(() => new Map(movies.map((m) => [m.id, m])), [movies]);
+  // Takes back the last swipe; says whether that brings a card back on top
+  // (not when its film is showing already, after a save that failed).
+  const { undo, lastSwiped } = explore;
+  const onUndo = useCallback(() => {
+    const back = lastSwiped !== null && byId.has(lastSwiped) && isDecided(lastSwiped);
+    undo();
+    return back;
+  }, [undo, lastSwiped, byId, isDecided]);
   const onSwipe = useCallback(
     (film: RoundFilm, liked: boolean) => {
       const movie = byId.get(film.id);
@@ -153,6 +164,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
           }
         />
         <View style={styles.doneActions}>
+          {explore.canUndo ? <Button title="Undo the last swipe" icon="undo" onPress={onUndo} testID="explore-undo-last" /> : null}
           {stalled && feed.hasMore ? <Button title="Keep looking" icon="search" onPress={keepLooking} testID="explore-keep-looking" /> : null}
           {explore.discardedCount ? (
             <Button title="Show the films I skipped" icon="replay" variant="secondary" onPress={explore.restoreDiscarded} testID="explore-restore" />
@@ -172,7 +184,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
         height={size.height}
         arrows
         showKeys={fine}
-        onUndo={explore.undo}
+        onUndo={onUndo}
         canUndo={explore.canUndo}
         labels={LABELS}
         onOpen={(film) => onOpen(film.id)}

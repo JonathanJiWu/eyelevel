@@ -65,9 +65,26 @@ describe("googleIdToken", () => {
 
 describe("googleSignOut", () => {
   it("forgets the Google account on the phone, and never fails sign-out", async () => {
-    await googleSignOut();
+    await googleSignOut(CLIENT);
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     mockSignOut.mockRejectedValueOnce(new Error("not signed in"));
-    await expect(googleSignOut()).resolves.toBeUndefined();
+    await expect(googleSignOut(CLIENT)).resolves.toBeUndefined();
+  });
+
+  it("works after the app restarts, before any Google sign-in (Firebase kept you signed in)", async () => {
+    let fresh: typeof import("@/src/lib/googleSignIn.native") | undefined;
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      fresh = require("@/src/lib/googleSignIn.native");
+    });
+    mockConfigure.mockClear();
+    await fresh!.googleSignOut(CLIENT);
+    expect(mockConfigure).toHaveBeenCalledWith({ webClientId: CLIENT });
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing without Google sign-in built in", async () => {
+    await googleSignOut("");
+    expect(mockSignOut).not.toHaveBeenCalled();
   });
 });

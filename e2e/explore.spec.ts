@@ -49,6 +49,9 @@ test("Discover opens on swipe cards: right saves to your watchlist, left skips f
   await expect(topTitle(page)).toHaveText(third);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(topTitle(page)).toHaveText(second);
+  // Arrows with Shift, Alt, ⌘ or Ctrl are the browser's, not swipes.
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(topTitle(page)).toHaveText(second);
   // A drag to the right saves it after all.
   await drag(page, card(page), 220);
   await expect(topTitle(page)).toHaveText(third);
@@ -97,6 +100,16 @@ test("signed out, films swiped right wait on this device, and go on your watchli
   await expect(visible(page.getByTestId("explore-note"))).toBeVisible();
   await expect(await watchlistCount(page)).toContainText("1 movie");
   expect(errors).toEqual([]);
+});
+
+test("Undo is for the swipes on screen: a lens starts afresh", async ({ page }) => {
+  await page.goto("/");
+  await swipe(page, "explore-pass");
+  const undo = visible(page.getByTestId("explore-undo"));
+  await expect(undo).toBeEnabled();
+  await visible(page.getByTestId("lens-hidden-gems")).click();
+  await expect(card(page)).toBeVisible();
+  await expect(undo).toBeDisabled();
 });
 
 test("tapping Discover again switches between the cards and the grid", async ({ page }) => {
@@ -156,6 +169,11 @@ test("at the end of the cards: bring back the films you skipped, or browse the g
   const done = visible(page.getByTestId("explore-done"));
   await expect(done).toContainText("You've been through them all");
   expect(skipped).toContain("Inception");
+  // A wrong swipe on the last card can still be taken back.
+  await visible(page.getByTestId("explore-undo-last")).click();
+  await expect(topTitle(page)).toHaveText(skipped[4]);
+  await swipe(page, "explore-pass");
+  await expect(done).toBeVisible();
 
   await visible(page.getByTestId("explore-restore")).click();
   await expect(topTitle(page)).toHaveText(skipped[0]);

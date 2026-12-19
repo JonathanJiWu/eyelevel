@@ -10,4 +10,4 @@ export async function googleIdToken(_webClientId: string): Promise<string | null
 }
 
 /** Nothing to forget on the web: Firebase's sign-out is enough. */
-export async function googleSignOut(): Promise<void> {}
+export async function googleSignOut(_webClientId: string): Promise<void> {}

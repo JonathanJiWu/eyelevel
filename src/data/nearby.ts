@@ -4,18 +4,36 @@
  * src/lib/geohash.ts), at nearby/{cell}/beacons/{uid}. You read the beacons
  * in your own cell, which the rules allow only while your own beacon is in it
  * too, so two people see each other only when both are looking, near each
- * other. A beacon says who, and which cell they're in: nothing finer. It's
- * ignored two minutes after it was last refreshed, deleted when you stop
- * looking, and anything left (a closed tab) goes in the nightly clean-up
- * (scripts/cleanup-rounds.js).
+ * other. A beacon says who, which cell they're in (nothing finer) and when
+ * the server last heard from them. It's ignored two minutes after that, can't
+ * be read at all after 15, is deleted when you stop looking, and anything
+ * left (a closed tab) goes in the nightly clean-up (scripts/cleanup-rounds.js).
  */
-import { collection, doc, onSnapshot, serverTimestamp, Timestamp, writeBatch, type DocumentData, type Firestore, type Unsubscribe } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  Timestamp,
+  where,
+  writeBatch,
+  type DocumentData,
+  type Firestore,
+  type Unsubscribe,
+} from "firebase/firestore";
 import { isNearbyCell } from "@/src/lib/geohash";
 
 /** A beacon nobody has refreshed for this long is ignored. */
 export const NEARBY_TTL_MS = 2 * 60_000;
 /** How often your beacons are refreshed (and your position checked) while you look. */
 export const NEARBY_REFRESH_MS = 60_000;
+/**
+ * How far back a watch asks for beacons. The rules allow 15 minutes, so this
+ * works with a phone clock up to 5 minutes slow or 8 fast (beacons more than
+ * two minutes old are ignored anyway).
+ */
+const NEARBY_ASK_MS = 10 * 60_000;
 
 export const beaconRef = (db: Firestore, cell: string, uid: string) => doc(db, "nearby", cell, "beacons", uid);
 export const beaconsIn = (db: Firestore, cell: string) => collection(db, "nearby", cell, "beacons");
@@ -35,8 +53,7 @@ export async function placeBeacons(db: Firestore, uid: string, cells: string[], 
   const [center] = cells;
   if (!center || !cells.every(isNearbyCell)) throw new Error("placeBeacons needs map cells, the one you're in first");
   const batch = writeBatch(db);
-  const expiresAt = Timestamp.fromMillis(Date.now() + NEARBY_TTL_MS);
-  for (const cell of cells) batch.set(beaconRef(db, cell, uid), { uid, center, updatedAt: serverTimestamp(), expiresAt });
+  for (const cell of cells) batch.set(beaconRef(db, cell, uid), { uid, center, updatedAt: serverTimestamp() });
   for (const cell of previous) if (!cells.includes(cell) && isNearbyCell(cell)) batch.delete(beaconRef(db, cell, uid));
   await batch.commit();
 }
@@ -57,7 +74,8 @@ const millis = (data: DocumentData) => (data.updatedAt instanceof Timestamp ? da
  * any nobody has refreshed for two minutes (by the server's clock: yours
  * against theirs, so a phone's wrong clock doesn't matter). Your own beacon
  * must be in the cell first. `settled` is false while it's what this device
- * already knew, before the server has answered.
+ * already knew, before the server has answered. Watch afresh every few
+ * minutes: what it asks for is fixed when it starts.
  */
 export function watchNearby(
   db: Firestore,
@@ -67,7 +85,7 @@ export function watchNearby(
   onError: (error: Error) => void,
 ): Unsubscribe {
   return onSnapshot(
-    beaconsIn(db, cell),
+    query(beaconsIn(db, cell), where("updatedAt", ">", Timestamp.fromMillis(Date.now() - NEARBY_ASK_MS))),
     { includeMetadataChanges: true },
     (snapshot) => {
       const beacons = snapshot.docs.map((d) => ({ id: d.id, data: d.data({ serverTimestamps: "estimate" }) }));
