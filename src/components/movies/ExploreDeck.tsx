@@ -1,0 +1,226 @@
+/**
+ * Discover's cards: its films one at a time, to swipe. Right adds the film to
+ * your watchlist, left skips it (this device won't show it again), and Undo
+ * takes back a wrong swipe. The films are Discover's own, with its filters and
+ * lens, less the ones you've already saved or skipped.
+ */
+import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { SwipeDeck, swipeArrowRoom, useFinePointer, type DeckLabels } from "@/src/components/swipe/SwipeDeck";
+import { AppText } from "@/src/components/ui/AppText";
+import { Button } from "@/src/components/ui/Button";
+import { EmptyState, ErrorState, Skeleton } from "@/src/components/ui/States";
+import { useLibrary } from "@/src/context/LibraryContext";
+import { useReferenceData } from "@/src/context/ReferenceDataContext";
+import { snapshotFromMovie } from "@/src/data/library";
+import { useExplore } from "@/src/hooks/useExplore";
+import type { MovieFeed } from "@/src/hooks/useMovieFeed";
+import type { RoundFilm } from "@/src/lib/swipe";
+import { spacing } from "@/src/theme/colors";
+import type { MovieSummary } from "@/src/types/movies";
+
+const LABELS: DeckLabels = { like: "Add to watchlist", pass: "Not interested", likeIcon: "bookmark-add", likeStamp: "SAVE", passStamp: "SKIP" };
+
+/** With fewer films than this left to swipe, the next page loads. */
+const LOW_WATER = 8;
+/** Pages in a row with nothing new to swipe before it stops looking on its own. */
+const MAX_MISSES = 5;
+
+interface Props {
+  feed: MovieFeed;
+  /** The films so far (none until the page has hydrated). */
+  movies: MovieSummary[];
+  /** Whether the page has hydrated (the films and sizes are real). */
+  ready: boolean;
+  /** The room for the deck: the content's width and the most the card can be tall. */
+  width: number;
+  maxHeight: number;
+  /** Filters or a lens are on (for what to suggest when none are left). */
+  filtered: boolean;
+  onClearFilters: () => void;
+  onShowGrid: () => void;
+  onOpen: (movieId: number) => void;
+}
+
+/** The card's size: as big as fits, 2:3 like a poster. */
+export function exploreCardSize(width: number, maxHeight: number, fine: boolean) {
+  const room = Math.min(420, width - 2 * swipeArrowRoom(fine));
+  const height = Math.max(280, Math.min(room * 1.5, maxHeight));
+  return { width: Math.max(180, Math.min(room, Math.round(height / 1.5))), height };
+}
+
+function toFilm(movie: MovieSummary, genreName: (id: number) => string | undefined): RoundFilm {
+  return {
+    id: movie.id,
+    title: movie.title,
+    posterPath: movie.posterPath,
+    year: movie.year,
+    runtime: null,
+    voteAverage: movie.voteAverage || null,
+    genres: movie.genreIds.map(genreName).filter((name): name is string => !!name).slice(0, 3),
+    overview: movie.overview,
+  };
+}
+
+export function ExploreDeck({ feed, movies, ready, width, maxHeight, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
+  const router = useRouter();
+  const explore = useExplore();
+  const { defaultList } = useLibrary();
+  const { genreName } = useReferenceData();
+  const fine = useFinePointer();
+  const size = exploreCardSize(width, maxHeight, fine);
+
+  const { loaded, isDecided, like, pass } = explore;
+  const films = useMemo(
+    () => (loaded ? movies.filter((m) => !isDecided(m.id)).map((m) => toFilm(m, genreName)) : []),
+    [loaded, movies, isDecided, genreName],
+  );
+  const byId = useMemo(() => new Map(movies.map((m) => [m.id, m])), [movies]);
+  const onSwipe = useCallback(
+    (film: RoundFilm, liked: boolean) => {
+      const movie = byId.get(film.id);
+      if (!movie) return;
+      if (liked) like(snapshotFromMovie(movie));
+      else pass(snapshotFromMovie(movie));
+    },
+    [byId, like, pass],
+  );
+
+  // Keep a few films in hand: load the next page when they run low. Pages that
+  // bring nothing new to swipe (you've saved or skipped them all) count, and
+  // after a few of those in a row it asks before looking further.
+  const auto = useRef<{ asked: number | null; misses: number }>({ asked: null, misses: 0 });
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    const a = auto.current;
+    if (feed.status === "loading") {
+      a.asked = null;
+      a.misses = 0;
+      if (stalled) setStalled(false);
+      return;
+    }
+    if (!ready || !loaded || feed.status !== "ready" || feed.loadingMore) return;
+    if (a.asked !== null) {
+      a.misses = films.length > a.asked ? 0 : a.misses + 1;
+      a.asked = null;
+    }
+    if (feed.loadMoreError || !feed.hasMore || films.length >= LOW_WATER) return;
+    if (a.misses >= MAX_MISSES) {
+      if (!stalled) setStalled(true);
+      return;
+    }
+    a.asked = films.length;
+    feed.loadMore();
+  }, [feed, ready, loaded, films.length, stalled]);
+  const keepLooking = () => {
+    auto.current = { asked: null, misses: 0 };
+    setStalled(false);
+  };
+
+  const listName = defaultList?.name ?? "your watchlist";
+  let body: React.ReactNode;
+  if (!ready || !loaded || feed.status === "loading" || (!films.length && (feed.loadingMore || (feed.hasMore && !stalled && !feed.loadMoreError)))) {
+    body = <DeckPlaceholder width={size.width} height={size.height} />;
+  } else if (feed.status === "error") {
+    body = <ErrorState message={feed.error ?? undefined} onRetry={feed.retry} />;
+  } else if (!films.length && feed.loadMoreError) {
+    body = <ErrorState message={feed.loadMoreError} onRetry={feed.retry} />;
+  } else if (!films.length && !movies.length) {
+    body = (
+      <EmptyState
+        icon="search-off"
+        title="No films match these filters"
+        message="Try another lens, or remove a filter."
+        actionLabel={filtered ? "Clear filters" : undefined}
+        onAction={filtered ? onClearFilters : undefined}
+        testID="explore-empty"
+      />
+    );
+  } else if (!films.length) {
+    body = (
+      <View style={styles.done} testID="explore-done">
+        <EmptyState
+          icon="done-all"
+          title={stalled ? "You've seen a lot of these" : "You've been through them all"}
+          message={
+            stalled
+              ? "The next films here are ones you've already saved or skipped."
+              : filtered
+                ? "Every film here is saved or skipped. Try another lens, or clear the filters."
+                : "Every film here is saved or skipped."
+          }
+        />
+        <View style={styles.doneActions}>
+          {stalled && feed.hasMore ? <Button title="Keep looking" icon="search" onPress={keepLooking} testID="explore-keep-looking" /> : null}
+          {explore.discardedCount ? (
+            <Button title="Show the films I skipped" icon="replay" variant="secondary" onPress={explore.restoreDiscarded} testID="explore-restore" />
+          ) : null}
+          {filtered ? <Button title="Clear filters" variant="secondary" onPress={onClearFilters} /> : null}
+          <Button title="Browse the grid" icon="grid-view" variant="ghost" onPress={onShowGrid} testID="explore-show-grid" />
+        </View>
+      </View>
+    );
+  } else {
+    body = (
+      <SwipeDeck
+        films={films}
+        index={0}
+        onSwipe={onSwipe}
+        width={size.width}
+        height={size.height}
+        arrows
+        showKeys
+        onUndo={explore.undo}
+        canUndo={explore.canUndo}
+        labels={LABELS}
+        onOpen={(film) => onOpen(film.id)}
+      />
+    );
+  }
+
+  return (
+    <View style={styles.wrap} testID="explore">
+      {body}
+      {ready && loaded ? (
+        explore.signedIn ? (
+          <AppText variant="caption" style={styles.note} testID="explore-note">
+            {`Right adds a film to ${listName}. Left skips it, and it won't come back here.`}
+          </AppText>
+        ) : (
+          <View style={styles.signedOut} testID="explore-signed-out">
+            <AppText variant="caption" style={styles.note}>
+              {explore.keptOnDevice
+                ? `${explore.keptOnDevice === 1 ? "1 film" : `${explore.keptOnDevice} films`} kept on this device. Sign in and ${explore.keptOnDevice === 1 ? "it goes" : "they go"} on your watchlist.`
+                : "Right keeps a film on this device until you sign in, then it goes on your watchlist. Left skips it."}
+            </AppText>
+            <Button title="Sign in" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/login", params: { redirect: "/" } })} testID="explore-sign-in" />
+          </View>
+        )
+      ) : null}
+    </View>
+  );
+}
+
+/** The deck's place while the films load: a card and the buttons under it. */
+function DeckPlaceholder({ width, height }: { width: number; height: number }) {
+  return (
+    <View style={styles.placeholder} testID="explore-loading" aria-busy>
+      <Skeleton width={width} height={height} style={{ borderRadius: 16 }} />
+      <View style={styles.placeholderButtons}>
+        <Skeleton width={68} height={68} style={{ borderRadius: 34 }} />
+        <Skeleton width={68} height={68} style={{ borderRadius: 34 }} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { alignItems: "center", gap: spacing.md },
+  note: { textAlign: "center", maxWidth: 420 },
+  signedOut: { alignItems: "center", gap: 2 },
+  done: { alignItems: "center", gap: spacing.md, paddingVertical: spacing.lg },
+  doneActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: spacing.sm },
+  placeholder: { alignItems: "center", gap: spacing.lg },
+  placeholderButtons: { flexDirection: "row", gap: spacing.xl },
+});

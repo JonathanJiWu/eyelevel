@@ -1,11 +1,13 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter, useScrollToTop } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import type { BottomTabNavigationProp } from "expo-router/tabs";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
 import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { EditorsChoiceStrip } from "@/src/components/editorial/EditorsChoiceStrip";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
 import { DiscoverHeading } from "@/src/components/movies/DiscoverHeading";
+import { ExploreDeck } from "@/src/components/movies/ExploreDeck";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { LensRow } from "@/src/components/movies/LensRow";
 import { MovieCard } from "@/src/components/movies/MovieCard";
@@ -54,6 +56,9 @@ import type { MovieSummary } from "@/src/types/movies";
 
 const GAP = 12;
 const NO_MOVIES: MovieSummary[] = [];
+
+/** Discover's two ways to show films: one at a time to swipe (the default), or a grid. */
+type DiscoverView = "cards" | "grid";
 /** Order-independent key for a params object. */
 function paramsKey(params: Record<string, string>): string {
   return JSON.stringify(Object.keys(params).sort().map((k) => [k, params[k]]));
@@ -65,7 +70,7 @@ export default function DiscoverScreen() {
   const params = useMemo(() => cleanSearchParams(rawParams), [rawParams]);
   const router = useRouter();
   const { colors, hydrated } = useTheme();
-  const { columns, contentWidth } = useResponsive();
+  const { columns, contentWidth, height: windowHeight, isPhone } = useResponsive();
   const curated = useCurated();
   // The editors' published programme sets the heading and the lenses; without
   // one, Discover shows its built-in heading and lenses.
@@ -83,11 +88,12 @@ export default function DiscoverScreen() {
   const [filters, setFilters] = useState<MovieFilters>(defaultFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [view, setView] = useState<DiscoverView>("cards");
   const inputRef = useRef<TextInputInstance>(null);
-  // Tapping the Discover tab again scrolls back to the top.
   const listRef = useRef<FlatList<MovieSummary>>(null);
-  useScrollToTop(listRef);
   const searching = query.trim().length >= MIN_QUERY_LENGTH;
+  // A search shows its results as a grid.
+  const showGrid = searching || view === "grid";
   const feed = useMovieFeed(query, filters);
   // On phones the header and this search bar slide away while scrolling down
   // (not while typing a search).
@@ -101,6 +107,7 @@ export default function DiscoverScreen() {
         setQuery("");
         setFilters(defaultFilters());
         setFocused(false);
+        setView("cards");
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
       }),
     [],
@@ -121,10 +128,35 @@ export default function DiscoverScreen() {
     return () => clearTimeout(timer);
   }, [input]);
 
-  // Two-way sync with the URL (shareable searches, refresh, back/forward).
-  const current = useRef({ query, filters });
+  // Cards or grid, from the switch beside the search box or a second tap on
+  // the Discover tab (which, during a search, goes back to the top instead).
+  const chooseView = useCallback((next: DiscoverView) => {
+    if (next === "cards") {
+      setInput("");
+      setQuery("");
+    }
+    setView(next);
+  }, []);
+  const onTabPress = useRef(() => undefined as void);
   useLayoutEffect(() => {
-    current.current = { query, filters };
+    onTabPress.current = () => {
+      if (searching) listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      else chooseView(view === "grid" ? "cards" : "grid");
+    };
+  });
+  const navigation = useNavigation<BottomTabNavigationProp<Record<string, object | undefined>>>();
+  useEffect(
+    () =>
+      navigation.addListener("tabPress", () => {
+        if (navigation.isFocused()) onTabPress.current();
+      }),
+    [navigation],
+  );
+
+  // Two-way sync with the URL (shareable searches, refresh, back/forward).
+  const current = useRef({ query, filters, view });
+  useLayoutEffect(() => {
+    current.current = { query, filters, view };
   });
   const lastUrlKey = useRef<string | null>(null);
   const skipNextUrlWrite = useRef(false);
@@ -136,12 +168,14 @@ export default function DiscoverScreen() {
     lastUrlKey.current = urlKey;
     const fromUrl = parseFilters(params);
     const q = params.q ?? "";
-    const changed = !sameFilters(current.current.filters, fromUrl) || current.current.query.trim() !== q.trim();
+    const viewFromUrl: DiscoverView = params.view === "grid" ? "grid" : "cards";
+    const changed = !sameFilters(current.current.filters, fromUrl) || current.current.query.trim() !== q.trim() || current.current.view !== viewFromUrl;
     if (!changed) return;
     skipNextUrlWrite.current = true;
     setFilters(fromUrl);
     setInput(q);
     setQuery(q);
+    setView(viewFromUrl);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlKey]);
 
@@ -151,15 +185,15 @@ export default function DiscoverScreen() {
       skipNextUrlWrite.current = false;
       return;
     }
-    const wanted: Record<string, string> = { ...(query.trim() ? { q: query.trim() } : {}), ...filtersToParams(filters) };
+    const wanted: Record<string, string> = { ...(query.trim() ? { q: query.trim() } : {}), ...filtersToParams(filters), ...(view === "grid" ? { view } : {}) };
     const key = paramsKey(wanted);
     if (key === urlKey) return;
     lastUrlKey.current = key;
-    const next: Record<string, string | undefined> = { q: undefined };
+    const next: Record<string, string | undefined> = { q: undefined, view: undefined };
     for (const name of FILTER_PARAM_NAMES) next[name] = undefined;
     router.setParams({ ...next, ...wanted });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, filters]);
+  }, [query, filters, view]);
 
   const numColumns = columns(150, 7);
   const tileWidth = Math.floor((contentWidth - GAP * (numColumns - 1)) / numColumns);
@@ -254,6 +288,7 @@ export default function DiscoverScreen() {
     </View>
   );
 
+  const clearFilters = () => setFilters({ ...filters, ...parseFilters({}), sort: filters.sort });
   const empty =
     !hydrated || feed.status === "loading" ? (
       <View style={styles.skeletonGrid}>
@@ -272,7 +307,7 @@ export default function DiscoverScreen() {
         title={searching ? "No films match your search" : "No films match these filters"}
         message={activeCount ? "Try removing a filter or widening the year range." : "Check the spelling or try a different title."}
         actionLabel={activeCount ? "Clear filters" : undefined}
-        onAction={activeCount ? () => setFilters({ ...filters, ...parseFilters({}), sort: filters.sort }) : undefined}
+        onAction={activeCount ? clearFilters : undefined}
         testID="discover-empty"
       />
     );
@@ -298,6 +333,37 @@ export default function DiscoverScreen() {
         <Button title="Show more films" variant="secondary" size="sm" onPress={feed.loadMore} testID="load-more" />
       </View>
     );
+
+  // The cards: the lenses, the deck as big as the screen allows, and the rest
+  // of the front page under it.
+  const [cardsHeight, setCardsHeight] = useState(0);
+  const cardsViewport = cardsHeight || Math.max(0, windowHeight - 200);
+  const cards = (
+    <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+      <LensRow
+        lenses={lenses}
+        loading={lensesLoading || !hydrated}
+        active={activeLens?.id ?? null}
+        onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
+      />
+      {/* Phones keep the room for the card: the lens row shows which lens is on. */}
+      {isPhone ? null : <DiscoverHeading eyebrow={eyebrow} title={title} pending={atHome && !programme.ready} compact />}
+      <ExploreDeck
+        feed={feed}
+        movies={movies}
+        ready={hydrated}
+        width={contentWidth}
+        maxHeight={cardsViewport - (isPhone ? 190 : 260)}
+        filtered={hasActiveCriteria(filters)}
+        onClearFilters={clearFilters}
+        onShowGrid={() => chooseView("grid")}
+        onOpen={openMovie}
+      />
+      {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
+      {atHome ? <EditorsChoiceStrip /> : null}
+      {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
+    </View>
+  );
 
   // Tall screens: if the loaded movies don't fill the viewport there is
   // nothing to scroll, so keep loading pages until they do.
@@ -338,6 +404,7 @@ export default function DiscoverScreen() {
                 testID="search-input"
               />
             </View>
+            <ViewSwitch value={showGrid ? "grid" : "cards"} onChange={chooseView} />
             <Button
               title={activeCount ? `Filters (${activeCount})` : "Filters"}
               icon="tune"
@@ -370,6 +437,24 @@ export default function DiscoverScreen() {
           ) : null}
         </Container>
       </AutoHideBar>
+      {showGrid ? null : (
+        <ScrollView
+          testID="discover-cards"
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.listContent, { width: contentWidth }]}
+          onScroll={hideBarsOnScroll}
+          scrollEventThrottle={BARS_SCROLL_THROTTLE}
+          // As for the grid: the top bars sliding away don't resize the card.
+          onLayout={(e) => {
+            const height = e.nativeEvent.layout.height;
+            setCardsHeight((previous) => (previous > 0 && Math.abs(height - previous) < 250 ? previous : height));
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {cards}
+        </ScrollView>
+      )}
+      {showGrid ? (
       <FlatList
         ref={listRef}
         key={`grid-${numColumns}`}
@@ -412,7 +497,46 @@ export default function DiscoverScreen() {
         windowSize={7}
         removeClippedSubviews={false}
       />
+      ) : null}
       <FilterSheet visible={filtersOpen} filters={filters} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
+    </View>
+  );
+}
+
+const VIEWS: { value: DiscoverView; icon: React.ComponentProps<typeof MaterialIcons>["name"]; label: string }[] = [
+  { value: "cards", icon: "style", label: "Swipe cards" },
+  { value: "grid", icon: "grid-view", label: "Grid" },
+];
+
+/** Cards or grid. Tapping the Discover tab again switches too. */
+function ViewSwitch({ value, onChange }: { value: DiscoverView; onChange: (view: DiscoverView) => void }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[styles.viewSwitch, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Show films as"
+      testID="discover-view"
+    >
+      {VIEWS.map((option) => {
+        const active = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active }}
+            accessibilityLabel={option.label}
+            onPress={() => onChange(option.value)}
+            testID={`discover-view-${option.value}`}
+            style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
+              styles.viewOption,
+              { backgroundColor: active ? colors.primary : hovered ? colors.primarySoft : "transparent" },
+            ]}
+          >
+            <MaterialIcons name={option.icon} size={20} color={active ? colors.primaryText : colors.textMuted} />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -507,4 +631,6 @@ const styles = StyleSheet.create({
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },
   friendsHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.sm },
+  viewSwitch: { flexDirection: "row", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, padding: 3, gap: 2 },
+  viewOption: { width: 38, height: 34, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
 });

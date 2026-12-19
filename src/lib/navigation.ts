@@ -44,16 +44,18 @@ export function useTabNavigation() {
       if (tabsPlacement(root) === "below") router.dismissTo(href);
       else router.navigate(href);
     };
-    /** Discover with one set of filters (a genre, a director, a year…). */
-    const openDiscover = (params: Record<string, string>) => showTab("/", params);
+    /** Discover with one set of filters (a genre, a director, a year…), as a grid to browse. */
+    const openDiscover = (params: Record<string, string>) => showTab("/", { ...params, view: "grid" });
     return { showTab, openDiscover };
   }, [router, navigation]);
 }
 
-/** The address of Discover with these filters ("/?genres=35"), for links. */
+/**
+ * The address of Discover with these filters, as a grid to browse
+ * ("/?genres=35&view=grid"), for links.
+ */
 export function discoverHref(params: Record<string, string>): string {
-  const query = new URLSearchParams(params).toString();
-  return query ? `/?${query}` : "/";
+  return `/?${new URLSearchParams({ ...params, view: "grid" })}`;
 }
 
 const discoverResetListeners = new Set<() => void>();

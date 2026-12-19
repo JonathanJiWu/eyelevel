@@ -29,9 +29,17 @@ export function useExplore() {
   const [discarded, setDiscarded] = useState<number[]>([]);
   const [pending, setPending] = useState<MovieSnapshot[]>([]);
   const [loaded, setLoaded] = useState(false);
-  // This visit's swipes: the library takes a moment to show a save.
-  const [swiped, setSwiped] = useState<ReadonlyMap<number, boolean>>(new Map());
+  // This visit's swipes: true or false, or null for one taken back (shown
+  // again even while the library still has it, as taking it off takes a moment).
+  const [swiped, setSwiped] = useState<ReadonlyMap<number, boolean | null>>(new Map());
   const [history, setHistory] = useState<Swipe[]>([]);
+  // Saves and their undos for each film, one after another.
+  const queue = useRef(new Map<number, Promise<unknown>>());
+  const inTurn = useCallback(<T,>(movieId: number, task: () => Promise<T>): Promise<T> => {
+    const run = (queue.current.get(movieId) ?? Promise.resolve()).then(task, task);
+    queue.current.set(movieId, run.catch(() => undefined));
+    return run;
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -49,15 +57,18 @@ export function useExplore() {
   const discardedIds = useMemo(() => new Set(discarded), [discarded]);
   const pendingIds = useMemo(() => new Set(pending.map((m) => m.movieId)), [pending]);
   const isDecided = useCallback(
-    (movieId: number) => swiped.has(movieId) || discardedIds.has(movieId) || pendingIds.has(movieId) || library.isSaved(movieId),
+    (movieId: number) => {
+      const decided = swiped.get(movieId);
+      if (decided !== undefined) return decided !== null;
+      return discardedIds.has(movieId) || pendingIds.has(movieId) || library.isSaved(movieId);
+    },
     [swiped, discardedIds, pendingIds, library],
   );
 
   const mark = (movieId: number, liked: boolean | null) =>
     setSwiped((current) => {
       const next = new Map(current);
-      if (liked === null) next.delete(movieId);
-      else next.set(movieId, liked);
+      next.set(movieId, liked);
       return next;
     });
   const remember = (swipe: Swipe) => setHistory((current) => [...current.slice(-(UNDO_DEPTH - 1)), swipe]);
@@ -74,7 +85,7 @@ export function useExplore() {
         remember({ movie, liked: true });
         return;
       }
-      const saved = library.quickAdd(movie).then(
+      const saved = inTurn(movie.movieId, () => library.quickAdd(movie)).then(
         (list) => list.id,
         (error: unknown) => {
           mark(movie.movieId, null);
@@ -84,7 +95,7 @@ export function useExplore() {
       );
       remember({ movie, liked: true, saved });
     },
-    [user, library, toast],
+    [user, library, toast, inTurn],
   );
 
   const pass = useCallback((movie: MovieSnapshot) => {
@@ -111,9 +122,11 @@ export function useExplore() {
         return next;
       });
     } else if (last.saved) {
-      void last.saved.then((listId) => {
-        if (listId) return library.removeFromList(movie, listId).catch(() => toast("Couldn't take it off your watchlist.", { type: "error" }));
-      });
+      const saved = last.saved;
+      void inTurn(movie.movieId, async () => {
+        const listId = await saved;
+        if (listId) await library.removeFromList(movie, listId);
+      }).catch(() => toast("Couldn't take it off your watchlist.", { type: "error" }));
     } else {
       setPending((current) => {
         const next = current.filter((m) => m.movieId !== movie.movieId);
@@ -121,38 +134,61 @@ export function useExplore() {
         return next;
       });
     }
-  }, [history, library, toast]);
+  }, [history, library, toast, inTurn]);
 
-  // Signed in with films swiped right before: save them to the watchlist now.
-  const flushing = useRef(false);
+  /** Shows the films you swiped left on again (this device forgets them). */
+  const restoreDiscarded = useCallback(() => {
+    setDiscarded([]);
+    void saveDiscarded([]);
+    setSwiped((current) => new Map([...current].filter(([, liked]) => liked !== false)));
+    setHistory((current) => current.filter((swipe) => swipe.liked));
+  }, []);
+
+  // Signed in with films swiped right before: save them to the watchlist now
+  // (once each time you sign in; any that fail wait for the next visit).
+  const flushedFor = useRef<string | null>(null);
+  const uid = user?.uid ?? null;
   useEffect(() => {
-    if (!user || !library.ready || !pending.length || flushing.current) return;
-    flushing.current = true;
+    if (!uid) flushedFor.current = null;
+    if (!uid || !library.ready || !pending.length || flushedFor.current === uid) return;
+    flushedFor.current = uid;
     const movies = pending;
     void (async () => {
       let added = 0;
       let list = "";
-      let failed = false;
       const left: MovieSnapshot[] = [];
       for (const movie of movies) {
         // After a failure, leave the rest for next time.
-        if (failed) left.push(movie);
+        if (left.length) left.push(movie);
         else if (!library.isSaved(movie.movieId)) {
           try {
             list = (await library.quickAdd(movie)).name;
             added += 1;
           } catch {
-            failed = true;
             left.push(movie);
           }
         }
       }
-      setPending(left);
-      await savePending(left);
+      // Films swiped right meanwhile (signed in, they're saved straight away) aren't lost.
+      setPending((current) => {
+        const next = [...left, ...current.filter((m) => !movies.some((done) => done.movieId === m.movieId))];
+        void savePending(next);
+        return next;
+      });
       if (added) toast(`Saved the ${added === 1 ? "film" : `${added} films`} you swiped right on to ${list || "your watchlist"}`);
-      flushing.current = false;
     })();
-  }, [user, library, pending, toast]);
+  }, [uid, library, pending, toast]);
 
-  return { loaded, isDecided, like, pass, undo, canUndo: history.length > 0, keptOnDevice: pending.length, signedIn: !!user };
+  return {
+    loaded,
+    isDecided,
+    like,
+    pass,
+    undo,
+    canUndo: history.length > 0,
+    restoreDiscarded,
+    discardedCount: discarded.length,
+    keptOnDevice: pending.length,
+    signedIn: !!user,
+  };
 }
