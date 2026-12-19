@@ -81,6 +81,8 @@ interface Props {
   /** Whether there's a swipe to take back. */
   canUndo?: boolean;
   labels?: DeckLabels;
+  /** Opens the top film's page (a Details button beside like and pass). */
+  onOpen?: (film: RoundFilm) => void;
 }
 
 type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width" | "onUndo" | "canUndo">;
@@ -176,7 +178,7 @@ class Deck {
   }
 }
 
-export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false, arrows = false, onUndo, canUndo = false, labels = ROUND_LABELS }: Props) {
+export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false, arrows = false, onUndo, canUndo = false, labels = ROUND_LABELS, onOpen }: Props) {
   const fine = useFinePointer();
   const { colors } = useTheme();
   const [deck] = useState(() => new Deck());
@@ -266,8 +268,20 @@ export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = fal
         ) : null}
         <SwipeButton icon="close" label={labels.pass} tint={colors.danger} onPress={() => deck.fling(false)} disabled={!current} testID="swipe-pass" />
         <SwipeButton icon={labels.likeIcon} label={labels.like} tint={colors.success} onPress={() => deck.fling(true)} disabled={!current} testID="swipe-like" />
-        {/* Keeps the like and pass buttons centred under the card. */}
-        {onUndo ? <View style={styles.smallButton} /> : null}
+        {onOpen ? (
+          <SwipeButton
+            icon="info-outline"
+            label="Details"
+            tint={colors.textMuted}
+            onPress={() => current && onOpen(current)}
+            disabled={!current}
+            small
+            testID="swipe-details"
+          />
+        ) : onUndo ? (
+          // Keeps the like and pass buttons centred under the card.
+          <View style={styles.smallButton} />
+        ) : null}
       </View>
       {WEB && showKeys ? (
         <AppText variant="caption" style={{ textAlign: "center" }}>
