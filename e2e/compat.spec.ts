@@ -22,17 +22,27 @@ test("works in browsers without the newest built-ins (iPhones on iOS 15, older F
   await ana.page.addInitScript(olderBrowser);
   const anaErrors = trackErrors(ana.page);
 
-  // Getting around: tabs, a film, back.
+  // Getting around: tabs, a film from the cards and from the grid, back.
   await ana.page.goto("/");
   expect(await ana.page.evaluate(() => typeof (Array.prototype as unknown as Record<string, unknown>).toSpliced)).toBe("function");
   await visible(ana.page.getByTestId("tab-together")).click();
   await expect(ana.page).toHaveURL(/\/together$/);
   await visible(ana.page.getByTestId("tab-discover")).click();
   await expect(ana.page).toHaveURL(/\/$/);
-  await visible(ana.page.getByTestId(/^movie-card-\d+$/)).first().click();
+  // The top card's title (the cards stacked behind it have titles too).
+  const top = visible(ana.page.getByTestId("explore-card")).getByTestId("explore-card-title");
+  const first = await top.innerText();
+  await visible(ana.page.getByTestId("explore-pass")).click();
+  await expect(top).not.toHaveText(first);
+  await visible(ana.page.getByTestId("explore-details")).click();
   await expect(ana.page).toHaveURL(/\/movie\/\d+/);
   await ana.page.goBack();
   await expect(ana.page).toHaveURL(/\/$/);
+  await visible(ana.page.getByTestId("discover-view-grid")).click();
+  await visible(ana.page.getByTestId(/^movie-card-\d+$/)).first().click();
+  await expect(ana.page).toHaveURL(/\/movie\/\d+/);
+  await ana.page.goBack();
+  await expect(ana.page).toHaveURL(/\/\?view=grid$/);
 
   // A round, start to finish.
   const code = await startRound(ana.page, "Ana");
