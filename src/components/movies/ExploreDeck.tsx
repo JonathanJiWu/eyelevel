@@ -12,6 +12,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { EmptyState, ErrorState, Skeleton } from "@/src/components/ui/States";
 import { useLibrary } from "@/src/context/LibraryContext";
+import { useTabNavigation } from "@/src/lib/navigation";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { snapshotFromMovie } from "@/src/data/library";
 import type { Explore } from "@/src/hooks/useExplore";
@@ -70,6 +71,7 @@ function toFilm(movie: MovieSummary, genreName: (id: number) => string | undefin
 
 export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
   const router = useRouter();
+  const { showTab } = useTabNavigation();
   const { defaultList } = useLibrary();
   const { genreName } = useReferenceData();
   const fine = useFinePointer();
@@ -133,7 +135,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
   const listName = defaultList?.name ?? "your watchlist";
   let body: React.ReactNode;
   if (!ready || !loaded || feed.status === "loading" || (!films.length && (feed.loadingMore || (feed.hasMore && !stalled && !feed.loadMoreError)))) {
-    body = <DeckPlaceholder width={size.width} height={size.height} />;
+    body = <DeckPlaceholder width={size.width} height={size.height} withKeys={fine} />;
   } else if (feed.status === "error") {
     body = <ErrorState message={feed.error ?? undefined} onRetry={feed.retry} />;
   } else if (!films.length && feed.loadMoreError) {
@@ -196,28 +198,34 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
   return (
     <View style={styles.wrap} testID="explore">
       {body}
-      {ready && loaded ? (
-        explore.signedIn ? (
-          <AppText variant="caption" style={styles.note} testID="explore-note">
-            {`Right adds a film to ${listName}. Left skips it, and it won't come back here.`}
-          </AppText>
-        ) : (
-          <View style={styles.signedOut} testID="explore-signed-out">
-            <AppText variant="caption" style={styles.note}>
-              {explore.keptOnDevice
-                ? `${explore.keptOnDevice === 1 ? "1 film" : `${explore.keptOnDevice} films`} kept on this device. Sign in and ${explore.keptOnDevice === 1 ? "it goes" : "they go"} on your watchlist.`
-                : "Right keeps a film on this device until you sign in, then it goes on your watchlist. Left skips it."}
-            </AppText>
-            <Button title="Sign in" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/login", params: { redirect: "/" } })} testID="explore-sign-in" />
-          </View>
-        )
-      ) : null}
+      {/* Its room is kept from the start, so what's below doesn't jump when it appears. */}
+      <View style={styles.noteArea}>
+        {ready && loaded ? (
+          explore.signedIn ? (
+            <>
+              <AppText variant="caption" style={styles.note} testID="explore-note">
+                {`Right adds a film to ${listName}. Left skips it for good.`}
+              </AppText>
+              <Button title="My lists" size="sm" variant="ghost" onPress={() => showTab("/lists")} testID="explore-my-lists" />
+            </>
+          ) : (
+            <View style={styles.signedOut} testID="explore-signed-out">
+              <AppText variant="caption" style={styles.note}>
+                {explore.keptOnDevice
+                  ? `${explore.keptOnDevice === 1 ? "1 film" : `${explore.keptOnDevice} films`} kept on this device. Sign in and ${explore.keptOnDevice === 1 ? "it goes" : "they go"} on your watchlist.`
+                  : "Right keeps a film on this device until you sign in. Left skips it."}
+              </AppText>
+              <Button title="Sign in" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/login", params: { redirect: "/" } })} testID="explore-sign-in" />
+            </View>
+          )
+        ) : null}
+      </View>
     </View>
   );
 }
 
-/** The deck's place while the films load: a card and the buttons under it. */
-function DeckPlaceholder({ width, height }: { width: number; height: number }) {
+/** The deck's place while the films load, the same size: a card, the buttons under it and (with a mouse) the line about keys. */
+function DeckPlaceholder({ width, height, withKeys }: { width: number; height: number; withKeys: boolean }) {
   return (
     <View style={styles.placeholder} testID="explore-loading" aria-busy>
       <Skeleton width={width} height={height} style={{ borderRadius: 16 }} />
@@ -225,6 +233,7 @@ function DeckPlaceholder({ width, height }: { width: number; height: number }) {
         <Skeleton width={68} height={68} style={{ borderRadius: 34 }} />
         <Skeleton width={68} height={68} style={{ borderRadius: 34 }} />
       </View>
+      {withKeys ? <View style={{ height: 16 }} /> : null}
     </View>
   );
 }
@@ -233,6 +242,8 @@ const styles = StyleSheet.create({
   wrap: { alignItems: "center", gap: spacing.md },
   note: { textAlign: "center", maxWidth: 420 },
   signedOut: { alignItems: "center", gap: 2 },
+  // Two lines of caption and a small button.
+  noteArea: { alignItems: "center", gap: 2, minHeight: 70, alignSelf: "stretch" },
   done: { alignItems: "center", gap: spacing.md, paddingVertical: spacing.lg },
   doneActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: spacing.sm },
   placeholder: { alignItems: "center", gap: spacing.lg },
