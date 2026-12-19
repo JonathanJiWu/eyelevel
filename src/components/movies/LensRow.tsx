@@ -24,13 +24,29 @@ const LENS_GAP = 10;
  */
 const LENS_HEIGHT = 2 + 24 + 14 + 4 + 2 * 26 + 4 + 2 * 16;
 
+/** A compact lens: one line, as tall as this. */
+const PILL_HEIGHT = 36;
+
 /**
  * Curated one-tap presets ("lenses"), styled like a festival programme. The
  * row scrolls sideways; with a mouse (no swipe), arrows at its ends scroll
  * it a page at a time. Until the lenses arrive, empty ones hold their place,
- * so the films below don't jump when they do.
+ * so the films below don't jump when they do. Compact, over Discover's
+ * cards, each lens is a one-line pill (its blurb is read out, not shown).
  */
-export function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[]; loading: boolean; active: string | null; onSelect: (lens: Lens) => void }) {
+export function LensRow({
+  lenses,
+  loading,
+  active,
+  onSelect,
+  compact = false,
+}: {
+  lenses: Lens[];
+  loading: boolean;
+  active: string | null;
+  onSelect: (lens: Lens) => void;
+  compact?: boolean;
+}) {
   const { colors } = useTheme();
   const finePointer = useFinePointer();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -44,6 +60,15 @@ export function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[];
       }),
     [],
   );
+  if (loading && compact) {
+    return (
+      <View style={[styles.lensPlaceholders, { marginTop: spacing.sm }]} testID="lenses-loading" aria-hidden>
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} width={i % 2 ? 128 : 104} height={PILL_HEIGHT} style={{ borderRadius: radius.pill }} />
+        ))}
+      </View>
+    );
+  }
   if (loading) {
     return (
       <View style={{ gap: spacing.sm, marginTop: spacing.sm }} testID="lenses-loading" aria-hidden>
@@ -66,14 +91,15 @@ export function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[];
   const canGoForward = maxX - view.x > 1;
   /** A page of lenses at a time, keeping the last one in view for context. */
   const scrollBy = (direction: -1 | 1) => {
-    const step = Math.max(LENS_WIDTH + LENS_GAP, view.width - (LENS_WIDTH + LENS_GAP));
+    const unit = compact ? 140 : LENS_WIDTH + LENS_GAP;
+    const step = Math.max(unit, view.width - unit);
     scrollRef.current?.scrollTo({ x: Math.min(maxX, Math.max(0, view.x + direction * step)), animated: true });
   };
   return (
     <View style={{ gap: spacing.sm, marginTop: spacing.sm }} testID="lens-row">
-      <AppText variant="eyebrow">Lenses</AppText>
+      {compact ? null : <AppText variant="eyebrow">Lenses</AppText>}
       <View>
-        {finePointer && canGoBack ? <ScrollArrow direction="back" onPress={() => scrollBy(-1)} /> : null}
+        {finePointer && canGoBack ? <ScrollArrow direction="back" onPress={() => scrollBy(-1)} compact={compact} /> : null}
         <ScrollView
           ref={scrollRef}
           horizontal
@@ -96,7 +122,7 @@ export function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[];
                 accessibilityLabel={`${lens.title}: ${lens.blurb}`}
                 onPress={() => onSelect(lens)}
                 style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
-                  styles.lens,
+                  compact ? styles.pill : styles.lens,
                   {
                     borderColor: on ? colors.primary : colors.border,
                     backgroundColor: on ? colors.primarySoft : hovered ? colors.surfaceAlt : colors.surface,
@@ -104,29 +130,38 @@ export function LensRow({ lenses, loading, active, onSelect }: { lenses: Lens[];
                   },
                 ]}
               >
-                <AppText variant="eyebrow" color={on ? colors.primary : colors.textMuted}>
-                  {lensNumber(i)}
-                </AppText>
-                <AppText style={[styles.lensTitle, { color: colors.textStrong }]} numberOfLines={2}>
-                  {lens.title}
-                </AppText>
-                <AppText variant="caption" numberOfLines={2}>
-                  {lens.blurb}
-                </AppText>
+                {compact ? (
+                  <AppText variant="label" color={on ? colors.primary : colors.textStrong} numberOfLines={1}>
+                    {lens.title}
+                  </AppText>
+                ) : (
+                  <>
+                    <AppText variant="eyebrow" color={on ? colors.primary : colors.textMuted}>
+                      {lensNumber(i)}
+                    </AppText>
+                    <AppText style={[styles.lensTitle, { color: colors.textStrong }]} numberOfLines={2}>
+                      {lens.title}
+                    </AppText>
+                    <AppText variant="caption" numberOfLines={2}>
+                      {lens.blurb}
+                    </AppText>
+                  </>
+                )}
               </Pressable>
             );
           })}
         </ScrollView>
-        {finePointer && canGoForward ? <ScrollArrow direction="forward" onPress={() => scrollBy(1)} /> : null}
+        {finePointer && canGoForward ? <ScrollArrow direction="forward" onPress={() => scrollBy(1)} compact={compact} /> : null}
       </View>
     </View>
   );
 }
 
 /** A round button over one end of a sideways row that scrolls it. */
-function ScrollArrow({ direction, onPress }: { direction: "back" | "forward"; onPress: () => void }) {
+function ScrollArrow({ direction, onPress, compact = false }: { direction: "back" | "forward"; onPress: () => void; compact?: boolean }) {
   const { colors } = useTheme();
   const back = direction === "back";
+  const size = compact ? 32 : 40;
   return (
     <Pressable
       accessibilityRole="button"
@@ -135,11 +170,12 @@ function ScrollArrow({ direction, onPress }: { direction: "back" | "forward"; on
       testID={back ? "lenses-back" : "lenses-forward"}
       style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
         styles.scrollArrow,
+        { width: size, height: size, borderRadius: size / 2, marginTop: -size / 2 },
         back ? { left: -10 } : { right: -10 },
         { backgroundColor: hovered ? colors.surfaceAlt : colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 },
       ]}
     >
-      <MaterialIcons name={back ? "chevron-left" : "chevron-right"} size={26} color={colors.textStrong} />
+      <MaterialIcons name={back ? "chevron-left" : "chevron-right"} size={compact ? 22 : 26} color={colors.textStrong} />
     </Pressable>
   );
 }
@@ -149,6 +185,7 @@ const styles = StyleSheet.create({
   // Same height as the real row (a ScrollView with this padding).
   lensPlaceholders: { flexDirection: "row", gap: LENS_GAP, paddingVertical: 2, overflow: "hidden" },
   lensTitle: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26 },
+  pill: { height: PILL_HEIGHT, paddingHorizontal: 14, borderWidth: 1, borderRadius: radius.pill, justifyContent: "center" },
   scrollArrow: {
     position: "absolute",
     top: "50%",

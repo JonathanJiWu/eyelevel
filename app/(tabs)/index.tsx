@@ -57,6 +57,9 @@ import type { MovieSummary } from "@/src/types/movies";
 const GAP = 12;
 const NO_MOVIES: MovieSummary[] = [];
 
+/** The height of the deck's buttons and the space round them, under the card. */
+const DECK_CHROME = 150;
+
 /** Discover's two ways to show films: one at a time to swipe (the default), or a grid. */
 type DiscoverView = "cards" | "grid";
 /** Order-independent key for a params object. */
@@ -337,23 +340,28 @@ export default function DiscoverScreen() {
   // The cards: the lenses, the deck as big as the screen allows, and the rest
   // of the front page under it.
   const [cardsHeight, setCardsHeight] = useState(0);
+  const [aboveDeck, setAboveDeck] = useState(0);
   const cardsViewport = cardsHeight || Math.max(0, windowHeight - 200);
   const cards = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      <LensRow
-        lenses={lenses}
-        loading={lensesLoading || !hydrated}
-        active={activeLens?.id ?? null}
-        onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
-      />
-      {/* Phones keep the room for the card: the lens row shows which lens is on. */}
-      {isPhone ? null : <DiscoverHeading eyebrow={eyebrow} title={title} pending={atHome && !programme.ready} compact />}
+      <View style={{ gap: spacing.md }} onLayout={(e) => setAboveDeck(Math.round(e.nativeEvent.layout.height))}>
+        <LensRow
+          lenses={lenses}
+          loading={lensesLoading || !hydrated}
+          active={activeLens?.id ?? null}
+          onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
+          compact
+        />
+        {/* Phones keep the room for the card: the lens row shows which lens is on. */}
+        {isPhone ? null : <DiscoverHeading eyebrow={eyebrow} title={title} pending={atHome && !programme.ready} compact />}
+      </View>
       <ExploreDeck
         feed={feed}
         movies={movies}
         ready={hydrated}
         width={contentWidth}
-        maxHeight={cardsViewport - (isPhone ? 190 : 260)}
+        // What's left under the lenses, less the gap, the buttons and the line under them.
+        maxHeight={cardsViewport - (aboveDeck || 48) - DECK_CHROME}
         filtered={hasActiveCriteria(filters)}
         onClearFilters={clearFilters}
         onShowGrid={() => chooseView("grid")}

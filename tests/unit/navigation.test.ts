@@ -45,11 +45,11 @@ describe("tabsPlacement", () => {
 });
 
 describe("discoverHref", () => {
-  it("builds Discover addresses with filters", () => {
-    expect(discoverHref({})).toBe("/");
-    expect(discoverHref({ genres: "35" })).toBe("/?genres=35");
-    expect(discoverHref({ yearFrom: "2010", yearTo: "2010" })).toBe("/?yearFrom=2010&yearTo=2010");
-    expect(discoverHref({ people: "525-director" })).toBe("/?people=525-director");
-    expect(discoverHref({ certification: "PG-13" })).toBe("/?certification=PG-13");
+  it("builds Discover addresses with filters, as a grid to browse", () => {
+    expect(discoverHref({})).toBe("/?view=grid");
+    expect(discoverHref({ genres: "35" })).toBe("/?genres=35&view=grid");
+    expect(discoverHref({ yearFrom: "2010", yearTo: "2010" })).toBe("/?yearFrom=2010&yearTo=2010&view=grid");
+    expect(discoverHref({ people: "525-director" })).toBe("/?people=525-director&view=grid");
+    expect(discoverHref({ certification: "PG-13" })).toBe("/?certification=PG-13&view=grid");
   });
 });

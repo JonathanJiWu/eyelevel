@@ -170,7 +170,7 @@ export function ExploreDeck({ feed, movies, ready, width, maxHeight, filtered, o
         width={size.width}
         height={size.height}
         arrows
-        showKeys
+        showKeys={fine}
         onUndo={explore.undo}
         canUndo={explore.canUndo}
         labels={LABELS}
