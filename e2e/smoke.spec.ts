@@ -4,8 +4,8 @@ import { expect, patchPage, phoneOptions, test, trackCspViolations, trackErrors,
 test("home page opens on popular films to swipe, with the grid a tap away, without console errors", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
-  await expect(visible(page.getByTestId("swipe-card")).getByTestId("swipe-card-title")).not.toBeEmpty();
-  await expect(visible(page.getByTestId("swipe-like"))).toBeEnabled();
+  await expect(visible(page.getByTestId("explore-card")).getByTestId("explore-card-title")).not.toBeEmpty();
+  await expect(visible(page.getByTestId("explore-like"))).toBeEnabled();
   await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
   await page.screenshot({ path: "test-results/smoke-home.png" });
   await page.getByTestId("discover-view-grid").click();
@@ -49,6 +49,8 @@ test("pages are served with a Content-Security-Policy that the app never violate
   expect(policy).toContain("frame-ancestors 'self'");
 
   // Exercise the app: images, API calls, Firebase (emulators), routing, a lazily loaded route.
+  await expect(visible(page.getByTestId("explore-card"))).toBeVisible();
+  await page.getByTestId("discover-view-grid").click();
   await expect(page.getByTestId("movie-grid").getByTestId(/^movie-card-/).first()).toBeVisible();
   await page.goto("/movie/27205");
   await expect(page.getByTestId("movie-title")).toHaveText("Inception");

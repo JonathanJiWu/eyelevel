@@ -84,7 +84,17 @@ export function ErrorState({
   );
 }
 
-export function Notice({ tone = "info", children, icon }: { tone?: "info" | "warning" | "danger" | "success"; children: React.ReactNode; icon?: IconName }) {
+export function Notice({
+  tone = "info",
+  children,
+  icon,
+  testID,
+}: {
+  tone?: "info" | "warning" | "danger" | "success";
+  children: React.ReactNode;
+  icon?: IconName;
+  testID?: string;
+}) {
   const { colors } = useTheme();
   const map = {
     info: { bg: colors.primarySoft, fg: colors.primary, icon: "info-outline" as IconName },
@@ -93,7 +103,7 @@ export function Notice({ tone = "info", children, icon }: { tone?: "info" | "war
     success: { bg: colors.successSoft, fg: colors.success, icon: "check-circle-outline" as IconName },
   }[tone];
   return (
-    <View style={[styles.notice, { backgroundColor: map.bg }]} accessibilityRole={tone === "danger" ? "alert" : undefined}>
+    <View style={[styles.notice, { backgroundColor: map.bg }]} accessibilityRole={tone === "danger" ? "alert" : undefined} testID={testID}>
       <MaterialIcons name={icon ?? map.icon} size={18} color={map.fg} />
       <View style={{ flex: 1 }}>{typeof children === "string" ? <AppText variant="muted" color={colors.text}>{children}</AppText> : children}</View>
     </View>

@@ -39,6 +39,17 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "eyelevel uses your location only while you look for people nearby, to show you friends looking right there. Never in the background.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
         "expo-contacts",
         {
           "contactsPermission": "eyelevel checks your contacts' email addresses to find friends who are already on eyelevel. Your contacts aren't uploaded or kept."

@@ -5,6 +5,7 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { FriendFeed } from "@/src/components/diary/FriendFeed";
 import { Incoming } from "@/src/components/diary/Incoming";
 import { FindFriends } from "@/src/components/social/FindFriends";
+import { InPerson } from "@/src/components/social/InPerson";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
@@ -93,6 +94,7 @@ function People() {
   return (
     <View style={{ gap: spacing.xl }}>
       <FindPeople />
+      <InPerson />
       <FindFriends />
 
       {social.incoming.length ? (

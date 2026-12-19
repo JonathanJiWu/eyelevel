@@ -176,6 +176,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
         canUndo={explore.canUndo}
         labels={LABELS}
         onOpen={(film) => onOpen(film.id)}
+        testIDPrefix="explore"
       />
     );
   }

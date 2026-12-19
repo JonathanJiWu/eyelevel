@@ -23,21 +23,21 @@ test("the logo opens Discover from any page and starts it over", async ({ page }
   await page.goto("/friends");
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
+  await expect(visible(page.getByTestId("explore-card"))).toBeVisible();
 
   // From a movie opened from Discover's cards, and from its grid.
-  await visible(page.getByTestId("swipe-details")).click();
+  await visible(page.getByTestId("explore-details")).click();
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(visible(page.getByTestId("movie-title"))).toBeVisible();
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
+  await expect(visible(page.getByTestId("explore-card"))).toBeVisible();
   await visible(page.getByTestId("discover-view-grid")).click();
   await visible(page.getByTestId(/^movie-card-\d+$/)).first().getByRole("link").click();
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
+  await expect(visible(page.getByTestId("explore-card"))).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -46,7 +46,7 @@ test("a page opened from a link shows the logo, and Back returns to it", async (
   await expect(visible(page.getByTestId("movie-title"))).toHaveText("Inception");
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
+  await expect(visible(page.getByTestId("explore-card"))).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/movie/${INCEPTION}$`));
   await expect(visible(page.getByTestId("movie-title"))).toHaveText("Inception");

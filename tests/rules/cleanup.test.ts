@@ -1,6 +1,7 @@
 /**
  * The nightly cleanup (scripts/cleanup-rounds.js) against the Firestore
  * emulator: closed rounds go, with everyone's swipes; open rounds stay.
+ * Expired People nearby beacons go too; live ones stay.
  *
  * Needs the Firestore emulator: run with `npm run test:rules`.
  */
@@ -9,9 +10,11 @@ import { resolve } from "path";
 import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, getDocs, setLogLevel, Timestamp, writeBatch, type Firestore } from "firebase/firestore";
 
+type Options = { baseUrl: string; project: string; token: string; dryRun?: boolean; log?: (line: string) => void };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { cleanupRounds } = require("../../scripts/cleanup-rounds.js") as {
-  cleanupRounds: (options: { baseUrl: string; project: string; token: string; dryRun?: boolean; log?: (line: string) => void }) => Promise<{ rounds: number; swipes: number }>;
+const { cleanupRounds, cleanupBeacons } = require("../../scripts/cleanup-rounds.js") as {
+  cleanupRounds: (options: Options) => Promise<{ rounds: number; swipes: number }>;
+  cleanupBeacons: (options: Options) => Promise<number>;
 };
 
 jest.setTimeout(60_000);
@@ -106,6 +109,35 @@ describe("the nightly cleanup", () => {
     expect(await run()).toEqual({ rounds: 130, swipes: 13 });
     expect(await count("swipes")).toBe(1);
     expect(await exists("swipes/OPENNN/swipers/cy")).toBe(true);
+  });
+
+  it("deletes People nearby beacons that have expired, and leaves live ones alone", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      const batch = writeBatch(db);
+      const beacon = (uid: string, minutesLeft: number) => ({
+        uid,
+        center: "drt2y7d",
+        updatedAt: Timestamp.fromMillis(Date.now() + (minutesLeft - 2) * 60_000),
+        expiresAt: Timestamp.fromMillis(Date.now() + minutesLeft * 60_000),
+      });
+      for (const cell of ["drt2y7d", "drt2y7e", "drt2y76"]) batch.set(doc(db, `nearby/${cell}/beacons/ana`), beacon("ana", -30));
+      batch.set(doc(db, "nearby/drt2y7d/beacons/ben"), beacon("ben", 1.5));
+      await batch.commit();
+    });
+    const lines: string[] = [];
+    const options = { baseUrl: "http://127.0.0.1:8080", project: PROJECT, token: "owner", log: (line: string) => lines.push(line) };
+    expect(await cleanupBeacons({ ...options, dryRun: true })).toBe(3);
+    expect(await exists("nearby/drt2y7e/beacons/ana")).toBe(true);
+    expect(await cleanupBeacons(options)).toBe(3);
+    expect(lines).toEqual(["Would delete 3 expired People nearby beacons", "Deleted 3 expired People nearby beacons"]);
+    expect(await exists("nearby/drt2y7d/beacons/ana")).toBe(false);
+    expect(await exists("nearby/drt2y7e/beacons/ana")).toBe(false);
+    expect(await exists("nearby/drt2y76/beacons/ana")).toBe(false);
+    expect(await exists("nearby/drt2y7d/beacons/ben")).toBe(true);
+    // Rounds aren't touched by it, nor beacons by the rounds' cleanup.
+    expect(await run()).toEqual({ rounds: 0, swipes: 0 });
+    expect(await exists("nearby/drt2y7d/beacons/ben")).toBe(true);
   });
 
   it("fails loudly without access", async () => {

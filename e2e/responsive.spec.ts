@@ -19,7 +19,7 @@ for (const vp of VIEWPORTS) {
       await page.screenshot({ path: `test-results/responsive-${vp.name}${path.replace(/\//g, "_") || "_home"}.png` });
     }
     // Navigation is reachable and labels are fully visible.
-    await page.goto("/");
+    await page.goto("/?view=grid");
     const tab = page.getByTestId("tab-friends");
     await expect(tab).toBeVisible();
     const box = await tab.boundingBox();

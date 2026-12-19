@@ -9,11 +9,11 @@ import { drag, escapeRegExp } from "./swipe-helpers";
 const HOME = /:\d+\/$/;
 const INTERSTELLAR = 157336;
 
-const card = (page: Page) => visible(page.getByTestId("swipe-card"));
-const topTitle = (page: Page) => card(page).getByTestId("swipe-card-title");
+const card = (page: Page) => visible(page.getByTestId("explore-card"));
+const topTitle = (page: Page) => card(page).getByTestId("explore-card-title");
 
 /** Swipes the top card off with a button and waits for the next one (or the end); returns its title. */
-async function swipe(page: Page, button: "swipe-like" | "swipe-pass") {
+async function swipe(page: Page, button: "explore-like" | "explore-pass") {
   const title = await topTitle(page).innerText();
   await visible(page.getByTestId(button)).click();
   await expect(topTitle(page).filter({ hasText: new RegExp(`^${escapeRegExp(title)}$`) })).toHaveCount(0);
@@ -36,14 +36,14 @@ test("Discover opens on swipe cards: right saves to your watchlist, left skips f
   await expect(visible(page.getByTestId("explore-note"))).toContainText("Right adds a film to Watchlist");
 
   // Right (the button) saves the first film; a drag to the left skips the second.
-  await swipe(page, "swipe-like");
+  await swipe(page, "explore-like");
   const second = await topTitle(page).innerText();
   await drag(page, card(page), -220);
   await expect(topTitle(page)).not.toHaveText(second);
   const third = await topTitle(page).innerText();
 
   // Undo brings the skipped film back on top; the keys work too.
-  await visible(page.getByTestId("swipe-undo")).click();
+  await visible(page.getByTestId("explore-undo")).click();
   await expect(topTitle(page)).toHaveText(second);
   await page.keyboard.press("ArrowLeft");
   await expect(topTitle(page)).toHaveText(third);
@@ -57,20 +57,20 @@ test("Discover opens on swipe cards: right saves to your watchlist, left skips f
   // Saved and skipped films don't come back, even after a reload.
   await visible(page.getByTestId("tab-discover")).click();
   await expect(topTitle(page)).toHaveText(third);
-  await swipe(page, "swipe-pass");
+  await swipe(page, "explore-pass");
   const fourth = await topTitle(page).innerText();
   await page.reload();
   await expect(topTitle(page)).toHaveText(fourth);
 
   // Undoing a save takes the film off the watchlist again.
-  await swipe(page, "swipe-like");
-  await visible(page.getByTestId("swipe-undo")).click();
+  await swipe(page, "explore-like");
+  await visible(page.getByTestId("explore-undo")).click();
   await expect(topTitle(page)).toHaveText(fourth);
   await expect(await watchlistCount(page)).toContainText("2 movies");
 
   // The Details button opens the film's page.
   await visible(page.getByTestId("tab-discover")).click();
-  await visible(page.getByTestId("swipe-details")).click();
+  await visible(page.getByTestId("explore-details")).click();
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(visible(page.getByTestId("movie-title"))).toHaveText(fourth);
   expect(errors).toEqual([]);
@@ -81,7 +81,7 @@ test("signed out, films swiped right wait on this device, and go on your watchli
   const errors = trackErrors(page);
   await page.goto("/");
   await expect(visible(page.getByTestId("explore-signed-out"))).toContainText("Right keeps a film on this device");
-  const kept = await swipe(page, "swipe-like");
+  const kept = await swipe(page, "explore-like");
   await expect(visible(page.getByTestId("explore-signed-out"))).toContainText("1 film kept on this device");
   // Still there after a reload.
   await page.reload();
@@ -152,15 +152,15 @@ test("at the end of the cards: bring back the films you skipped, or browse the g
   await page.goto("/?yearFrom=2010&yearTo=2010");
   await expect(card(page)).toBeVisible();
   const skipped: string[] = [];
-  for (let i = 0; i < 5; i++) skipped.push(await swipe(page, "swipe-pass"));
+  for (let i = 0; i < 5; i++) skipped.push(await swipe(page, "explore-pass"));
   const done = visible(page.getByTestId("explore-done"));
   await expect(done).toContainText("You've been through them all");
   expect(skipped).toContain("Inception");
 
   await visible(page.getByTestId("explore-restore")).click();
   await expect(topTitle(page)).toHaveText(skipped[0]);
-  await swipe(page, "swipe-like");
-  for (let i = 1; i < 5; i++) await swipe(page, "swipe-pass");
+  await swipe(page, "explore-like");
+  for (let i = 1; i < 5; i++) await swipe(page, "explore-pass");
   await expect(done).toBeVisible();
   await visible(page.getByTestId("explore-show-grid")).click();
   // The grid shows every film, skipped or not.

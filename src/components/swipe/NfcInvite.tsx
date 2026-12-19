@@ -1,11 +1,12 @@
 /**
- * NFC ways into a round, where the phone allows them:
+ * NFC ways to pass on a link (a round's, or your profile's), where the phone
+ * allows them:
  *
- *  - In the Android app, tap phones: while the invite is on screen, this
- *    phone answers like an NFC tag holding the round's link (modules/nfc-share),
- *    so a friend's phone held to it opens the round, Android or iPhone, no app.
+ *  - In the Android app, tap phones: while it's on screen, this phone answers
+ *    like an NFC tag holding the link (modules/nfc-share), so a friend's phone
+ *    held to it opens the link, Android or iPhone, no app needed.
  *  - In Chrome on Android, write the link to an NFC tag (Web NFC): a sticker
- *    or card that anyone can tap their phone on to join.
+ *    or card that anyone can tap their phone on.
  *
  * Elsewhere (iPhones, computers) there's nothing to show: a website can't
  * reach NFC there, and iPhones can't act as a tag.
@@ -29,13 +30,31 @@ interface NdefWriter {
 const canTapPhones = () => Platform.OS === "android" && nfcShare?.isSupported() === true;
 const canWriteTags = () => Platform.OS === "web" && typeof window !== "undefined" && "NDEFReader" in window;
 
-export function NfcInvite({ link }: { link: string }) {
-  if (canTapPhones()) return <TapPhones link={link} />;
-  if (canWriteTags()) return <WriteTag link={link} />;
+/** What's passed on: a round's link, or your profile's (to add you as a friend). */
+type NfcKind = "round" | "profile";
+
+const WORDS: Record<NfcKind, { off: string; tap: string; tag: string; written: string }> = {
+  round: {
+    off: "Turn on NFC to let friends join by tapping their phone on yours.",
+    tap: "Or tap phones: hold the back of a friend’s phone to the back of yours, and the round opens on theirs.",
+    tag: "Put the link on an NFC sticker or card: anyone can tap their phone on it to join.",
+    written: "Done. Anyone can tap their phone on the tag to join this round.",
+  },
+  profile: {
+    off: "Turn on NFC to let friends add you by tapping their phone on yours.",
+    tap: "Or tap phones: hold the back of a friend’s phone to the back of yours, and your profile opens on theirs, to add you.",
+    tag: "Put your profile’s link on an NFC sticker or card: anyone can tap their phone on it to add you.",
+    written: "Done. Anyone can tap their phone on the tag to open your profile.",
+  },
+};
+
+export function NfcInvite({ link, kind = "round" }: { link: string; kind?: NfcKind }) {
+  if (canTapPhones()) return <TapPhones link={link} kind={kind} />;
+  if (canWriteTags()) return <WriteTag link={link} kind={kind} />;
   return null;
 }
 
-function TapPhones({ link }: { link: string }) {
+function TapPhones({ link, kind }: { link: string; kind: NfcKind }) {
   const { colors } = useTheme();
   const [enabled, setEnabled] = useState(() => nfcShare?.isEnabled() === true);
 
@@ -58,7 +77,7 @@ function TapPhones({ link }: { link: string }) {
     return (
       <View style={styles.block} testID="nfc-tap-off">
         <AppText variant="muted" style={styles.center}>
-          Turn on NFC to let friends join by tapping their phone on yours.
+          {WORDS[kind].off}
         </AppText>
         <Button
           title="NFC settings"
@@ -75,7 +94,7 @@ function TapPhones({ link }: { link: string }) {
     <View style={[styles.row, { borderColor: colors.border }]} testID="nfc-tap">
       <MaterialIcons name="nfc" size={24} color={colors.primary} />
       <AppText variant="muted" style={{ flex: 1 }}>
-        Or tap phones: hold the back of a friend&apos;s phone to the back of yours, and the round opens on theirs.
+        {WORDS[kind].tap}
       </AppText>
     </View>
   );
@@ -83,7 +102,7 @@ function TapPhones({ link }: { link: string }) {
 
 type TagState = { step: "idle" } | { step: "waiting" } | { step: "done" } | { step: "failed"; message: string };
 
-function WriteTag({ link }: { link: string }) {
+function WriteTag({ link, kind }: { link: string; kind: NfcKind }) {
   const [state, setState] = useState<TagState>({ step: "idle" });
   const pending = useRef<AbortController | null>(null);
 
@@ -116,7 +135,7 @@ function WriteTag({ link }: { link: string }) {
         <>
           <Button title="Write to an NFC tag" icon="nfc" variant="outline" size="sm" onPress={write} testID="nfc-write" />
           <AppText variant="caption" style={styles.center}>
-            Put the link on an NFC sticker or card: anyone can tap their phone on it to join.
+            {WORDS[kind].tag}
           </AppText>
         </>
       ) : (
@@ -124,7 +143,7 @@ function WriteTag({ link }: { link: string }) {
           {state.step === "waiting" ? (
             <Notice icon="nfc">Hold an NFC tag to the back of your phone…</Notice>
           ) : state.step === "done" ? (
-            <Notice tone="success">Done. Anyone can tap their phone on the tag to join this round.</Notice>
+            <Notice tone="success">{WORDS[kind].written}</Notice>
           ) : (
             <Notice tone="danger">{state.message}</Notice>
           )}

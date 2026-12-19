@@ -2,7 +2,9 @@
 /**
  * Deletes the rounds of Swipe together that have closed (their expiresAt has
  * passed, a day after they started), each with everyone's swipes in it, in
- * one atomic write per round. Run every night by
+ * one atomic write per round; and the People nearby beacons that have
+ * expired (left by someone who closed the page instead of stopping: the app
+ * deletes them otherwise). Run every night by
  * .github/workflows/rounds-cleanup.yml.
  *
  *   node scripts/cleanup-rounds.js [--dry-run]
@@ -152,7 +154,44 @@ async function googleTokenFromGitHub({ provider, serviceAccount, env = process.e
   return account.accessToken;
 }
 
-module.exports = { cleanupRounds, googleTokenFromGitHub };
+/** The names of up to PAGE expired People nearby beacons (nearby/{cell}/beacons/{uid}), oldest first. */
+async function expiredBeacons(database, token, now) {
+  const rows = await call(`${database}/documents:runQuery`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "beacons", allDescendants: true }],
+        where: { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: now.toISOString() } } },
+        orderBy: [{ field: { fieldPath: "expiresAt" }, direction: "ASCENDING" }],
+        select: { fields: [{ fieldPath: "expiresAt" }] },
+        limit: PAGE,
+      },
+    }),
+  });
+  return rows
+    .map((row) => row.document)
+    .filter(Boolean)
+    .filter((doc) => /\/documents\/nearby\/[^/]+\/beacons\/[^/]+$/.test(doc.name))
+    .filter((doc) => Date.parse(doc.fields?.expiresAt?.timestampValue ?? "") < now.getTime())
+    .map((doc) => doc.name);
+}
+
+/** Deletes every expired People nearby beacon. Returns how many it deleted (or, with dryRun, would delete). */
+async function cleanupBeacons({ baseUrl = "https://firestore.googleapis.com", project, token, now = new Date(), dryRun = false, log = console.log }) {
+  if (!project || !token) throw new Error("cleanupBeacons needs a project and a token");
+  const database = `${baseUrl.replace(/\/+$/, "")}/v1/projects/${project}/databases/(default)`;
+  let beacons = 0;
+  for (;;) {
+    const names = await expiredBeacons(database, token, now);
+    if (!dryRun) await deleteAll(database, token, names);
+    beacons += names.length;
+    if (dryRun || names.length < PAGE) break;
+  }
+  if (beacons) log(`${dryRun ? "Would delete" : "Deleted"} ${beacons} expired People nearby ${beacons === 1 ? "beacon" : "beacons"}`);
+  return beacons;
+}
+
+module.exports = { cleanupRounds, cleanupBeacons, googleTokenFromGitHub };
 
 async function signIn(env) {
   if (env.WORKLOAD_IDENTITY_PROVIDER && env.SERVICE_ACCOUNT) {
@@ -164,15 +203,27 @@ async function signIn(env) {
 
 if (require.main === module) {
   const dryRun = process.argv.includes("--dry-run");
+  const options = { baseUrl: process.env.FIRESTORE_URL, project: process.env.FIREBASE_PROJECT || "eyelevel-2025", dryRun };
+  const report = (line) => {
+    console.log(line);
+    if (process.env.GITHUB_STEP_SUMMARY) require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+  };
   signIn(process.env)
-    .then((token) => cleanupRounds({ baseUrl: process.env.FIRESTORE_URL, project: process.env.FIREBASE_PROJECT || "eyelevel-2025", token, dryRun }))
-    .then(({ rounds, swipes }) => {
-      const summary = `${dryRun ? "Would delete" : "Deleted"} ${rounds} closed ${rounds === 1 ? "round" : "rounds"} and ${swipes} people's swipes in them.`;
-      console.log(summary);
-      if (process.env.GITHUB_STEP_SUMMARY) require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+    .then(async (token) => {
+      const { rounds, swipes } = await cleanupRounds({ ...options, token });
+      report(`${dryRun ? "Would delete" : "Deleted"} ${rounds} closed ${rounds === 1 ? "round" : "rounds"} and ${swipes} people's swipes in them.`);
+      try {
+        const beacons = await cleanupBeacons({ ...options, token });
+        report(`${dryRun ? "Would delete" : "Deleted"} ${beacons} expired People nearby ${beacons === 1 ? "beacon" : "beacons"}.`);
+      } catch (error) {
+        // Until its index (firestore.indexes.json) is published and built,
+        // Firestore can't run the query: say so, and leave it for tomorrow.
+        if (!/FAILED_PRECONDITION|requires an index/i.test(error.message)) throw error;
+        console.log(`::warning title=People nearby beacons weren't cleaned up::Firestore says the query needs its index: publish firestore.indexes.json (the Publish Firestore rules workflow), then it runs from the next night. ${error.message.slice(0, 300)}`);
+      }
     })
     .catch((error) => {
-      console.error(`Cleaning up rounds failed: ${error.message}`);
+      console.error(`Cleaning up failed: ${error.message}`);
       process.exit(1);
     });
 }
