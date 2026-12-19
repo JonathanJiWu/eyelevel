@@ -15,6 +15,9 @@ if (!target || !/^https?:\/\//.test(target)) {
   process.exit(2);
 }
 const base = target.replace(/\/+$/, "");
+
+/** The app's scripts that a page loads, each once. */
+const pageScripts = (page) => [...new Set([...page.matchAll(/src="(\/_expo\/static\/js\/web\/[^"]+\.js)"/g)].map((m) => m[1]))];
 const results = [];
 
 async function check(name, fn, { required = true } = {}) {
@@ -135,19 +138,23 @@ function expect(condition, message) {
   });
 
   await check("Static assets are cached long-term", async () => {
-    const src = (html.match(/src="(\/_expo\/static\/js\/web\/entry-[^"]+\.js)"/) || [])[1];
-    expect(src, "entry script not found in the home page");
-    const response = await get(src);
-    expect(response.status === 200, `${src} returned HTTP ${response.status}`);
-    expect(/immutable|max-age=31536000/.test(response.headers.get("cache-control") || ""), "no long-term cache header");
-    return src.split("/").pop();
+    // Every script the page loads: one entry bundle, or (as the bundler now
+    // splits it) a bundle per page plus shared code. Each name carries a hash
+    // of its contents, so each can be cached for a year.
+    const scripts = pageScripts(html);
+    expect(scripts.length > 0, "no app scripts found in the home page");
+    for (const src of scripts) {
+      const response = await get(src);
+      expect(response.status === 200, `${src} returned HTTP ${response.status}`);
+      expect(/immutable|max-age=31536000/.test(response.headers.get("cache-control") || ""), `no long-term cache header on ${src.split("/").pop()}`);
+    }
+    return `${scripts.length} ${scripts.length === 1 ? "script" : "scripts"}`;
   });
 
   await check(
     "Firebase configuration is in the client bundle (sign-in works)",
     async () => {
-      const scripts = [...html.matchAll(/src="(\/_expo\/static\/js\/web\/[^"]+\.js)"/g)].map((m) => m[1]);
-      for (const src of scripts) {
+      for (const src of pageScripts(html)) {
         const code = await (await get(src)).text();
         if (/\.firebaseapp\.com|firebasestorage\.app|\.web\.app/.test(code)) return "found";
       }

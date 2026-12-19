@@ -113,17 +113,29 @@ describe("shared limit across instances", () => {
     process.env.API_RATE_LIMIT_WINDOW_SECONDS = "60";
   });
 
+  // Windows are clock minutes (fixed windows), so these tests set the clock:
+  // a run that crossed a minute boundary halfway would start a new count.
+  const MIDWAY = Date.UTC(2026, 11, 19, 12, 0, 30);
+
   it("counts requests from every instance in one window", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(MIDWAY);
     for (let i = 0; i < 3; i++) expect((await call("203.0.113.7")).status).toBe(200);
     // A different server instance: its local bucket is fresh, the shared count is not.
     __resetRateLimits();
     for (let i = 0; i < 2; i++) expect((await call("203.0.113.7")).status).toBe(200);
     const limited = await call("203.0.113.7");
     expect(limited.status).toBe(429);
-    const retryAfter = Number(limited.headers.get("retry-after"));
-    expect(retryAfter).toBeGreaterThanOrEqual(1);
-    expect(retryAfter).toBeLessThanOrEqual(60);
+    // Until the window ends, 30 seconds on.
+    expect(Number(limited.headers.get("retry-after"))).toBe(30);
     expect((await call("203.0.113.8")).status).toBe(200);
+  });
+
+  it("starts counting again in the next window", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(MIDWAY);
+    for (let i = 0; i < 5; i++) expect((await call("203.0.113.7")).status).toBe(200);
+    expect((await call("203.0.113.7")).status).toBe(429);
+    clock.mockReturnValue(MIDWAY + 30_000);
+    expect((await call("203.0.113.7")).status).toBe(200);
   });
 
   it("authenticates, and stores only hashed client addresses that expire", async () => {
