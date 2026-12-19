@@ -6,7 +6,7 @@
  * put the app or the browser tab away, or after five minutes.
  */
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, StyleSheet, View } from "react-native";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
@@ -32,19 +32,25 @@ export function Nearby({ onClose }: { onClose: () => void }) {
 
   // Away from the Friends tab, or with the app or browser tab put away, stop looking.
   useFocusEffect(useCallback(() => () => stop(), [stop]));
+  const step = useRef(status.step);
   useEffect(() => {
+    step.current = status.step;
+  }, [status.step]);
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      if (typeof document === "undefined") return;
+      const onVisibility = () => {
+        if (document.visibilityState === "hidden") stop();
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => document.removeEventListener("visibilitychange", onVisibility);
+    }
+    // Only once looking: Android's location permission dialog sends the app
+    // to the background for a moment while it's finding where you are.
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") stop();
+      if (state === "background" && step.current === "looking") stop();
     });
-    if (Platform.OS !== "web" || typeof document === "undefined") return () => subscription.remove();
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") stop();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      subscription.remove();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    return () => subscription.remove();
   }, [stop]);
 
   return (
