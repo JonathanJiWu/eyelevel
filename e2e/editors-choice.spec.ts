@@ -20,7 +20,7 @@ test.describe("Editor’s Choice on Discover", () => {
       await held;
       await route.continue();
     });
-    await page.goto("/");
+    await page.goto("/?view=grid");
     const firstFilm = page.locator('[data-testid="movie-grid"] [data-testid^="movie-card-"]').first();
     await expect(firstFilm).toBeVisible();
     await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
@@ -60,7 +60,7 @@ test.describe("Editor’s Choice on Discover", () => {
   test("on a phone, two lists one above the other, without sideways scrolling", async ({ browser }) => {
     const context = await browser.newContext({ ...devices["Pixel 7"] });
     const page = patchPage(await context.newPage());
-    await page.goto("/");
+    await page.goto("/?view=grid");
     const picks = page.getByTestId("editors-choice-picks");
     await expect(picks.locator('[data-testid^="editors-choice-pick-"]')).toHaveCount(2);
     const [a, b] = await Promise.all(FIRST_THREE.slice(0, 2).map((slug) => box(page, `editors-choice-pick-${slug}`)));

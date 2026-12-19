@@ -22,6 +22,9 @@ interface Swipe {
 /** The swipes kept for taking back. */
 const UNDO_DEPTH = 20;
 
+/** Discover's swipes (see useExplore). */
+export type Explore = ReturnType<typeof useExplore>;
+
 export function useExplore() {
   const { user } = useAuth();
   const library = useLibrary();
@@ -54,6 +57,14 @@ export function useExplore() {
     };
   }, []);
 
+  // Kept on this device as they change (once loaded, so the stored ones aren't overwritten first).
+  useEffect(() => {
+    if (loaded) void saveDiscarded(discarded);
+  }, [loaded, discarded]);
+  useEffect(() => {
+    if (loaded) void savePending(pending);
+  }, [loaded, pending]);
+
   const discardedIds = useMemo(() => new Set(discarded), [discarded]);
   const pendingIds = useMemo(() => new Set(pending.map((m) => m.movieId)), [pending]);
   const isDecided = useCallback(
@@ -77,11 +88,7 @@ export function useExplore() {
     (movie: MovieSnapshot) => {
       mark(movie.movieId, true);
       if (!user) {
-        setPending((current) => {
-          const next = [...current.filter((m) => m.movieId !== movie.movieId), movie];
-          void savePending(next);
-          return next;
-        });
+        setPending((current) => [...current.filter((m) => m.movieId !== movie.movieId), movie]);
         remember({ movie, liked: true });
         return;
       }
@@ -100,11 +107,7 @@ export function useExplore() {
 
   const pass = useCallback((movie: MovieSnapshot) => {
     mark(movie.movieId, false);
-    setDiscarded((current) => {
-      const next = [...current.filter((id) => id !== movie.movieId), movie.movieId];
-      void saveDiscarded(next);
-      return next;
-    });
+    setDiscarded((current) => [...current.filter((id) => id !== movie.movieId), movie.movieId]);
     remember({ movie, liked: false });
   }, []);
 
@@ -116,11 +119,7 @@ export function useExplore() {
     const { movie } = last;
     mark(movie.movieId, null);
     if (!last.liked) {
-      setDiscarded((current) => {
-        const next = current.filter((id) => id !== movie.movieId);
-        void saveDiscarded(next);
-        return next;
-      });
+      setDiscarded((current) => current.filter((id) => id !== movie.movieId));
     } else if (last.saved) {
       const saved = last.saved;
       void inTurn(movie.movieId, async () => {
@@ -128,18 +127,13 @@ export function useExplore() {
         if (listId) await library.removeFromList(movie, listId);
       }).catch(() => toast("Couldn't take it off your watchlist.", { type: "error" }));
     } else {
-      setPending((current) => {
-        const next = current.filter((m) => m.movieId !== movie.movieId);
-        void savePending(next);
-        return next;
-      });
+      setPending((current) => current.filter((m) => m.movieId !== movie.movieId));
     }
   }, [history, library, toast, inTurn]);
 
   /** Shows the films you swiped left on again (this device forgets them). */
   const restoreDiscarded = useCallback(() => {
     setDiscarded([]);
-    void saveDiscarded([]);
     setSwiped((current) => new Map([...current].filter(([, liked]) => liked !== false)));
     setHistory((current) => current.filter((swipe) => swipe.liked));
   }, []);
@@ -169,12 +163,8 @@ export function useExplore() {
           }
         }
       }
-      // Films swiped right meanwhile (signed in, they're saved straight away) aren't lost.
-      setPending((current) => {
-        const next = [...left, ...current.filter((m) => !movies.some((done) => done.movieId === m.movieId))];
-        void savePending(next);
-        return next;
-      });
+      // Any swiped right meanwhile (signed out again) wait for next time too.
+      setPending((current) => [...left, ...current.filter((m) => !movies.some((done) => done.movieId === m.movieId))]);
       if (added) toast(`Saved the ${added === 1 ? "film" : `${added} films`} you swiped right on to ${list || "your watchlist"}`);
     })();
   }, [uid, library, pending, toast]);

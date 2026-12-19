@@ -7,7 +7,7 @@ const card = (page: import("@playwright/test").Page, title: string) =>
 test.describe("cinephile filters", () => {
   test("lenses apply curated filters in one tap, and toggle off", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("lens-neo-noir").click();
     await expect(page.getByRole("heading", { name: "Neo-noir" })).toBeVisible();
     await expect(page).toHaveURL(/keywords=207268/);
@@ -22,7 +22,7 @@ test.describe("cinephile filters", () => {
 
   test("filmography by role, excluded genres, labels that survive a reload", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
     await sheet.getByTestId("people-search").fill("nolan");
@@ -79,7 +79,7 @@ test.describe("cinephile filters", () => {
   });
 
   test("country of origin, themes and studios from the filter sheet", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
     await sheet.getByTestId("country-KR").click();

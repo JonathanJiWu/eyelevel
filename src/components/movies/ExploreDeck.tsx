@@ -14,7 +14,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/src/components/ui/States";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { snapshotFromMovie } from "@/src/data/library";
-import { useExplore } from "@/src/hooks/useExplore";
+import type { Explore } from "@/src/hooks/useExplore";
 import type { MovieFeed } from "@/src/hooks/useMovieFeed";
 import type { RoundFilm } from "@/src/lib/swipe";
 import { spacing } from "@/src/theme/colors";
@@ -28,6 +28,8 @@ const LOW_WATER = 8;
 const MAX_MISSES = 5;
 
 interface Props {
+  /** The swipes so far (Discover keeps them, so films swiped right signed out are saved on sign-in, even from the grid). */
+  explore: Explore;
   feed: MovieFeed;
   /** The films so far (none until the page has hydrated). */
   movies: MovieSummary[];
@@ -63,9 +65,8 @@ function toFilm(movie: MovieSummary, genreName: (id: number) => string | undefin
   };
 }
 
-export function ExploreDeck({ feed, movies, ready, width, maxHeight, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
+export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
   const router = useRouter();
-  const explore = useExplore();
   const { defaultList } = useLibrary();
   const { genreName } = useReferenceData();
   const fine = useFinePointer();

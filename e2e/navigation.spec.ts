@@ -2,6 +2,7 @@ import { expect, register, signedOutHeader, test, toast, trackErrors, uniqueUser
 
 const INCEPTION = 27205;
 const HOME = /:\d+\/$/;
+const GRID = /:\d+\/\?view=grid$/;
 
 /** The page is Discover with exactly these filters in its address. */
 const discoverWith = (params: Record<string, string>) => (url: URL) =>
@@ -22,15 +23,21 @@ test("the logo opens Discover from any page and starts it over", async ({ page }
   await page.goto("/friends");
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
 
-  // From a movie opened from Discover.
-  await visible(page.getByTestId(/^movie-card-\d+$/)).first().getByRole("link").click();
+  // From a movie opened from Discover's cards, and from its grid.
+  await visible(page.getByTestId("swipe-details")).click();
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(visible(page.getByTestId("movie-title"))).toBeVisible();
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
+  await visible(page.getByTestId("discover-view-grid")).click();
+  await visible(page.getByTestId(/^movie-card-\d+$/)).first().getByRole("link").click();
+  await expect(page).toHaveURL(/\/movie\/\d+$/);
+  await visible(page.getByTestId("header-home")).click();
+  await expect(page).toHaveURL(HOME);
+  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -39,7 +46,7 @@ test("a page opened from a link shows the logo, and Back returns to it", async (
   await expect(visible(page.getByTestId("movie-title"))).toHaveText("Inception");
   await visible(page.getByTestId("header-home")).click();
   await expect(page).toHaveURL(HOME);
-  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  await expect(visible(page.getByTestId("swipe-card"))).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/movie/${INCEPTION}$`));
   await expect(visible(page.getByTestId("movie-title"))).toHaveText("Inception");
@@ -81,15 +88,15 @@ test("the avatar opens your profile from every page; profile stats open their ta
   expect(errors).toEqual([]);
 });
 
-test("tapping Discover again scrolls back to the top", async ({ page }) => {
-  await page.goto("/");
+test("during a search, tapping Discover again scrolls back to the top (otherwise it switches cards and grid)", async ({ page }) => {
+  await page.goto("/?q=the");
   const grid = visible(page.getByTestId("movie-grid"));
   await expect(visible(page.getByTestId(/^movie-card-\d+$/)).first()).toBeVisible();
   await wheel(page, grid, 2000);
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
   await visible(page.getByTestId("tab-discover")).click();
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(0);
-  await expect(page).toHaveURL(HOME);
+  await expect(page).toHaveURL(/\/\?q=the$/);
 });
 
 test("a movie's year, age rating, language, country and genres open Discover filtered to match", async ({ page }) => {
@@ -110,7 +117,7 @@ test("a movie's year, age rating, language, country and genres open Discover fil
   ];
   for (const { testId, params, shows } of cases) {
     const link = visible(page.getByTestId(testId));
-    await expect(link).toHaveAttribute("href", `/?${new URLSearchParams(params)}`);
+    await expect(link).toHaveAttribute("href", `/?${new URLSearchParams({ ...params, view: "grid" })}`);
     await link.click();
     await expect(page, testId).toHaveURL(discoverWith(params));
     if (shows.chip) await expect(visible(page.getByTestId("active-filters"))).toContainText(shows.chip);
@@ -122,14 +129,14 @@ test("a movie's year, age rating, language, country and genres open Discover fil
   }
 
   // Credits, studios and cast are real links too.
-  await expect(visible(page.getByTestId("credit-director-525"))).toHaveAttribute("href", "/?people=525-director");
-  await expect(visible(page.getByTestId("movie-studio-174"))).toHaveAttribute("href", "/?companies=174");
-  await expect(visible(page.getByTestId("cast-6193"))).toHaveAttribute("href", "/?people=6193-cast");
+  await expect(visible(page.getByTestId("credit-director-525"))).toHaveAttribute("href", "/?people=525-director&view=grid");
+  await expect(visible(page.getByTestId("movie-studio-174"))).toHaveAttribute("href", "/?companies=174&view=grid");
+  await expect(visible(page.getByTestId("cast-6193"))).toHaveAttribute("href", "/?people=6193-cast&view=grid");
   expect(errors).toEqual([]);
 });
 
 test("Discover doesn't jump while Editor's Choice loads, so clicks land where they're aimed", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?view=grid");
   const first = visible(page.getByTestId(/^movie-card-\d+$/)).first();
   await expect(first).toBeVisible();
   const { y } = (await first.boundingBox())!;
@@ -153,7 +160,7 @@ test("the films appear once, in their final columns, so no card is swapped out f
       for (const mutation of mutations) cards.removed += Array.from(mutation.removedNodes).filter(isCard).length;
     }).observe(document, { childList: true, subtree: true });
   });
-  await page.goto("/");
+  await page.goto("/?view=grid");
   const first = visible(page.getByTestId(/^movie-card-\d+$/)).first();
   await expect(first).toBeVisible();
   await page.waitForTimeout(1_500);
@@ -197,7 +204,7 @@ test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens 
       true,
     );
   });
-  await page.goto("/");
+  await page.goto("/?view=grid");
   // Click once the films and the lists above them have loaded, as a person would.
   await expect(visible(page.getByTestId("result-count"))).toBeVisible();
   await expect(page.getByTestId("editors-choice-picks")).toBeVisible();
@@ -222,7 +229,7 @@ test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens 
     .filter(([targetId]) => targetId !== self.targetId)
     .map(([, tab]) => `${tab.url || "(blank)"}${tab.browserContextId === self.browserContextId ? "" : " in another browser context"}`);
   expect(opened, `No tab opened at /movie/${id}. Clicks: ${clicks.join("; ") || "none reached the page"}. Other tabs: ${otherTabs.join(", ") || "none"}.`).toBeTruthy();
-  await expect(page).toHaveURL(HOME);
+  await expect(page).toHaveURL(GRID);
   const tab = await reported;
   if (tab) {
     await tab.close();

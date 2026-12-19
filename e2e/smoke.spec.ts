@@ -1,13 +1,16 @@
 import { DEVELOPER_LINKS, TIP_URL } from "../src/lib/links";
 import { expect, patchPage, phoneOptions, test, trackCspViolations, trackErrors, visible } from "./helpers";
 
-test("home page renders popular movies without console errors", async ({ page }) => {
+test("home page opens on popular films to swipe, with the grid a tap away, without console errors", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Now showing" })).toBeVisible();
-  await expect(page.getByTestId("movie-grid").getByTestId(/^movie-card-/).first()).toBeVisible();
+  await expect(visible(page.getByTestId("swipe-card")).getByTestId("swipe-card-title")).not.toBeEmpty();
+  await expect(visible(page.getByTestId("swipe-like"))).toBeEnabled();
   await expect(visible(page.getByTestId("header-sign-in"))).toBeVisible();
   await page.screenshot({ path: "test-results/smoke-home.png" });
+  await page.getByTestId("discover-view-grid").click();
+  await expect(page.getByRole("heading", { name: "Now showing" })).toBeVisible();
+  await expect(page.getByTestId("movie-grid").getByTestId(/^movie-card-/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

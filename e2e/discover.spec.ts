@@ -10,7 +10,7 @@ test.describe("discovery", () => {
     page.on("request", (r) => {
       if (r.url().includes("/api/movies/search")) searches.push(new URL(r.url()).searchParams.get("q") ?? "");
     });
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await expect(page.getByRole("heading", { name: "Now showing" })).toBeVisible();
 
     await page.getByTestId("search-input").pressSequentially("godfath", { delay: 60 });
@@ -40,7 +40,7 @@ test.describe("discovery", () => {
   });
 
   test("filters combine, persist in the URL across reloads and can be reset", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
     await sheet.getByTestId("genre-16").click();
@@ -81,7 +81,7 @@ test.describe("discovery", () => {
 
   test("several languages, decades or age ratings find films matching any of them", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
     // English, Japanese or Chinese (Mandarin) comedies.
@@ -140,7 +140,7 @@ test.describe("discovery", () => {
   test("runtime and age rating filters also apply to text search", async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto("/");
-    await page.getByTestId("search-input").fill("matrix");
+    await page.getByTestId("search-input").fill("matrix"); // a search lists its results as a grid
     await expect(card(page, "The Matrix")).toBeVisible();
 
     // Both Matrix films run under 151 minutes.
@@ -182,7 +182,7 @@ test.describe("discovery", () => {
   });
 
   test("infinite scroll loads further pages without duplicates", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=grid");
     const cards = page.getByTestId("movie-grid").getByTestId(/^movie-card-/);
     await expect(cards.first()).toBeVisible();
     // Without scrolling, at most the next page is prefetched (when the end of
@@ -205,7 +205,7 @@ test.describe("discovery", () => {
   test("tall screens keep loading until the viewport is filled", async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 2600 } });
     const page = patchPage(await context.newPage());
-    await page.goto("/");
+    await page.goto("/?view=grid");
     const cards = page.getByTestId("movie-grid").getByTestId(/^movie-card-/);
     await expect(cards.first()).toBeVisible();
     // No scrolling: the first page (3 rows) doesn't fill 2600px, so more load automatically.
@@ -217,7 +217,7 @@ test.describe("discovery", () => {
     await page.route("**/api/movies/discover**", (route) =>
       route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "upstream_unavailable", message: "The movie database is having problems right now." } }) }),
     );
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await expect(page.getByText("The movie database is having problems right now.")).toBeVisible();
     await page.unroute("**/api/movies/discover**");
     await page.getByRole("button", { name: "Try again" }).click();

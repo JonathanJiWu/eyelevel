@@ -49,7 +49,7 @@ test.describe("where to watch", () => {
     await expect(page.getByTestId("watch-not-mine")).toBeVisible();
 
     // One tap in Discover: only films streaming on my services.
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("toggle-my-services").click();
     await expect(page).toHaveURL(new RegExp(`providers=${CRITERION}`));
     await expect(page).toHaveURL(/watchRegion=US/);

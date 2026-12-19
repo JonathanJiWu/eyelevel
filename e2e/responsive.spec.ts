@@ -42,7 +42,7 @@ test("on phones the top bars slide away while scrolling down and come back on th
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = patchPage(await context.newPage());
   const errors = trackErrors(page);
-  await page.goto("/");
+  await page.goto("/?view=grid");
   const grid = page.getByTestId("movie-grid");
   await expect(grid.getByTestId(/^movie-card-/).first()).toBeVisible();
   const search = page.getByTestId("search-input");
@@ -113,7 +113,7 @@ test("on phones the top bars slide away while scrolling down and come back on th
 test("bigger screens keep their top bars while scrolling", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = patchPage(await context.newPage());
-  await page.goto("/");
+  await page.goto("/?view=grid");
   const grid = page.getByTestId("movie-grid");
   await expect(grid.getByTestId(/^movie-card-/).first()).toBeVisible();
   await wheel(page, grid, 900);
@@ -131,7 +131,7 @@ test("on phones, pages opened from the tabs hide their header while scrolling do
   const errors = trackErrors(page);
   // A watchlist long enough to scroll: quick-add the first films on Discover.
   await register(page, uniqueUser("bars"));
-  await page.goto("/");
+  await page.goto("/?view=grid");
   const adds = page.getByTestId("movie-grid").getByTestId(/^quick-add-/);
   for (let i = 0; i < 12; i++) {
     await adds.nth(i).click();

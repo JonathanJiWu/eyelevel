@@ -282,7 +282,7 @@ test.describe("editor's choice", () => {
 
     let builtInLenses: string[] = [];
     await test.step("without a programme, Discover shows the built-in heading, lenses and lists", async () => {
-      await guest.goto("/");
+      await guest.goto("/?view=grid");
       await expect(guest.getByTestId("discover-title")).toHaveText("Now showing");
       await expect(guest.getByTestId("discover-eyebrow")).toHaveText("Tonight’s programme");
       await expect(guest.getByTestId("lens-hidden-gems")).toBeVisible();
@@ -380,7 +380,7 @@ test.describe("editor's choice", () => {
     });
 
     await test.step("everyone sees the programme on Discover and the shelf", async () => {
-      await guest.goto("/");
+      await guest.goto("/?view=grid");
       await expect(guest.getByTestId("discover-title")).toHaveText("Cold War nights");
       await expect(guest.getByTestId("discover-eyebrow")).toHaveText("This week");
       await expect(guest.getByTestId("discover-note")).toHaveText("Spies, walls and bombs, all week.");
@@ -429,7 +429,7 @@ test.describe("editor's choice", () => {
       await page.getByTestId("unpublish-programme").click();
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page.getByTestId("programme-status")).toHaveText("Draft");
-      await guest.goto("/");
+      await guest.goto("/?view=grid");
       await expect(guest.getByTestId("discover-title")).toHaveText("Now showing");
       await expect(guest.getByTestId("lens-slow-burn")).toBeVisible();
       expect(await lensIds(guest)).toEqual(builtInLenses);

@@ -7,7 +7,7 @@ test.describe("lenses", () => {
   test("with a mouse, arrows scroll the lens row a page at a time and hide at its ends", async ({ page }) => {
     const errors = trackErrors(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
     const row = page.getByTestId("lenses");
     const back = page.getByTestId("lenses-back");
@@ -54,7 +54,7 @@ test.describe("lenses", () => {
       await held;
       await route.continue();
     });
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await expect(grid(page).locator('[data-testid^="movie-card-"]').first()).toBeVisible();
     await expect(page.getByTestId("lenses-loading")).toBeVisible();
     // How far below the top of the lens row the first film is, measured in one
@@ -75,7 +75,7 @@ test.describe("lenses", () => {
   test("phones swipe the lens row instead: no arrows", async ({ browser }) => {
     const context = await browser.newContext({ ...devices["Pixel 7"] });
     const page = patchPage(await context.newPage());
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
     expect(await page.evaluate(() => matchMedia("(any-hover: hover) and (any-pointer: fine)").matches)).toBe(false);
     await expect(page.getByTestId("lenses-forward")).toHaveCount(0);
@@ -85,7 +85,7 @@ test.describe("lenses", () => {
 
   test("hand-picked lists are Editor’s Choice lists, not lenses or filters", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await expect(page.getByTestId("lens-hidden-gems")).toBeVisible();
     await expect(page.getByTestId("lens-internet-hated-it")).toHaveCount(1);
     await expect(page.getByTestId("lens-so-bad-its-good")).toHaveCount(0);
@@ -102,7 +102,7 @@ test.describe("lenses", () => {
 
   test("“The internet hated it” finds well-known films voters scored 4.5 or less", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/");
+    await page.goto("/?view=grid");
     await page.getByTestId("lens-internet-hated-it").click();
     await expect(page.getByRole("heading", { name: "The internet hated it" })).toBeVisible();
     const chips = page.getByTestId("active-filters");

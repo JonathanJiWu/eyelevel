@@ -25,6 +25,7 @@ import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useCurated } from "@/src/hooks/useCurated";
+import { useExplore } from "@/src/hooks/useExplore";
 import { useFilterLabels } from "@/src/hooks/useFilterLabels";
 import { useMovieFeed } from "@/src/hooks/useMovieFeed";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
@@ -83,6 +84,7 @@ export default function DiscoverScreen() {
   const lensesLoading = !programme.ready || (!published && curated.loading);
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
+  const explore = useExplore();
 
   // Initial state is always the defaults so the statically rendered HTML and
   // the first client render match; URL params are applied right after mount.
@@ -356,6 +358,7 @@ export default function DiscoverScreen() {
         {isPhone ? null : <DiscoverHeading eyebrow={eyebrow} title={title} pending={atHome && !programme.ready} compact />}
       </View>
       <ExploreDeck
+        explore={explore}
         feed={feed}
         movies={movies}
         ready={hydrated}
@@ -532,7 +535,7 @@ function ViewSwitch({ value, onChange }: { value: DiscoverView; onChange: (view:
           <Pressable
             key={option.value}
             accessibilityRole="radio"
-            accessibilityState={{ checked: active }}
+            aria-checked={active}
             accessibilityLabel={option.label}
             onPress={() => onChange(option.value)}
             testID={`discover-view-${option.value}`}
