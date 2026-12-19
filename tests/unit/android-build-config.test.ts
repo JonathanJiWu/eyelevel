@@ -57,6 +57,15 @@ describe("Android build configuration", () => {
     expect(resolveConfig({}, "p").missing).toContain("EXPO_PUBLIC_API_BASE_URL");
   });
 
+  test("Google sign-in in the app is optional, and its client ID must look like one", () => {
+    const site = { EXPO_PUBLIC_API_BASE_URL: "https://example.app" };
+    expect(resolveConfig(site, "p").problems).toEqual([]);
+    expect(resolveConfig({ ...site, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "123456789012-abc123def456.apps.googleusercontent.com" }, "p").problems).toEqual([]);
+    expect(resolveConfig({ ...site, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "GOCSPX-not-a-client-id" }, "p").problems).toEqual([
+      expect.stringContaining("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID doesn't look like a Google OAuth client ID"),
+    ]);
+  });
+
   const answer = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 
   test("a key the app can use gets 'invalid token' back for a made-up token", async () => {

@@ -76,6 +76,8 @@ jobs:
       EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
       EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
       EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      # Google sign-in in the app (DEPLOYMENT.md, "Google sign-in in the Android app"). Without it the app offers email and password only.
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -177,6 +179,7 @@ jobs:
       - name: Write the release notes
         env:
           CERT_SHA256: ${{ steps.sign.outputs.cert_sha256 }}
+          CERT_SHA1: ${{ steps.sign.outputs.cert_sha1 }}
         run: |
           cat > notes.md <<EOF
           Download **eyelevel-$VERSION-arm64.apk** below on your Android phone and open it. Android asks once to allow installs from your browser or Files app.
@@ -187,7 +190,7 @@ jobs:
 
           Changes: https://github.com/$GH_REPO/commits/$TAG
           EOF
-          echo "Signed with the release key: certificate SHA-256 \`$CERT_SHA256\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Signed with the release key: certificate SHA-256 \`$CERT_SHA256\`, SHA-1 \`$CERT_SHA1\` (the one Google sign-in's Android OAuth client asks for)" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish
         run: |
           apk="eyelevel-$VERSION-arm64.apk"

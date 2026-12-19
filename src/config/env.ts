@@ -56,6 +56,15 @@ export function parseSignInProviders(value: string | undefined): SignInProvider[
 
 export const signInProviders = parseSignInProviders(process.env.EXPO_PUBLIC_SIGN_IN_PROVIDERS);
 
+/**
+ * Google sign-in in the Android app: the OAuth web client ID of the Firebase
+ * project's Google provider (Firebase console → Authentication → Sign-in
+ * method → Google → Web SDK configuration). It's public, like the rest of the
+ * Firebase config. Without it the app offers email and password only; the
+ * website doesn't need it. See DEPLOYMENT.md, "Google sign-in in the Android app".
+ */
+export const googleWebClientId = (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "").trim();
+
 /** reCAPTCHA v3 site key for Firebase App Check on web (optional). */
 export const appCheckSiteKey = process.env.EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY ?? "";
 /** App Check debug token for local development builds (never set in production). */

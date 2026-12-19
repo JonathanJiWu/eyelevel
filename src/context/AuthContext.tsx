@@ -14,6 +14,7 @@
 import {
   EmailAuthProvider,
   GithubAuthProvider,
+  GoogleAuthProvider,
   browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
@@ -27,6 +28,7 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInAnonymously,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -39,7 +41,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { isFirebaseConfigured, type SignInProvider } from "@/src/config/env";
+import { googleWebClientId, isFirebaseConfigured, type SignInProvider } from "@/src/config/env";
 import { deleteUserData } from "@/src/data/account";
 import { setFindable as saveFindable, syncFindKeys } from "@/src/data/findFriends";
 import { sendFriendRequest } from "@/src/data/friends";
@@ -58,6 +60,7 @@ import { DEFAULT_PREFERENCES, DEFAULT_PRIVACY, SCHEMA_VERSION, type Preferences,
 import { authProvider, credentialFromError, linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { ownFindKeys, type FindKey } from "@/src/lib/findKeys";
+import { googleIdToken, googleSignOut } from "@/src/lib/googleSignIn";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { sanitizeText } from "@/src/lib/validation";
 
@@ -419,10 +422,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithProvider = useCallback(
     async (provider: SignInProvider, options?: { findable?: boolean }): Promise<SignInResult> => {
-      if (Platform.OS !== "web") throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
+      // In the apps, only Google, with Google's own sign-in screen.
+      const native = Platform.OS !== "web";
+      if (native && !(provider === "google" && googleWebClientId)) throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
       const { auth } = getFirebase();
       providerFindable.current = options?.findable;
       try {
+        if (native) {
+          const idToken = await googleIdToken(googleWebClientId);
+          if (!idToken) throw Object.assign(new Error("Google sign-in was cancelled."), { code: "auth/cancelled-popup-request" });
+          const credential = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+          return { linked: await connectPendingLink(credential.user) };
+        }
         // Auth has no default popup resolver when every sign-in provider is
         // off (see src/lib/firebaseAuth.ts), so popup calls pass one.
         const credential = await signInWithPopup(auth, authProvider(provider), browserPopupRedirectResolver);
@@ -444,6 +455,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     pendingLink.current = null;
     providerFindable.current = undefined;
     await firebaseSignOut(auth);
+    await googleSignOut();
     clearProfileCache();
   }, []);
 

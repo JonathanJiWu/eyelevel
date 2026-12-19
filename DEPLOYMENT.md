@@ -266,6 +266,7 @@ Then check by hand what needs a person (and email):
 | `PORT`, `EXPO_DIST_DIR`, `TRUST_PROXY_HOPS` | `server/index.js` | no | Node server settings |
 | `EXPO_PUBLIC_FIREBASE_*` (6 values) | build time | yes | Firebase web config |
 | `EXPO_PUBLIC_SIGN_IN_PROVIDERS` | build time | no | Sign-in options on the web besides email: comma-separated `google`, `github`, `facebook`. Default `google`; `none` for email only. Each must be enabled in Firebase ([1.5](#15-turn-on-github-and-facebook-sign-in)) |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | build time | no | Google sign-in in the Android app: the Firebase project's OAuth web client ID, as a GitHub Actions variable ([Google sign-in in the Android app](#google-sign-in-in-the-android-app)). The website doesn't use it |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` | build time | no | Firebase App Check on the web (reCAPTCHA v3 site key) |
 | `EXPO_PUBLIC_FIREBASE_APPCHECK_DEBUG_TOKEN` | build time | no | App Check debug token (local development only) |
 | `EXPO_PUBLIC_API_BASE_URL` | build time (native only) | for iOS/Android | Deployed site URL serving `/api` |
@@ -398,6 +399,21 @@ Only the release job can read these secrets, and only for `master` or a version 
    Alternatives: *Actions → Android build → Run workflow* on `master` with **Publish a GitHub release** ticked, or publish a release on GitHub (*Releases → Draft a new release*) with the new tag `v1.2.0`: the APK is attached to it once built.
 
 About ten minutes later the release is published with `eyelevel-1.2.0-arm64.apk` attached. A tag that doesn't match `app.json` stops the release.
+
+### Google sign-in in the Android app
+
+The website's Google sign-in opens a popup, which can't open inside an app. So the app uses Google's own sign-in screen, which hands Firebase a token for your project. Until it's set up, the app offers email and password only. Setup, once:
+
+1. **Register the app with Google.** In the [Google Cloud console](https://console.cloud.google.com/apis/credentials?project=eyelevel-2025), go to *APIs & Services → Credentials*. Choose *Create credentials → OAuth client ID*, application type **Android**, then enter:
+   - **Package name:** `io.github.jonathanjiwu.eyelevel`
+   - **SHA-1 certificate fingerprint:** your release key's. It's `3A:06:89:20:DB:44:F2:95:67:C5:6A:21:0B:19:19:8D:67:EC:D7:F7` for the key releases have used since 1.1.1; each release's build summary also prints it.
+
+   Then *Create*. There's nothing to copy from this one: Google checks the app against it.
+2. **Copy your web client ID.** In the Firebase console: *Authentication → Sign-in method → Google → Web SDK configuration → Web client ID*. It ends in `.apps.googleusercontent.com`, and it's public, like the rest of the Firebase config.
+3. **Give it to the Android build.** On GitHub: *Settings → Secrets and variables → Actions → Variables → New repository variable*, named `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, with the web client ID as its value.
+4. **Release a new version.** The next build shows *Continue with Google* on the app's sign-in and sign-up pages. The build summary says whether it found the variable, and a value that isn't a client ID stops a release.
+
+If Google sign-in in the app says it isn't set up for this version, the package name or SHA-1 in step 1 doesn't match the installed app. (An iOS app would also need an iOS OAuth client and its URL scheme; there isn't one yet.)
 
 **Build locally:** Android needs JDK 17+ and the Android SDK; iOS needs macOS with Xcode and CocoaPods.
 

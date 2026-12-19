@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { signInProviders, type SignInProvider } from "@/src/config/env";
+import { googleWebClientId, signInProviders, type SignInProvider } from "@/src/config/env";
 import { useAuth } from "@/src/context/AuthContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -13,7 +13,8 @@ import { spacing } from "@/src/theme/colors";
 
 /**
  * "Continue with Google / GitHub / Facebook" for the sign-in and sign-up pages
- * (web only; which ones comes from EXPO_PUBLIC_SIGN_IN_PROVIDERS). Signing in
+ * (on the web, which ones comes from EXPO_PUBLIC_SIGN_IN_PROVIDERS; in the
+ * apps, Google once EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is set). Signing in
  * creates the eyelevel account on first use, then returns to `redirect`. The
  * page keeps its own form in step through `onBusyChange` and shows errors from
  * `onError`.
@@ -37,7 +38,9 @@ export function SocialSignIn({
   const { toast } = useFeedback();
   const { configured, signInWithProvider } = useAuth();
   const [busy, setBusy] = useState<SignInProvider | null>(null);
-  if (!signInProviders.length || Platform.OS !== "web") return null;
+  // The apps offer Google (with Google's own sign-in screen) once it's set up for them.
+  const providers: SignInProvider[] = Platform.OS === "web" ? signInProviders : googleWebClientId ? ["google"] : [];
+  if (!providers.length) return null;
 
   const start = async (provider: SignInProvider) => {
     setBusy(provider);
@@ -61,7 +64,7 @@ export function SocialSignIn({
         <AppText variant="caption">or</AppText>
         <View style={[styles.rule, { backgroundColor: colors.border }]} />
       </View>
-      {signInProviders.map((provider) => (
+      {providers.map((provider) => (
         <Button
           key={provider}
           title={`Continue with ${PROVIDER_LABELS[provider]}`}

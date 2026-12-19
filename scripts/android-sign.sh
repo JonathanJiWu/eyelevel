@@ -75,6 +75,8 @@ if ! certs=$("$tools/apksigner" verify --print-certs "$out"); then
 fi
 subject=$(sed -n 's/^.*certificate DN: //p' <<< "$certs" | sort -u)
 digest=$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
+# Google sign-in's Android OAuth client asks for the SHA-1 (DEPLOYMENT.md).
+sha1=$(sed -n 's/^.*certificate SHA-1 digest: //p' <<< "$certs" | sort -u | sed 's/../&:/g; s/:$//' | tr 'a-f' 'A-F')
 if [ -z "$digest" ] || [ "$(wc -l <<< "$digest")" -ne 1 ]; then
   fail "Expected exactly one signer. apksigner reported: $certs"
 fi
@@ -89,6 +91,8 @@ fi
 
 echo "Signed by: $subject"
 echo "Certificate SHA-256: $digest"
+echo "Certificate SHA-1: $sha1"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "cert_sha256=$digest" >> "$GITHUB_OUTPUT"
+  echo "cert_sha1=$sha1" >> "$GITHUB_OUTPUT"
 fi

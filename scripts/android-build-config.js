@@ -30,7 +30,11 @@ const OPTIONAL = {
   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: "Firebase auth domain",
   EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: "Firebase storage bucket",
   EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "Firebase messaging sender ID",
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "Google sign-in (web client ID)",
 };
+
+/** An OAuth client ID as Google writes it: 1234567890-abc123.apps.googleusercontent.com. */
+const GOOGLE_CLIENT_ID = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 
 /** Android's version code for a version like 1.2.3: 10203. Minor and patch go up to 99. */
 function versionCode(version) {
@@ -61,6 +65,12 @@ function resolveConfig(env, firebasercProject) {
   const problems = [];
   const site = value("EXPO_PUBLIC_API_BASE_URL");
   if (site && !/^https:\/\/[^/\s]+/.test(site)) problems.push(`EXPO_PUBLIC_API_BASE_URL must be an https:// address (it is "${site}").`);
+  const google = value("EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID").trim();
+  if (google && !GOOGLE_CLIENT_ID.test(google)) {
+    problems.push(
+      "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID doesn't look like a Google OAuth client ID (1234567890-abc….apps.googleusercontent.com). Copy the Web client ID from Firebase → Authentication → Sign-in method → Google.",
+    );
+  }
   return { derived, missing, problems, value };
 }
 
