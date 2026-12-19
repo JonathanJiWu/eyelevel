@@ -14,6 +14,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
 import { tmdbImage } from "@/src/lib/images";
 import type { RoundFilm } from "@/src/lib/swipe";
+import { addSample, releaseVelocity, swipeOutcome, type DragSample } from "@/src/lib/swipeGesture";
 import { formatRuntime } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -50,6 +51,20 @@ export function swipeArrowRoom(fine: boolean): number {
   return arrow.size + arrow.gap;
 }
 
+type IconName = React.ComponentProps<typeof MaterialIcons>["name"];
+
+/** What the two directions mean in a deck, on its buttons and the stamps a dragged card shows. */
+export interface DeckLabels {
+  like: string;
+  pass: string;
+  likeIcon: IconName;
+  likeStamp: string;
+  passStamp: string;
+}
+
+/** Swipe together's: right is "I'd watch it", left is "Not tonight". */
+const ROUND_LABELS: DeckLabels = { like: "I'd watch it", pass: "Not tonight", likeIcon: "favorite", likeStamp: "YES", passStamp: "PASS" };
+
 interface Props {
   films: RoundFilm[];
   /** The film on top: the first one you haven't swiped. */
@@ -61,9 +76,17 @@ interface Props {
   showKeys?: boolean;
   /** Small arrows beside the card, to click (left: pass, right: like). */
   arrows?: boolean;
+  /** Takes back the last swipe (the deck shows an Undo button, and Ctrl+Z or ⌘Z does it on a computer). */
+  onUndo?: () => void;
+  /** Whether there's a swipe to take back. */
+  canUndo?: boolean;
+  labels?: DeckLabels;
 }
 
-type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width">;
+type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width" | "onUndo" | "canUndo">;
+
+/** When a touch or mouse event happened, in milliseconds. */
+const stamp = (event: GestureResponderEvent) => event.nativeEvent.timestamp || Date.now();
 
 /**
  * The deck's moving parts, made once per deck: where the top card is, and the
@@ -72,20 +95,37 @@ type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width">;
 class Deck {
   readonly position = new Animated.ValueXY();
   private busy = false;
+  /** The drag's latest positions, for how fast it was moving when let go. */
+  private samples: DragSample[] = [];
+  /** The side the last card left by (1 right, -1 left), so an undo brings it back from there. */
+  private lastSide = 0;
+  /** Set while an undo brings a card back: the side it comes in from. */
+  private returning = 0;
   private latest: Latest = { films: [], index: 0, onSwipe: () => undefined, width: 0 };
 
   readonly responder = PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => this.wants(g),
     onMoveShouldSetPanResponderCapture: (_, g) => this.wants(g),
-    onPanResponderMove: (_, g) => this.position.setValue({ x: g.dx, y: g.dy * 0.25 }),
-    onPanResponderRelease: (_, g) => {
-      // Far enough, or a little way out and flicked that way; otherwise it
-      // goes back (dragged out and back to the middle is "not yet").
-      const w = this.latest.width;
-      if (g.dx > w * 0.28 || (g.dx > w * 0.08 && g.vx > 0.6)) this.fling(true);
-      else if (g.dx < -w * 0.28 || (g.dx < -w * 0.08 && g.vx < -0.6)) this.fling(false);
+    onPanResponderGrant: (event, g) => {
+      this.samples = addSample([], stamp(event), g.dx);
+    },
+    onPanResponderMove: (event, g) => {
+      this.samples = addSample(this.samples, stamp(event), g.dx);
+      this.position.setValue({ x: g.dx, y: g.dy * 0.25 });
+    },
+    onPanResponderRelease: (event, g) => {
+      // Far enough, or moving fast enough that way, is a swipe (see
+      // swipeGesture.ts); otherwise it goes back (dragged out and back to the
+      // middle is "not yet").
+      const vx = this.samples.length >= 2 ? releaseVelocity(this.samples, stamp(event)) : g.vx;
+      const outcome = swipeOutcome(g.dx, vx, this.latest.width);
+      if (outcome) this.fling(outcome === "like");
       else this.settle();
     },
+    // Once a card is being dragged it keeps the gesture: on Android the page
+    // would otherwise take it over to scroll, and the card would snap back.
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
     onPanResponderTerminate: () => this.settle(),
   });
 
@@ -93,10 +133,17 @@ class Deck {
     this.latest = latest;
   }
 
-  /** A new card on top starts in the middle (the one before flew off). */
+  /** A new card on top starts in the middle (the one before flew off), or flies back in after an undo. */
   reset() {
-    this.position.setValue({ x: 0, y: 0 });
     this.busy = false;
+    const side = this.returning;
+    this.returning = 0;
+    if (!side) {
+      this.position.setValue({ x: 0, y: 0 });
+      return;
+    }
+    this.position.setValue({ x: side * this.latest.width * 1.3, y: 30 });
+    Animated.spring(this.position, { toValue: { x: 0, y: 0 }, friction: 7, useNativeDriver: false }).start();
   }
 
   /** Throw the top card off to the right (liked) or the left. */
@@ -105,9 +152,18 @@ class Deck {
     const film = films[index];
     if (!film || this.busy) return;
     this.busy = true;
+    this.lastSide = liked ? 1 : -1;
     Animated.timing(this.position, { toValue: { x: (liked ? 1 : -1) * width * 1.6, y: 30 }, duration: 220, useNativeDriver: false }).start(() =>
       onSwipe(film, liked),
     );
+  }
+
+  /** Takes back the last swipe: the card that comes back flies in from the side it left by. */
+  undo() {
+    const { onUndo, canUndo } = this.latest;
+    if (!onUndo || !canUndo || this.busy) return;
+    this.returning = this.lastSide || -1;
+    onUndo();
   }
 
   private settle() {
@@ -120,14 +176,14 @@ class Deck {
   }
 }
 
-export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false, arrows = false }: Props) {
+export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = false, arrows = false, onUndo, canUndo = false, labels = ROUND_LABELS }: Props) {
   const fine = useFinePointer();
   const { colors } = useTheme();
   const [deck] = useState(() => new Deck());
   const current = films[index] ?? null;
 
   useLayoutEffect(() => {
-    deck.update({ films, index, onSwipe, width });
+    deck.update({ films, index, onSwipe, width, onUndo, canUndo });
   });
   useLayoutEffect(() => {
     deck.reset();
@@ -143,6 +199,10 @@ export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = fal
         if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
         if (event.key === "ArrowRight") deck.fling(true);
         else if (event.key === "ArrowLeft") deck.fling(false);
+        else if (event.key.toLowerCase() === "z" && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
+          event.preventDefault();
+          deck.undo();
+        }
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
@@ -187,12 +247,12 @@ export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = fal
               <FilmCard film={current} width={width} height={height} />
               <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampYes, { opacity: yes, borderColor: colors.success }]}>
                 <AppText variant="heading" color={colors.success}>
-                  YES
+                  {labels.likeStamp}
                 </AppText>
               </Animated.View>
               <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampNo, { opacity: no, borderColor: colors.danger }]}>
                 <AppText variant="heading" color={colors.danger}>
-                  PASS
+                  {labels.passStamp}
                 </AppText>
               </Animated.View>
             </Animated.View>
@@ -201,12 +261,18 @@ export function SwipeDeck({ films, index, onSwipe, width, height, showKeys = fal
         {arrows ? <SideArrow side="right" fine={fine} onPress={() => deck.fling(true)} disabled={!current} /> : null}
       </View>
       <View style={styles.buttons}>
-        <SwipeButton icon="close" label="Not tonight" tint={colors.danger} onPress={() => deck.fling(false)} disabled={!current} testID="swipe-pass" />
-        <SwipeButton icon="favorite" label="I'd watch it" tint={colors.success} onPress={() => deck.fling(true)} disabled={!current} testID="swipe-like" />
+        {onUndo ? (
+          <SwipeButton icon="undo" label="Undo the last swipe" tint={colors.textMuted} onPress={() => deck.undo()} disabled={!canUndo} small testID="swipe-undo" />
+        ) : null}
+        <SwipeButton icon="close" label={labels.pass} tint={colors.danger} onPress={() => deck.fling(false)} disabled={!current} testID="swipe-pass" />
+        <SwipeButton icon={labels.likeIcon} label={labels.like} tint={colors.success} onPress={() => deck.fling(true)} disabled={!current} testID="swipe-like" />
+        {/* Keeps the like and pass buttons centred under the card. */}
+        {onUndo ? <View style={styles.smallButton} /> : null}
       </View>
       {WEB && showKeys ? (
         <AppText variant="caption" style={{ textAlign: "center" }}>
           {arrows ? "Drag the card, click the arrows, or use ← and →" : "Drag the card, or use ← and →"}
+          {onUndo ? ". Ctrl+Z or ⌘Z undoes" : ""}
         </AppText>
       ) : null}
     </View>
@@ -339,13 +405,16 @@ function SwipeButton({
   tint,
   onPress,
   disabled,
+  small = false,
   testID,
 }: {
-  icon: React.ComponentProps<typeof MaterialIcons>["name"];
+  icon: IconName;
   label: string;
   tint: string;
   onPress: () => void;
   disabled: boolean;
+  /** The undo button: smaller than like and pass. */
+  small?: boolean;
   testID: string;
 }) {
   const { colors } = useTheme();
@@ -357,11 +426,11 @@ function SwipeButton({
       accessibilityLabel={label}
       testID={testID}
       style={({ hovered, pressed }: Hover) => [
-        styles.button,
+        small ? [styles.button, styles.smallButton] : styles.button,
         { backgroundColor: colors.surface, borderColor: hovered ? tint : colors.border, opacity: disabled ? 0.4 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
       ]}
     >
-      <MaterialIcons name={icon} size={30} color={tint} />
+      <MaterialIcons name={icon} size={small ? 22 : 30} color={tint} />
     </Pressable>
   );
 }
@@ -373,8 +442,9 @@ const styles = StyleSheet.create({
   stamp: { position: "absolute", top: 22, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 3, borderRadius: 8, backgroundColor: "rgba(10,9,7,0.35)" },
   stampYes: { left: 18, transform: [{ rotate: "-12deg" }] },
   stampNo: { right: 18, transform: [{ rotate: "12deg" }] },
-  buttons: { flexDirection: "row", gap: spacing.xxl, justifyContent: "center" },
+  buttons: { flexDirection: "row", gap: spacing.xl, justifyContent: "center", alignItems: "center" },
   stage: { flexDirection: "row", alignItems: "center" },
   arrow: { borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   button: { width: 68, height: 68, borderRadius: 34, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  smallButton: { width: 48, height: 48, borderRadius: 24 },
 });

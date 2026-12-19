@@ -132,10 +132,31 @@ test("joining with the code from Discover, then swiping with a drag, the arrow k
   await left.click();
   await expect(progress).toHaveText("6 of 10");
   await expect(host.page.getByTestId("round-people")).toContainText("5/10");
+
+  // A wrong swipe can be taken back, with the undo button or Ctrl+Z: the card comes back on top.
+  await page.getByTestId("swipe-undo").click();
+  await expect(progress).toHaveText("5 of 10");
+  await expect(card.getByTestId("swipe-card-title")).toHaveText(passed);
+  await page.keyboard.press("Control+z");
+  await expect(progress).toHaveText("4 of 10");
+  await expect(card.getByTestId("swipe-card-title")).toHaveText(liked);
+  await expect(host.page.getByTestId("round-people")).toContainText("3/10");
+  // The same answers again.
+  await right.click();
+  await expect(progress).toHaveText("5 of 10");
+  await left.click();
+  await expect(progress).toHaveText("6 of 10");
+
   // What the arrow liked could still match (Ana hasn't swiped); what it passed can't.
-  await swipeAll(page, [], 6);
+  const rest = await swipeAll(page, [], 6);
   await expect(page.getByTestId("round-possible")).toContainText(liked);
   await expect(page.getByTestId("round-possible")).not.toContainText(passed);
+  // Done, and the last answer was wrong: change it from the results.
+  await page.getByTestId("round-undo").click();
+  await expect(progress).toHaveText("10 of 10");
+  await expect(card.getByTestId("swipe-card-title")).toHaveText(rest.at(-1)!);
+  await page.getByTestId("swipe-like").click();
+  await expect(page.getByTestId("round-possible")).toContainText(rest.at(-1)!);
 
   expect(errors).toEqual([]);
   await context.close();

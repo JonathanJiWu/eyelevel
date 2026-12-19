@@ -15,7 +15,7 @@ import { TextField } from "@/src/components/ui/TextField";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useTheme } from "@/src/context/ThemeContext";
-import { joinRound, recordSwipe, removeSwiper, startNextRound } from "@/src/data/swipes";
+import { joinRound, recordSwipe, removeSwiper, startNextRound, undoSwipe } from "@/src/data/swipes";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { buildRoundFilms, sourceParams, swipeError, useRecentRounds, useRound, useSwipeIdentity } from "@/src/hooks/useSwipe";
 import { friendlyError } from "@/src/lib/errors";
@@ -60,7 +60,7 @@ export default function RoundScreen() {
   const [joinError, setJoinError] = useState<{ message: string; signIn: boolean } | null>(null);
   const [inviteOpen, setInviteOpen] = useState(params.invite === "1");
   // Swipes on their way to the database, so the next card shows at once.
-  const [pending, setPending] = useState<Record<number, boolean>>({});
+  const [pending, setPending] = useState<Record<number, boolean | null>>({});
   const [tenMoreBusy, setTenMoreBusy] = useState(false);
   const autoJoined = useRef<string | null>(null);
   useEffect(() => {
@@ -98,47 +98,68 @@ export default function RoundScreen() {
     if (me && code) void remember(code);
   }, [me, code, remember]);
 
-  // Your swipes: saved ones, plus those still on their way.
+  // Your swipes: saved ones, plus those still on their way (an undone swipe is null).
   const mine = useMemo(() => {
     if (!me) return null;
     const likes = new Set(me.likes);
     const passes = new Set(me.passes);
     for (const [key, liked] of Object.entries(pending)) {
       const id = Number(key);
-      (liked ? likes : passes).add(id);
-      (liked ? passes : likes).delete(id);
+      likes.delete(id);
+      passes.delete(id);
+      if (liked !== null) (liked ? likes : passes).add(id);
     }
     return { ...me, likes: [...likes], passes: [...passes] };
   }, [me, pending]);
   const people = useMemo(() => (mine ? swipers.map((s) => (s.id === mine.id ? mine : s)) : swipers), [swipers, mine]);
 
-  // Forget a pending swipe once the database has it.
+  // Forget a pending swipe (or undo) once the database has it.
   useEffect(() => {
     if (!me) return;
     setPending((current) => {
       const keys = Object.keys(current).filter((key) => {
         const id = Number(key);
-        return current[id] ? !me.likes.includes(id) : !me.passes.includes(id);
+        const liked = current[id];
+        if (liked === null) return me.likes.includes(id) || me.passes.includes(id);
+        return liked ? !me.likes.includes(id) : !me.passes.includes(id);
       });
       return keys.length === Object.keys(current).length ? current : Object.fromEntries(keys.map((k) => [k, current[Number(k)]]));
     });
   }, [me]);
+
+  const forgetPending = useCallback((id: number) => {
+    setPending((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
 
   const swipe = useCallback(
     (film: RoundFilm, liked: boolean) => {
       if (!myId) return;
       setPending((current) => ({ ...current, [film.id]: liked }));
       recordSwipe(getFirebase().db, code, myId, film.id, liked).catch((e) => {
-        setPending((current) => {
-          const next = { ...current };
-          delete next[film.id];
-          return next;
-        });
+        forgetPending(film.id);
         toast(friendlyError(e, "That swipe didn't save. Try again."), { type: "error" });
       });
     },
-    [code, myId, toast],
+    [code, myId, toast, forgetPending],
   );
+
+  // Swipes go in order, so the last one taken back is the film just before
+  // the one on top (the last film, once you're done).
+  const swipedCount = round ? nextFilmIndex(mine, round.films) : 0;
+  const lastSwiped = round && swipedCount > 0 ? round.films[swipedCount - 1] : null;
+  const undo = useCallback(() => {
+    if (!myId || !lastSwiped) return;
+    const id = lastSwiped.id;
+    setPending((current) => ({ ...current, [id]: null }));
+    undoSwipe(getFirebase().db, code, myId, id).catch((e) => {
+      forgetPending(id);
+      toast(friendlyError(e, "We couldn't take that swipe back. Try again."), { type: "error" });
+    });
+  }, [code, myId, lastSwiped, toast, forgetPending]);
 
   const tenMore = async () => {
     if (!round || !mine) return;
@@ -310,11 +331,26 @@ export default function RoundScreen() {
           <View style={{ width: mainWidth, gap: spacing.md }}>
             {!wide && inviteOpen ? invite : null}
             {finished ? (
-              <RoundResults round={round} swipers={people} myId={myId} width={mainWidth} onTenMore={tenMore} tenMoreBusy={tenMoreBusy} onNewRound={() => router.push("/swipe")} />
+              <>
+                <RoundResults round={round} swipers={people} myId={myId} width={mainWidth} onTenMore={tenMore} tenMoreBusy={tenMoreBusy} onNewRound={() => router.push("/swipe")} />
+                {!round.next ? (
+                  <Button title="Change my last answer" icon="undo" variant="ghost" size="sm" onPress={undo} style={{ alignSelf: "center" }} testID="round-undo" />
+                ) : null}
+              </>
             ) : (
               <View style={{ gap: spacing.sm, alignItems: "center" }}>
                 <LiveText variant="caption" testID="swipe-progress">{`${index + 1} of ${round.films.length}`}</LiveText>
-                <SwipeDeck films={round.films} index={index} onSwipe={swipe} width={deckWidth} height={deckHeight} showKeys={wide} arrows={arrows} />
+                <SwipeDeck
+                  films={round.films}
+                  index={index}
+                  onSwipe={swipe}
+                  width={deckWidth}
+                  height={deckHeight}
+                  showKeys={wide}
+                  arrows={arrows}
+                  onUndo={undo}
+                  canUndo={index > 0}
+                />
               </View>
             )}
           </View>

@@ -213,6 +213,11 @@ export async function recordSwipe(db: Firestore, code: string, uid: string, film
   );
 }
 
+/** Takes back a swipe: the film is neither liked nor passed again, so it's back on top of the deck. */
+export async function undoSwipe(db: Firestore, code: string, uid: string, filmId: number): Promise<void> {
+  await updateDoc(roundRefs.swiper(db, code, uid), { likes: arrayRemove(filmId), passes: arrayRemove(filmId), updatedAt: serverTimestamp() });
+}
+
 /** Takes someone out of a round (yourself, or anyone if you started it): their swipes stop counting. */
 export async function removeSwiper(db: Firestore, code: string, personId: string): Promise<void> {
   await deleteDoc(roundRefs.swiper(db, code, personId));
