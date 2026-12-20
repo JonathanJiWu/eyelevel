@@ -13,6 +13,9 @@ const shared = {
   // babel.config.js no Babel preset is applied and TypeScript fails to parse.
   // Use babel-preset-expo (Metro's default) with the same caller options.
   transform: {
+    // jest-expo turns imported assets into stubs, but its list has no WOFF2
+    // (the website's fonts, src/theme/fontFiles.web.ts).
+    "\\.woff2$": require.resolve("jest-expo/src/preset/assetFileTransformer.js"),
     "\\.[jt]sx?$": [
       "babel-jest",
       { caller: { name: "metro", bundler: "metro", platform: "web", isServer: true }, presets: ["babel-preset-expo"] },
