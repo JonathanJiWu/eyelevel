@@ -15,6 +15,7 @@ import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { Round } from "@/src/data/swipes";
 import { snapshotFromMovie } from "@/src/data/library";
+import { completeSnapshot } from "@/src/hooks/useTogether";
 import { tmdbImage } from "@/src/lib/images";
 import { pickOne, roundResult, swipedCount, type FilmVerdict, type RoundFilm, type Swiper } from "@/src/lib/swipe";
 import { formatRuntime } from "@/src/lib/text";
@@ -176,9 +177,12 @@ function FilmGrid({ films, tile, notes, testID }: { films: RoundFilm[]; tile: nu
                 icon={saved ? "bookmark-added" : "bookmark-add"}
                 disabled={saved}
                 loading={savingId === film.id}
-                onPress={() =>
+                onPress={async () =>
                   quickSave(
-                    snapshotFromMovie({ id: film.id, title: film.title, posterPath: film.posterPath, releaseDate: null, year: film.year, genreIds: [], voteAverage: film.voteAverage ?? 0, originalLanguage: null }),
+                    // A round's card holds genre names, not ids, and no release date or language: look the film up first, as every other save does.
+                    await completeSnapshot(
+                      snapshotFromMovie({ id: film.id, title: film.title, posterPath: film.posterPath, releaseDate: null, year: film.year, genreIds: [], voteAverage: film.voteAverage ?? 0, originalLanguage: null }),
+                    ),
                   )
                 }
                 testID={`round-save-${film.id}`}
