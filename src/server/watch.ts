@@ -36,11 +36,28 @@ export function peekWatchAvailability(id: number, region: string): WatchAvailabi
   return offersCache.get(cacheKey(id, region));
 }
 
+/**
+ * Whether TMDB has where-to-watch data for a country: one of its watch
+ * regions (the built-in list if TMDB can't say). Checked before any lookup,
+ * so a made-up country code can't make the server fetch films afresh.
+ */
+export async function isWatchRegion(region: string): Promise<boolean> {
+  const { regions } = await getWatchRegions();
+  return regions.some((r) => r.code === region);
+}
+
+/** How many of these movies' offers in a country would have to be fetched (for the per-film budget). */
+export function countUncachedOffers(ids: number[], region: string): number {
+  return ids.filter((id) => offersCache.get(cacheKey(id, region)) === undefined).length;
+}
+
 /** Offers for a movie in a country, or null if TMDB doesn't have the movie. */
 export async function getWatchAvailability(id: number, region: string): Promise<WatchAvailability | null> {
   const key = cacheKey(id, region);
   const cached = offersCache.get(key);
   if (cached !== undefined) return cached;
+  // Nowhere to watch in a country TMDB doesn't cover: nothing to fetch (and nothing cached, so junk codes don't fill the cache).
+  if (!(await isWatchRegion(region))) return toWatchAvailability(null, region);
   try {
     const raw = await tmdbGet(`/movie/${id}/watch/providers`, { language: null }, OFFERS_TTL, { cache: false });
     const offers = toWatchAvailability(raw, region);

@@ -4,7 +4,7 @@
  */
 import http from "http";
 import type { AddressInfo } from "net";
-import { handle } from "@/src/server/http";
+import { clientKey, handle } from "@/src/server/http";
 import { __resetRateLimits } from "@/src/server/rateLimit";
 
 /** Minimal Upstash REST stand-in: POST /pipeline with SET (EX/NX) and INCR. */
@@ -87,6 +87,22 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   for (const key of ENV_KEYS) delete process.env[key];
+});
+
+describe("whose requests are counted", () => {
+  const request = (headers: Record<string, string>) => new Request("http://localhost/api/health", { headers });
+
+  it("uses Vercel's own header only on Vercel, where clients can't set it", () => {
+    const spoofed = { "x-vercel-forwarded-for": "203.0.113.99", "x-forwarded-for": "198.51.100.7, 192.0.2.1" };
+    expect(clientKey(request(spoofed), true)).toBe("203.0.113.99");
+    // Elsewhere a client can send it, so the proxy's own (last) entry counts.
+    expect(clientKey(request(spoofed), false)).toBe("192.0.2.1");
+  });
+
+  it("falls back to X-Real-IP, then one shared key", () => {
+    expect(clientKey(request({ "x-real-ip": "192.0.2.5" }), false)).toBe("192.0.2.5");
+    expect(clientKey(request({}), false)).toBe("local");
+  });
 });
 
 describe("per-instance token bucket", () => {

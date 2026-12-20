@@ -126,11 +126,11 @@ export function parsePersonId(value: string | undefined): number {
 /**
  * Client address for rate limiting. Clients can put anything at the start of
  * X-Forwarded-For, so use the value added by the platform: Vercel's own
- * header, otherwise the LAST X-Forwarded-For entry (appended by the proxy in
- * front of the Node server).
+ * header on Vercel (anywhere else a client could send it), otherwise the LAST
+ * X-Forwarded-For entry (appended by the proxy in front of the Node server).
  */
-export function clientKey(request: Request): string {
-  const vercel = request.headers.get("x-vercel-forwarded-for");
+export function clientKey(request: Request, onVercel = Boolean(process.env.VERCEL)): string {
+  const vercel = onVercel ? request.headers.get("x-vercel-forwarded-for") : null;
   if (vercel) return vercel.split(",")[0].trim();
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {

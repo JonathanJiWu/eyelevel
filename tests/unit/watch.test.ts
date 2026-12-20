@@ -238,6 +238,33 @@ describe("GET /api/watch/*", () => {
     expect((await availabilityRoute(req(`/api/watch/availability?region=US&ids=${tooMany}`))).status).toBe(400);
   });
 
+  it("answers a country TMDB doesn't cover with empty offers, looking nothing up", async () => {
+    const res = await availabilityRoute(req("/api/watch/availability?region=zz&ids=27205,843"));
+    expect(res.status).toBe(200);
+    const body = await json<{ availability: Record<string, WatchAvailability | null> }>(res);
+    expect(body.availability["27205"]).toEqual({ region: "ZZ", link: null, stream: [], free: [], rent: [], buy: [] });
+    expect(body.availability["843"]).toEqual({ region: "ZZ", link: null, stream: [], free: [], rent: [], buy: [] });
+    expect(await watchLookups()).toBe(0);
+  });
+
+  it("spends the client's per-film budget on each movie it looks up, and not on cached ones", async () => {
+    process.env.FACTS_RATE_LIMIT_BURST = "3";
+    process.env.FACTS_RATE_LIMIT_PER_SECOND = "0.001";
+    try {
+      expect((await availabilityRoute(req("/api/watch/availability?region=US&ids=27205,843"))).status).toBe(200);
+      // Cached now: free.
+      expect((await availabilityRoute(req("/api/watch/availability?region=US&ids=27205,843"))).status).toBe(200);
+      // Two more to look up, one film of budget left.
+      const limited = await availabilityRoute(req("/api/watch/availability?region=US&ids=19404,155"));
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+      expect(await watchLookups()).toBe(2);
+    } finally {
+      delete process.env.FACTS_RATE_LIMIT_BURST;
+      delete process.env.FACTS_RATE_LIMIT_PER_SECOND;
+    }
+  });
+
   it("returns an error, not empty offers, when TMDB is down", async () => {
     await fetch(`${base}/__fail`);
     const res = await availabilityRoute(req("/api/watch/availability?region=US&ids=27205,843"));
