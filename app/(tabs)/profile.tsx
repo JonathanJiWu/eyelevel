@@ -56,7 +56,7 @@ export default function ProfileScreen() {
 }
 
 function ProfileContent() {
-  const { profile, user, userDoc, usernameNotice, clearUsernameNotice, signOut, resendVerification } = useAuth();
+  const { profile, user, userDoc, usernameNotice, clearUsernameNotice, signOut } = useAuth();
   const library = useLibrary();
   const social = useSocial();
   const { toast } = useFeedback();
@@ -153,24 +153,6 @@ function ProfileContent() {
         </View>
       </Card>
 
-      {!user.emailVerified && usesPassword ? (
-        <Notice tone="warning">
-          <View style={{ gap: 8 }}>
-            <AppText>Please verify your email address. It helps you recover your account.</AppText>
-            <Button
-              title="Resend verification email"
-              size="sm"
-              variant="secondary"
-              style={{ alignSelf: "flex-start" }}
-              onPress={() =>
-                resendVerification()
-                  .then(() => toast("Verification email sent"))
-                  .catch((e) => toast(friendlyError(e), { type: "error" }))
-              }
-            />
-          </View>
-        </Notice>
-      ) : null}
 
       <DiaryCard />
       <EditorDeskCard />

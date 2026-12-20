@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import type { Browser, Page } from "@playwright/test";
 import {
   addProviderAccount,
+  confirmOnPanel,
   expect,
   findByEntries,
   lookupAccount,
@@ -180,6 +181,7 @@ test.describe("finding friends", () => {
     await expect(guest.page.getByText(`@${ben.username} is available`)).toBeVisible();
     await guest.page.getByTestId("register-submit").click();
     await expect(guest.page).toHaveURL(new RegExp(`/user/${annUid}$`));
+    await confirmOnPanel(guest.page, ben.email);
     await expect(guest.page.getByTestId("user-profile")).toContainText(ann.displayName);
     await guest.page.getByTestId(`add-friend-${annUid}`).click();
     await expect(toast(guest.page)).toContainText(`Friend request sent to ${ann.displayName}`);
@@ -206,13 +208,16 @@ test.describe("finding friends", () => {
     await gus.page.getByTestId("register-findable").click();
     const popup = await providerWindow(gus.page, "github");
     await addProviderAccount(popup, gusEmail, "Gus Hub");
+    // GitHub doesn't vouch for his email address, so he confirms it first;
+    // then he's found by it and by his GitHub account.
+    await confirmOnPanel(gus.page, gusEmail);
     await expect(visible(gus.page.getByTestId("header-profile"))).toBeVisible();
     const gusAccount = await lookupAccount(gusEmail);
     const gusGithubId = gusAccount.providerUserInfo?.find((p) => p.providerId === "github.com")?.rawId ?? "";
     expect(gusGithubId).toMatch(/^[1-9]\d{8}$/);
-    // GitHub doesn't vouch for his email address, so he's found by his GitHub account only.
     await expectEntry(`github:${gusGithubId}`, gusAccount.localId);
-    expect((await findByEntries()).filter((e) => e.uid === gusAccount.localId)).toHaveLength(1);
+    await expectEntry(emailKey(gusEmail), gusAccount.localId);
+    expect((await findByEntries()).filter((e) => e.uid === gusAccount.localId)).toHaveLength(2);
 
     // Ann has a password account, and follows Gus and someone else on GitHub.
     const { context, page } = await newPage(browser);

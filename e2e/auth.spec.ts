@@ -1,5 +1,6 @@
 import {
   addProviderAccount,
+  confirmOnPanel,
   expect,
   newPage,
   oobCodes,
@@ -248,6 +249,9 @@ test.describe("authentication", () => {
     await page.goto("/register");
     popup = await providerWindow(page, "facebook");
     await addProviderAccount(popup, fbEmail, "Fay Facebook");
+    // Facebook doesn't count as a confirmed address: the account waits for one.
+    await expect(page.getByTestId("confirm-email-send")).toBeVisible();
+    await confirmOnPanel(page, fbEmail);
     await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
     await page.goto("/profile");
     await expect(page.getByTestId("profile-name")).toHaveText("Fay Facebook");

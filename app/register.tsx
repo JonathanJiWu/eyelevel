@@ -11,7 +11,6 @@ import { TextField } from "@/src/components/ui/TextField";
 import { isUsernameAvailable } from "@/src/data/profile";
 import { LIMITS } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
-import { useFeedback } from "@/src/context/FeedbackContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { errorCode, friendlyError } from "@/src/lib/errors";
@@ -26,7 +25,6 @@ export default function RegisterScreen() {
   const redirect = safeRedirect(params.redirect);
   const router = useRouter();
   const { colors } = useTheme();
-  const { toast } = useFeedback();
   const { configured, initializing, user, signUp } = useAuth();
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
@@ -82,8 +80,8 @@ export default function RegisterScreen() {
         setBusy(false);
         return;
       }
+      // Next: confirming the email address (src/components/auth/AccountChecks.tsx).
       await signUp({ email, password, displayName, username, findable });
-      toast("Welcome to eyelevel! We sent you an email to verify your address.");
       router.dismissTo(redirect as never);
     } catch (e) {
       const code = errorCode(e);

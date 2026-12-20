@@ -12,16 +12,17 @@
  *   (`user` is null); `guest` is that sign-in, for rounds only.
  */
 import {
-  EmailAuthProvider,
-  GithubAuthProvider,
-  GoogleAuthProvider,
-  popupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
+  EmailAuthProvider,
+  getIdToken,
   getIdTokenResult,
+  GithubAuthProvider,
+  GoogleAuthProvider,
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  popupRedirectResolver,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
   reload,
@@ -32,10 +33,11 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  unlink,
   updatePassword,
   updateProfile as updateAuthProfile,
 } from "@/src/lib/auth";
-import type { OAuthCredential, User } from "firebase/auth";
+import type { OAuthCredential, User, UserInfo } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc } from "@/src/lib/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -117,6 +119,78 @@ export class GuestsOffError extends Error {
   }
 }
 
+/** A way to sign in to an account, as shown when one is removed. */
+export interface SignInMethod {
+  providerId: string;
+  /** "A password", "Google", "GitHub", "Facebook". */
+  label: string;
+  /** Whose account it is, when the provider says (a name or an email address). */
+  detail: string | null;
+}
+
+/**
+ * Ways to sign in that were removed because they were added before the email
+ * address was confirmed (see removeEarlierSignIns). With `newPassword`, a new
+ * password is asked for: changing it signs this account out on every other device.
+ */
+export interface SignInCheck {
+  removed: SignInMethod[];
+  newPassword: boolean;
+}
+
+const METHOD_LABELS: Record<string, string> = { password: "A password", "google.com": "Google", "github.com": "GitHub", "facebook.com": "Facebook" };
+
+function describeMethod(info: UserInfo): SignInMethod {
+  return {
+    providerId: info.providerId,
+    label: METHOD_LABELS[info.providerId] ?? info.providerId,
+    detail: info.providerId === "password" ? null : info.email || info.displayName || null,
+  };
+}
+
+/**
+ * Removes every way to sign in to `user` except the one this session used,
+ * and returns what it removed. Only right after the email address was
+ * confirmed (on the confirmation panel), or when a new account is first set up
+ * (only possible once it's confirmed): anything else was added before anyone
+ * had shown they own the address, so it may belong to someone who set up an
+ * account in this person's name to keep a way in.
+ */
+async function removeEarlierSignIns(user: User): Promise<{ removed: SignInMethod[]; method: string | null }> {
+  const method = (await getIdTokenResult(user)).signInProvider ?? null;
+  if (!method || !user.providerData.some((info) => info.providerId === method)) return { removed: [], method };
+  const removed: SignInMethod[] = [];
+  for (const info of user.providerData.filter((other) => other.providerId !== method)) {
+    await unlink(user, info.providerId);
+    removed.push(describeMethod(info));
+  }
+  return { removed, method };
+}
+
+// A removal still waiting for its new password, on this device.
+const CHECK_KEY = (uid: string) => `eyelevel.signInCheck.${uid}`;
+
+function parseStoredCheck(raw: string | null): SignInCheck | null {
+  try {
+    const value = raw ? (JSON.parse(raw) as SignInCheck) : null;
+    return value && Array.isArray(value.removed) && value.removed.length > 0 && value.newPassword === true ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sends the link that confirms the account's email address; afterwards it leads back to eyelevel. */
+async function sendConfirmationEmail(user: User): Promise<void> {
+  const origin = Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : null;
+  try {
+    await sendEmailVerification(user, origin ? { url: `${origin}/` } : undefined);
+  } catch (error) {
+    const code = errorCode(error);
+    if (!origin || (code !== "auth/unauthorized-continue-uri" && code !== "auth/invalid-continue-uri")) throw error;
+    await sendEmailVerification(user);
+  }
+}
+
 interface AuthValue {
   configured: boolean;
   initializing: boolean;
@@ -166,6 +240,23 @@ interface AuthValue {
   retrySetup: () => void;
   /** Resolves with the signed-in user (or null) once the session is restored. */
   waitForAuth: () => Promise<User | null>;
+  /**
+   * Signed in, but the email address isn't confirmed yet: the account isn't
+   * set up and nothing is saved until it is.
+   */
+  needsConfirmation: boolean;
+  /** A confirmation link was sent from this device since the app started. */
+  confirmationSent: boolean;
+  /** Checks again whether the email address is confirmed (after the link was opened). */
+  checkConfirmation: () => Promise<boolean>;
+  signInCheck: SignInCheck | null;
+  /** Closes the notice of what was removed (when no new password is owed). */
+  finishSignInCheck: () => void;
+  /**
+   * The new password asked for after ways to sign in were removed. Pass
+   * `currentPassword` when Firebase asks for a recent sign-in first.
+   */
+  setNewPassword: (password: string, currentPassword?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -201,6 +292,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accountError, setAccountError] = useState<string | null>(null);
   const [usernameNotice, setUsernameNotice] = useState<string | null>(null);
   const [setupAttempt, setSetupAttempt] = useState(0);
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
+  const [confirmationSent, setConfirmationSent] = useState(false);
+  const [signInCheck, setSignInCheck] = useState<SignInCheck | null>(null);
   const pending = useRef<PendingRegistration | null>(null);
   // A provider sign-in whose email already has an account (made with a password
   // or another provider) can't sign in by itself. Its credential waits here, in
@@ -238,6 +332,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // A guest isn't signed in as far as the rest of the app is concerned.
           const member = next && !next.isAnonymous ? next : null;
           setUser(member);
+          setEmailConfirmed(Boolean(member?.emailVerified));
           setGuest(next?.isAnonymous ? next : null);
           setInitializing(false);
           settle(member);
@@ -270,9 +365,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const needsConfirmation = Boolean(user && !emailConfirmed);
+
   // Subscribe to the signed-in user's profile and private doc.
   useEffect(() => {
     if (!user) deleting.current = false;
+    setSignInCheck(null);
     setProfile(null);
     setUserDoc(null);
     setProfileLoaded(false);
@@ -305,6 +403,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
+  /** Removes ways to sign in added before the address was confirmed, and says so. */
+  const removeUnconfirmedSignIns = useCallback(async (current: User) => {
+    const { removed, method } = await removeEarlierSignIns(current);
+    if (!removed.length) return;
+    const check: SignInCheck = { removed, newPassword: method === "password" };
+    setSignInCheck(check);
+    if (check.newPassword) AsyncStorage.setItem(CHECK_KEY(current.uid), JSON.stringify(check)).catch(() => undefined);
+  }, []);
+
   /** Create profile/defaults (or migrate legacy data) exactly once per user. */
   const ensureAccount = useCallback((current: User): Promise<void> => {
     const existingRun = setupInFlight.current.get(current.uid);
@@ -333,6 +440,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         return;
       }
+      // A brand-new account, set up only now that its email address is confirmed
+      // (perhaps by a password reset, so the confirmation panel never showed).
+      if (!existing) await removeUnconfirmedSignIns(current);
       const registration =
         pending.current && current.email && pending.current.email.toLowerCase() === current.email.toLowerCase()
           ? pending.current
@@ -381,10 +491,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })().finally(() => setupInFlight.current.delete(current.uid));
     setupInFlight.current.set(current.uid, run);
     return run;
-  }, []);
+  }, [removeUnconfirmedSignIns]);
 
   useEffect(() => {
-    if (!user || !profileLoaded || !userDocLoaded || deleting.current) return;
+    if (!user || needsConfirmation || !profileLoaded || !userDocLoaded || deleting.current) return;
     if (profile && userDoc && userDoc.schemaVersion >= SCHEMA_VERSION) return;
     let cancelled = false;
     ensureAccount(user).catch((error) => {
@@ -393,13 +503,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user, profile, userDoc, profileLoaded, userDocLoaded, ensureAccount, setupAttempt]);
+  }, [user, needsConfirmation, profile, userDoc, profileLoaded, userDocLoaded, ensureAccount, setupAttempt]);
 
   /** Connects the waiting provider credential if this account has its email. */
   const connectPendingLink = useCallback(async (current: User): Promise<SignInProvider | null> => {
     const link = pendingLink.current;
     if (!link || Date.now() - link.at > PENDING_LINK_MS) return null;
     if (!current.email || current.email.toLowerCase() !== link.email.toLowerCase()) return null;
+    // Connected only to an account whose email address is confirmed (see removeEarlierSignIns).
+    if (!current.emailVerified) return null;
     pendingLink.current = null;
     try {
       await linkWithCredential(current, link.credential);
@@ -434,10 +546,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw error;
       }
       await updateAuthProfile(credential.user, { displayName: sanitizeText(input.displayName, 40) }).catch(() => undefined);
-      sendEmailVerification(credential.user).catch(() => undefined);
-      await ensureAccount(credential.user);
+      // The account is set up once the email address is confirmed (see needsConfirmation).
+      await sendConfirmationEmail(credential.user)
+        .then(() => setConfirmationSent(true))
+        .catch(() => undefined);
     },
-    [ensureAccount],
+    [],
   );
 
   const signInWithProvider = useCallback(
@@ -499,8 +613,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const resendVerification = useCallback(async () => {
     const { auth } = await loadFirebase();
     if (!auth.currentUser) throw new Error("Please sign in again.");
-    await sendEmailVerification(auth.currentUser);
+    await sendConfirmationEmail(auth.currentUser);
+    setConfirmationSent(true);
   }, []);
+
+  const checkConfirmation = useCallback(async () => {
+    const { auth } = await loadFirebase();
+    const current = auth.currentUser;
+    if (!current) return false;
+    await reload(current);
+    if (!current.emailVerified) return false;
+    // A new sign-in token, so the database sees the confirmed address too.
+    await getIdToken(current, true);
+    // Until now anyone could have added a way in; a new account is checked
+    // again when it's set up.
+    await removeUnconfirmedSignIns(current).catch((error: unknown) => console.warn("[auth] couldn't check sign-in methods:", error));
+    setEmailConfirmed(true);
+    return true;
+  }, [removeUnconfirmedSignIns]);
 
   const reauthenticate = useCallback(async (password: string | null) => {
     const { auth } = firebaseLoaded() ? getFirebase() : await loadFirebase();
@@ -602,6 +732,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { auth, db } = firebaseLoaded() ? getFirebase() : await loadFirebase();
     const current = auth.currentUser;
     if (!current) throw new Error("Please sign in.");
+    if (!current.emailVerified) throw new Error("Confirm your email address first.");
     const provider = authProvider("github");
     const connected = current.providerData.some((p) => p.providerId === "github.com");
     const result = connected
@@ -618,7 +749,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return token;
   }, [findable]);
 
-  const accountReady = Boolean(user && profile && userDoc && userDoc.schemaVersion >= SCHEMA_VERSION);
+  const accountReady = Boolean(user && !needsConfirmation && profile && userDoc && userDoc.schemaVersion >= SCHEMA_VERSION);
+
+  // A new password still owed after a removal is asked for again (on this device).
+  useEffect(() => {
+    if (!user || !accountReady) return;
+    let cancelled = false;
+    AsyncStorage.getItem(CHECK_KEY(user.uid))
+      .then((raw) => {
+        const owed = parseStoredCheck(raw);
+        if (owed && !cancelled) setSignInCheck((current) => current ?? owed);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, accountReady]);
+
+  const finishSignInCheck = useCallback(() => setSignInCheck(null), []);
+
+  const setNewPassword = useCallback(async (password: string, currentPassword?: string) => {
+    const { auth } = await loadFirebase();
+    const current = auth.currentUser;
+    if (!current) throw new Error("Please sign in again.");
+    if (currentPassword) await reauthenticateWithCredential(current, EmailAuthProvider.credential(current.email ?? "", currentPassword));
+    await updatePassword(current, password);
+    AsyncStorage.removeItem(CHECK_KEY(current.uid)).catch(() => undefined);
+    setSignInCheck(null);
+  }, []);
 
   // Once a session, for someone who can be found: keep their lookup entries
   // in step with an email address verified, or a GitHub account connected or
@@ -662,6 +820,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSetupAttempt((n) => n + 1);
       },
       waitForAuth,
+      needsConfirmation,
+      confirmationSent,
+      checkConfirmation,
+      signInCheck,
+      finishSignInCheck,
+      setNewPassword,
     }),
     [
       initializing,
@@ -687,6 +851,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       githubToken,
       updatePreferences,
       waitForAuth,
+      needsConfirmation,
+      confirmationSent,
+      checkConfirmation,
+      signInCheck,
+      finishSignInCheck,
+      setNewPassword,
     ],
   );
 

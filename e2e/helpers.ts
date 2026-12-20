@@ -121,8 +121,39 @@ export async function register(page: Page, user: TestUser, { redirect }: { redir
   await expect(page.getByText(`@${user.username} is available`)).toBeVisible();
   await page.getByTestId("register-submit").click();
   await expect(page).not.toHaveURL(/\/register/);
+  await confirmOnPanel(page, user.email);
   // Account setup finished once the header shows the avatar.
   await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
+}
+
+/** Applies the latest confirmation link sent to `email`, as opening it would. */
+export async function confirmEmail(email: string) {
+  let code: string | undefined;
+  await expect.poll(async () => (code = (await oobCodes(email)).filter((c) => c.requestType === "VERIFY_EMAIL").pop()?.oobCode)).toBeTruthy();
+  const res = await fetch(`${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-api-key`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ oobCode: code }),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+}
+
+/**
+ * On the "Confirm your email" panel: opens the link (sending it first if the
+ * panel offers to) and comes back to the app.
+ */
+export async function confirmOnPanel(page: Page, email: string) {
+  const panel = page.getByTestId("confirm-email");
+  await expect(panel).toBeVisible();
+  const send = page.getByTestId("confirm-email-send");
+  if (await send.isVisible()) await send.click();
+  await confirmEmail(email);
+  // The panel also notices by itself, so the button may already be gone.
+  await page
+    .getByTestId("confirm-email-check")
+    .click({ timeout: 3000 })
+    .catch(() => undefined);
+  await expect(panel).toHaveCount(0);
 }
 
 export async function signIn(page: Page, user: TestUser) {
