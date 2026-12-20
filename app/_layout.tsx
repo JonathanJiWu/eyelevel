@@ -1,4 +1,4 @@
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFonts } from "expo-font";
 import { Stack, usePathname } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";

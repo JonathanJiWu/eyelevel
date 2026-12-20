@@ -1,4 +1,4 @@
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { BottomTabNavigationProp } from "expo-router/tabs";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";

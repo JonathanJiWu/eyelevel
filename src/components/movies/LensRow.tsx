@@ -2,7 +2,7 @@
  * The lens row on Discover: curated one-tap filter presets, numbered like a
  * festival programme. Also shown in the programme editor's preview.
  */
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React, { useCallback, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";

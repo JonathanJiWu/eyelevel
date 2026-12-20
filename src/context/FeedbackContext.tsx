@@ -2,7 +2,7 @@
  * Cross-platform user feedback: toasts and confirm dialogs.
  * (React Native's Alert.alert is a no-op on web, so the app never uses it.)
  */
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

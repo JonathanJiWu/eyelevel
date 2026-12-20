@@ -11,7 +11,7 @@
  * Elsewhere (iPhones, computers) there's nothing to show: a website can't
  * reach NFC there, and iPhones can't act as a tag.
  */
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";

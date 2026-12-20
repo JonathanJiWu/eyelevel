@@ -5,7 +5,7 @@
  * own PanResponder and Animated, so it works the same with a finger, a mouse
  * or a keyboard.
  */
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";

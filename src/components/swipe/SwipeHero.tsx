@@ -7,7 +7,7 @@
  * move. The rows grow with a bigger text size in the phone's settings, and
  * the narrowest screens drop the posters and use shorter labels.
  */
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Image, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";

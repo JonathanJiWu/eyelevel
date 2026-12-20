@@ -3,7 +3,7 @@
  * it can take out someone who hasn't finished (onRemove), say someone who
  * left: matches only count once everyone in the round has swiped.
  */
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
