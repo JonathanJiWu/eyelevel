@@ -2,7 +2,7 @@
  * App-wide "save movie" actions: one-tap quick add (to the default list)
  * and a multi-list picker sheet for organizing a movie across lists.
  */
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from "@/src/components/ui/icons";
 import { usePathname, useRouter } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";

@@ -43,8 +43,10 @@ app.use((req, res, next) => {
   next();
 });
 
-// Hashed bundles never change: cache for a year.
+// Hashed bundles never change: cache for a year. So do fonts and images under
+// /assets, whose file names carry a hash of their content.
 app.use("/_expo/static", express.static(path.join(CLIENT_DIR, "_expo", "static"), { immutable: true, maxAge: "1y", fallthrough: false, index: false }));
+app.use("/assets", express.static(path.join(CLIENT_DIR, "assets"), { immutable: true, maxAge: "1y", fallthrough: false, index: false }));
 app.use(express.static(CLIENT_DIR, { maxAge: "1h", index: false }));
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));

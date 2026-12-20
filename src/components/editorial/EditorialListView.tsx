@@ -3,7 +3,7 @@
  * progress, chapters and numbered films with the editor's notes. The editor
  * portal reuses it (with `preview`) to show a draft before publishing.
  */
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from "@/src/components/ui/icons";
 import { useRouter } from "expo-router";
 import React, { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";

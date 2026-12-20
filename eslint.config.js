@@ -26,4 +26,23 @@ module.exports = defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
+  {
+    files: ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
+    ignores: ["src/components/ui/icons.ts"],
+    rules: {
+      // The icon sets in @expo/vector-icons bring whole fonts (Material Icons
+      // alone is 357 KB). Icons come from the trimmed set instead.
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@expo/vector-icons", "@expo/vector-icons/*", "!@expo/vector-icons/createIconSet"],
+              message: "Import icons from @/src/components/ui/icons (a trimmed font; `npm run fonts` adds new icons).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);

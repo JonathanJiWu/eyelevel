@@ -6,7 +6,8 @@
  *
  * Health and TMDB configuration, pages (Watch together and Editor's Choice included), movie data,
  * cinephile filters, where-to-watch availability, Watch together's lookups, security headers, static
- * asset caching, the 404 page, and whether the client bundle carries the Firebase configuration.
+ * asset and font caching (and font format), the 404 page, and whether the client bundle carries the
+ * Firebase configuration.
  * Exits with status 1 if a required check fails.
  */
 const target = process.argv[2];
@@ -149,6 +150,23 @@ function expect(condition, message) {
       expect(/immutable|max-age=31536000/.test(response.headers.get("cache-control") || ""), `no long-term cache header on ${src.split("/").pop()}`);
     }
     return `${scripts.length} ${scripts.length === 1 ? "script" : "scripts"}`;
+  });
+
+  await check("Fonts are WOFF2 and cached long-term", async () => {
+    // The fonts each page preloads (their @font-face rules are in the page).
+    const fonts = [...new Set([...html.matchAll(/<link[^>]+href="([^"]+)"[^>]*as="font"/g)].map((m) => m[1]))];
+    expect(fonts.length > 0, "no preloaded fonts found in the home page");
+    let bytes = 0;
+    for (const href of fonts) {
+      const name = href.split("/").pop();
+      expect(/\.woff2$/.test(href), `${name} isn't WOFF2`);
+      const response = await get(href);
+      expect(response.status === 200, `${name} returned HTTP ${response.status}`);
+      expect(/immutable|max-age=31536000/.test(response.headers.get("cache-control") || ""), `no long-term cache header on ${name}`);
+      bytes += (await response.arrayBuffer()).byteLength;
+    }
+    expect(/font-display:swap/.test(html), "the text fonts' @font-face rules have no font-display: swap");
+    return `${fonts.length} fonts, ${Math.round(bytes / 1024)} KB`;
   });
 
   await check(

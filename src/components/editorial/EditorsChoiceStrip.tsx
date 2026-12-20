@@ -5,7 +5,7 @@
  * them. It is the same height loading or loaded, so nothing below it moves
  * when the lists arrive.
  */
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from "@/src/components/ui/icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";

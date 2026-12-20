@@ -1,4 +1,4 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from "@/src/components/ui/icons";
 import { Tabs } from "expo-router/tabs";
 import React from "react";
 import type { ColorValue } from "react-native";

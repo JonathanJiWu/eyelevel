@@ -18,7 +18,8 @@
     "emulators": "npx --yes firebase-tools@15.37.0 emulators:start --only auth,firestore --project demo-eyelevel",
     "mock:tmdb": "node scripts/mock-tmdb.js",
     "test:e2e": "node scripts/run-e2e.js",
-    "deploy:firestore": "npx --yes firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes"
+    "deploy:firestore": "npx --yes firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes",
+    "fonts": "node scripts/build-fonts.js"
   },
   "dependencies": {
     "@expo-google-fonts/courier-prime": "^0.4.1",
@@ -61,9 +62,11 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.39.0",
     "eslint-config-expo": "~58.0.4",
+    "fontverter": "2.1.0",
     "jest": "^30.0.0",
     "jest-expo": "~58.0.15",
     "jsqr": "1.4.0",
+    "subset-font": "2.10.0",
     "typescript": "~6.0.3"
   },
   "overrides": {

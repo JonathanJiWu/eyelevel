@@ -1,4 +1,3 @@
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFonts } from "expo-font";
 import { Stack, usePathname } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";
@@ -18,7 +17,7 @@ import { SocialProvider } from "@/src/context/SocialContext";
 import { StreamingProvider } from "@/src/context/StreamingContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
 import { pageTitle } from "@/src/lib/pageMetadata";
-import { FONT_ASSETS, fonts } from "@/src/theme/fonts";
+import { FONT_ASSETS, ICON_FONTS, fonts } from "@/src/theme/fonts";
 
 // On phones, the header of every page opened from the tabs slides away while
 // scrolling down, like the tabs' (on the web; the native apps keep their
@@ -102,7 +101,7 @@ export default function RootLayout() {
   // matches (otherwise hydration fails for icons in lazily hydrated screens).
   // On the web rendering is not blocked while they load; native apps wait so
   // text never flashes in a fallback face.
-  const [fontsLoaded, fontError] = useFonts({ ...MaterialIcons.font, ...FONT_ASSETS });
+  const [fontsLoaded, fontError] = useFonts({ ...ICON_FONTS, ...FONT_ASSETS });
   if (Platform.OS !== "web" && !fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider initialMetrics={Platform.OS === "web" ? WEB_INITIAL_METRICS : undefined}>
