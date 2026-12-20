@@ -106,7 +106,7 @@ function dbFor(uid: string): Firestore {
   let db = clients.get(uid);
   if (!db) {
     db = testEnv
-      .authenticatedContext(uid, { email: `${uid}@example.com` })
+      .authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: true })
       .firestore({ ignoreUndefinedProperties: true, merge: true }) as unknown as Firestore;
     clients.set(uid, db);
   }

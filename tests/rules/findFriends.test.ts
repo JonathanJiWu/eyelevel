@@ -187,7 +187,7 @@ describe("removing lookup entries", () => {
     // A GitHub account moved to another eyelevel account: its new owner may
     // take over or remove the old entry.
     await seedUser("bob", true);
-    await assertSucceeds(setDoc(entry(dbAs("bob", github("101")), "github:101"), { uid: "bob" }));
+    await assertSucceeds(setDoc(entry(dbAs("bob", { email_verified: true, ...github("101") }), "github:101"), { uid: "bob" }));
     await assertSucceeds(deleteDoc(entry(dbAs("bob", github("101")), "github:101")));
   });
 });
@@ -195,7 +195,7 @@ describe("removing lookup entries", () => {
 describe("users/{uid}.privacy.findable", () => {
   test("is a yes or no, kept when the other privacy settings change", async () => {
     await seedUser("alice");
-    const alice = dbAs("alice");
+    const alice = dbAs("alice", verified("alice"));
     await assertSucceeds(updateDoc(doc(alice, "users/alice"), { "privacy.findable": true, updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(alice, "users/alice"), { "privacy.findable": "yes", updatedAt: serverTimestamp() }));
     await updatePrivacy(alice, "alice", { shareWatched: false, shareRatings: true, findable: false });
@@ -223,12 +223,12 @@ describe("setFindable and syncFindKeys", () => {
     expect((await adminGet("users/alice"))?.privacy).toEqual({ shareWatched: true, shareRatings: true, findable: false });
   });
 
-  test("with nothing to be found by (an unverified email), it is still saved as on", async () => {
+  test("before the email address is confirmed it can't be saved, like anything else", async () => {
     await seedUser("alice");
     const claims = unverified("alice");
-    await setFindable(dbAs("alice", claims), "alice", true, ownFindKeys(claims));
+    await expect(setFindable(dbAs("alice", claims), "alice", true, ownFindKeys(claims))).rejects.toThrow();
     expect(await adminIds("findBy")).toEqual([]);
-    expect((await adminGet("users/alice"))?.privacy.findable).toBe(true);
+    expect((await adminGet("users/alice"))?.privacy.findable).not.toBe(true);
   });
 
   test("syncFindKeys adds a newly verified email address and drops a GitHub account no longer connected", async () => {
