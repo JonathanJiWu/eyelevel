@@ -162,16 +162,30 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Start the emulator
+        timeout-minutes: 20
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$sdk/sdkmanager" --licenses > /dev/null || true
-          "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
-          echo no | "$sdk/avdmanager" create avd --force --name ci --package "$IMAGE" --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -accel on -memory 4096 > emulator.log 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
-          "$adb" wait-for-device
-          timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 5; done"
+          # avdmanager and the emulator must keep and look for the AVD in the same place.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          ls -l /dev/kvm
+          # Images that translate ARM code ask for a licence of their own: answer every prompt.
+          yes | "$sdk/sdkmanager" --licenses > /dev/null || true
+          yes | timeout 600 "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo no | "$sdk/avdmanager" create avd --force --name ci --package "$IMAGE" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx ci || { echo "::error::The emulator can't find the AVD it was given."; exit 1; }
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -accel on -memory 4096 < /dev/null > emulator.log 2>&1 &
+          booted() { [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; }
+          for i in $(seq 1 120); do booted && break; sleep 5; done
+          if ! booted; then
+            echo "::error::The emulator didn't start within ten minutes."
+            tail -40 emulator.log
+            exit 1
+          fi
+          echo "Booted after about $((i * 5)) s"
           "$adb" shell settings put global window_animation_scale 0
           "$adb" shell settings put global transition_animation_scale 0
           "$adb" shell settings put global animator_duration_scale 0
@@ -221,6 +235,7 @@ jobs:
             ui.xml
             logcat.txt
             emulator.log
+            sdkmanager.log
           if-no-files-found: ignore
           retention-days: 7
 
