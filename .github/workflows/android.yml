@@ -29,6 +29,7 @@ on:
       - app.json
       - eas.json
       - metro.config.js
+      - react-native.config.js
       - modules/**
       - scripts/android-build-config.js
       - scripts/android-sign.sh
@@ -40,6 +41,7 @@ on:
       - app.json
       - eas.json
       - metro.config.js
+      - react-native.config.js
       - modules/**
       - scripts/android-build-config.js
       - scripts/android-sign.sh
