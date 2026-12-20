@@ -47,30 +47,6 @@ service cloud.firestore {
       return signedIn() && uid() == userId;
     }
 
-    // Saving needs a confirmed email address: accounts are set up, and
-    // anything kept, only once their owner has shown the address is theirs
-    // (the app asks first: src/components/auth/AccountChecks.tsx). So no one
-    // can set up an account in someone else's name before they arrive.
-    // Reading and deleting don't need it, so anyone can always take their
-    // data away. Guests in swipe rounds (anonymous sign-in, when it's on)
-    // have no address to confirm.
-    function confirmed() {
-      return request.auth.token.get('email_verified', false) == true;
-    }
-
-    function guest() {
-      return request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'anonymous';
-    }
-
-    // A member who can save: signed in with a confirmed address.
-    function member() {
-      return signedIn() && confirmed();
-    }
-
-    function canSave(userId) {
-      return isOwner(userId) && confirmed();
-    }
-
     function pairKey(a, b) {
       return a < b ? a + '_' + b : b + '_' + a;
     }
@@ -126,13 +102,13 @@ service cloud.firestore {
       allow get: if signedIn();
       // Search only ever returns people who opted in to being discoverable.
       allow list: if signedIn() && resource.data.discoverable == true;
-      allow create: if canSave(userId)
+      allow create: if isOwner(userId)
         && validProfile(request.resource.data, userId)
         && request.resource.data.createdAt == request.time
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.usernameLower)).data.uid == userId;
       // Changing username must claim the new name AND release the old one in
       // the same batch (prevents hoarding usernames).
-      allow update: if canSave(userId)
+      allow update: if isOwner(userId)
         && validProfile(request.resource.data, userId)
         && request.resource.data.createdAt == resource.data.createdAt
         && (request.resource.data.usernameLower == resource.data.usernameLower
@@ -153,7 +129,7 @@ service cloud.firestore {
       // Availability can be checked before signing up.
       allow get: if true;
       allow list: if false;
-      allow create: if member()
+      allow create: if signedIn()
         && name.matches('^[a-z0-9_]{3,20}$')
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
         && request.resource.data.uid == uid()
@@ -295,20 +271,20 @@ service cloud.firestore {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return after is map && after.size() <= 500
         && after.diff(before).affectedKeys().hasOnly([uid()])
-        && ((confirmed() && !(uid() in before) && (uid() in after) && after[uid()] == request.time
+        && ((!(uid() in before) && (uid() in after) && after[uid()] == request.time
               && changed.hasOnly(['likes', 'lastLikedAt']) && request.resource.data.lastLikedAt == request.time)
             || ((uid() in before) && !(uid() in after) && changed.hasOnly(['likes'])));
     }
 
     match /users/{userId} {
       allow read: if isOwner(userId);
-      allow create: if canSave(userId)
+      allow create: if isOwner(userId)
         && request.resource.data.keys().hasOnly(['email', 'privacy', 'preferences', 'streaming', 'schemaVersion',
                                                   'migratedAt', 'createdAt', 'updatedAt'])
         && validUserFields(request.resource.data);
       // Legacy (v1) fields such as `watchlist`, `name` and `friends` may exist;
       // they can stay but cannot be modified through the app.
-      allow update: if canSave(userId)
+      allow update: if isOwner(userId)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['email', 'privacy', 'preferences', 'streaming', 'schemaVersion', 'migratedAt', 'createdAt', 'updatedAt'])
         && validUserFields(request.resource.data);
@@ -316,20 +292,20 @@ service cloud.firestore {
 
       match /watchlists/{listId} {
         allow read, delete: if isOwner(userId);
-        allow create: if canSave(userId) && validList(request.resource.data);
-        allow update: if canSave(userId)
+        allow create: if isOwner(userId) && validList(request.resource.data);
+        allow update: if isOwner(userId)
           && validList(request.resource.data)
           && request.resource.data.createdAt == resource.data.createdAt;
       }
 
       match /library/{movieId} {
         allow read, delete: if isOwner(userId);
-        allow create, update: if canSave(userId) && validEntry(request.resource.data, movieId);
+        allow create, update: if isOwner(userId) && validEntry(request.resource.data, movieId);
       }
 
       match /activity/{activityId} {
         allow read, delete: if isOwner(userId);
-        allow create: if canSave(userId) && validActivity(request.resource.data);
+        allow create: if isOwner(userId) && validActivity(request.resource.data);
         allow update: if false;
       }
 
@@ -338,7 +314,7 @@ service cloud.firestore {
       match /diary/{entryId} {
         allow read: if isOwner(userId) || (isFriend(userId) && resource.data.visibility == 'friends');
         // Logged here: stamped now. Imported: when it was logged elsewhere.
-        allow create: if canSave(userId)
+        allow create: if isOwner(userId)
           && validDiary(request.resource.data)
           && request.resource.data.likes.size() == 0
           && request.resource.data.lastLikedAt == null
@@ -346,7 +322,7 @@ service cloud.firestore {
           && (request.resource.data.source == 'eyelevel'
                 ? request.resource.data.createdAt == request.time
                 : request.resource.data.createdAt <= request.time);
-        allow update: if (canSave(userId)
+        allow update: if (isOwner(userId)
               && validDiary(request.resource.data)
               && request.resource.data.updatedAt == request.time
               && request.resource.data.diff(resource.data).affectedKeys()
@@ -359,7 +335,7 @@ service cloud.firestore {
         match /comments/{commentId} {
           allow read: if isOwner(userId)
             || (isFriend(userId) && get(diaryEntry(userId, entryId)).data.visibility == 'friends');
-          allow create: if member()
+          allow create: if signedIn()
             && request.resource.data.keys().hasOnly(['author', 'entryOwner', 'text', 'createdAt'])
             && request.resource.data.author == uid()
             && request.resource.data.entryOwner == userId
@@ -378,7 +354,7 @@ service cloud.firestore {
       // recent activity.
       match /shared/{docId} {
         allow read: if docId in ['index', 'feed'] && (isOwner(userId) || isFriend(userId));
-        allow create, update: if canSave(userId)
+        allow create, update: if isOwner(userId)
           && ((docId == 'index' && validSharedIndex(request.resource.data))
               || (docId == 'feed' && validSharedFeed(request.resource.data)));
         allow delete: if isOwner(userId);
@@ -397,7 +373,7 @@ service cloud.firestore {
     match /friendRequests/{requestId} {
       allow get: if signedIn() && uid() in requestId.split('_');
       allow list: if signedIn() && (resource.data.from == uid() || resource.data.to == uid());
-      allow create: if member()
+      allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['from', 'to', 'createdAt'])
         && request.resource.data.from == uid()
         && request.resource.data.to is string
@@ -425,7 +401,7 @@ service cloud.firestore {
       allow list: if signedIn() && uid() in resource.data.members;
       // Only the recipient of a pending request can accept it, and the request
       // must be deleted in the same batch.
-      allow create: if member()
+      allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['members', 'requestedBy', 'createdAt'])
         && request.resource.data.members is list
         && request.resource.data.members.size() == 2
@@ -465,7 +441,7 @@ service cloud.firestore {
     match /findBy/{key} {
       allow get: if signedIn();
       allow list: if signedIn() && resource.data.uid == uid();
-      allow create, update: if member()
+      allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == uid()
         && ownsFindKey(key)
@@ -502,7 +478,7 @@ service cloud.firestore {
       allow read: if signedIn() && nearbyCell(cell)
         && resource.data.updatedAt > request.time - duration.value(15, 'm')
         && get(/databases/$(database)/documents/nearby/$(cell)/beacons/$(uid())).data.updatedAt > request.time - duration.value(2, 'm');
-      allow create, update: if canSave(userId) && nearbyCell(cell) && validBeacon(request.resource.data);
+      allow create, update: if isOwner(userId) && nearbyCell(cell) && validBeacon(request.resource.data);
       allow delete: if isOwner(userId);
     }
 
@@ -666,20 +642,15 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/swipes/$(code)).data;
     }
 
-    // Starting, joining and swiping: a guest, or a member with a confirmed address.
-    function canSwipe() {
-      return present() && (guest() || confirmed());
-    }
-
     match /swipes/{code} {
       // Anyone with the link can see who started it and its films, before
       // joining. Rounds can't be listed: you need the code.
       allow get: if true;
-      allow create: if canSwipe() && roundCode(code) && validRound(request.resource.data);
+      allow create: if present() && roundCode(code) && validRound(request.resource.data);
       // Another round of ten: someone in this one points it at the next, once,
       // and only at a round started as this one's next (its prev is this code),
       // so nobody can send everyone to a round of their own choosing.
-      allow update: if canSwipe()
+      allow update: if present()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['next'])
         && !('next' in resource.data)
         && roundCode(request.resource.data.next)
@@ -690,10 +661,10 @@ service cloud.firestore {
 
       match /swipers/{personId} {
         allow read: if present();
-        allow create: if canSwipe() && personId == uid()
+        allow create: if present() && personId == uid()
           && validSwiper(request.resource.data, round(code))
           && request.resource.data.joinedAt == request.time;
-        allow update: if canSwipe() && personId == uid()
+        allow update: if present() && personId == uid()
           && validSwiper(request.resource.data, round(code))
           && request.resource.data.joinedAt == resource.data.joinedAt;
         // You can leave. The person who started the round can take out

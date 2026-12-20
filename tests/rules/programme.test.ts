@@ -55,7 +55,7 @@ beforeEach(async () => {
 function userDb(uid: string): Firestore {
   let db = clients.get(uid);
   if (!db) {
-    db = testEnv.authenticatedContext(uid, { email_verified: true }).firestore({ ignoreUndefinedProperties: true, merge: true }) as unknown as Firestore;
+    db = testEnv.authenticatedContext(uid).firestore({ ignoreUndefinedProperties: true, merge: true }) as unknown as Firestore;
     clients.set(uid, db);
   }
   return db;

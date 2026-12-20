@@ -25,7 +25,7 @@ beforeAll(async () => {
 afterAll(async () => testEnv?.cleanup());
 beforeEach(async () => testEnv.clearFirestore());
 
-const member = (uid: string) => testEnv.authenticatedContext(uid, { email_verified: true, firebase: { sign_in_provider: "password" } }).firestore() as unknown as Firestore;
+const member = (uid: string) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: "password" } }).firestore() as unknown as Firestore;
 // Someone who joined without an account: Firebase anonymous sign-in.
 const guest = (uid: string) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore() as unknown as Firestore;
 const nobody = () => testEnv.unauthenticatedContext().firestore() as unknown as Firestore;
@@ -285,17 +285,6 @@ describe("the fullest round", () => {
       await updateDoc(doc(db, "swipes/K7P4QX"), { films: FILMS.map((f, i) => (i === 1 ? { ...f, title: 7 } : f)) });
     });
     expect((await fetchRound(guest("ana"), "K7P4QX"))!.films.map((f) => f.id)).toEqual(FILMS.map((f) => f.id).filter((id) => id !== 2));
-  });
-});
-
-describe("members before their email address is confirmed", () => {
-  it("can't start or join a round (guests, with no address, can)", async () => {
-    const una = testEnv.authenticatedContext("una", { email_verified: false, firebase: { sign_in_provider: "password" } }).firestore() as unknown as Firestore;
-    await expect(startRound(una, "una")).rejects.toThrow();
-    const code = await startRound(guest("ana"), "ana");
-    const round = (await fetchRound(una, code))!;
-    await expect(joinRound(una, round, "una", { name: "Una", color: "#E4572E", account: true })).rejects.toThrow();
-    await expect(joinRound(guest("gus"), round, "gus", { name: "Gus", color: "#4C9F70", account: false })).resolves.toBeUndefined();
   });
 });
 

@@ -25,7 +25,7 @@ beforeAll(async () => {
 afterAll(async () => testEnv?.cleanup());
 beforeEach(async () => testEnv.clearFirestore());
 
-const member = (uid: string) => testEnv.authenticatedContext(uid, { email_verified: true, firebase: { sign_in_provider: "password" } }).firestore() as unknown as Firestore;
+const member = (uid: string) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: "password" } }).firestore() as unknown as Firestore;
 const guest = (uid: string) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore() as unknown as Firestore;
 const nobody = () => testEnv.unauthenticatedContext().firestore() as unknown as Firestore;
 

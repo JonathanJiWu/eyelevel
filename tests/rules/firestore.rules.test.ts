@@ -73,8 +73,7 @@ const modular = (ctx: RulesTestContext) => ctx.firestore() as unknown as Firesto
 function userDb(uid: string): Firestore {
   let db = clients.get(uid);
   if (!db) {
-    // Members have confirmed their email address (see "before the email address is confirmed").
-    db = modular(testEnv.authenticatedContext(uid, { email_verified: true }));
+    db = modular(testEnv.authenticatedContext(uid));
     clients.set(uid, db);
   }
   return db;
@@ -1424,55 +1423,5 @@ describe("diary comments", () => {
     expect(written.docs.map((d) => d.id)).toEqual(["c1"]);
     await assertFails(getDocs(query(collectionGroup(userDb("carol"), "comments"), where("entryOwner", "==", "alice"))));
     await assertFails(getDocs(query(collectionGroup(userDb("dave"), "comments"), where("entryOwner", "==", "alice"))));
-  });
-});
-
-describe("before the email address is confirmed", () => {
-  // Signed in, but the address isn't confirmed: nothing is saved yet (firestore.rules, confirmed()).
-  const unconfirmedDb = (uid: string) => modular(testEnv.authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: false }));
-
-  test("nothing can be saved: no account, username, list, film, diary entry or shared list", async () => {
-    const db = unconfirmedDb("alice");
-    await assertFails(setDoc(doc(db, "users/alice"), userData()));
-    await assertFails(claimAndCreateProfile(db, "alice", profileData("alice")));
-    await assertFails(setDoc(doc(db, "users/alice/watchlists/l1"), listData({ createdAt: serverTimestamp(), updatedAt: serverTimestamp() })));
-    await assertFails(setDoc(doc(db, "users/alice/library/603"), entryData(603)));
-    await assertFails(setDoc(doc(db, "users/alice/diary/e1"), diaryData()));
-    await assertFails(setDoc(doc(db, "users/alice/shared/index"), sharedIndexData()));
-    // Control: the same, with the address confirmed.
-    const confirmed = userDb("alice");
-    await assertSucceeds(setDoc(doc(confirmed, "users/alice"), userData()));
-    await assertSucceeds(claimAndCreateProfile(confirmed, "alice", profileData("alice")));
-    await assertSucceeds(setDoc(doc(confirmed, "users/alice/library/603"), entryData(603)));
-  });
-
-  test("an account set up before can be read and deleted, not changed", async () => {
-    await seedAccount("alice");
-    await seedDoc("users/alice/watchlists/l1", listData());
-    const db = unconfirmedDb("alice");
-    await assertSucceeds(getDoc(doc(db, "users/alice/watchlists/l1")));
-    await assertFails(updateDoc(doc(db, "users/alice/watchlists/l1"), { name: "Renamed", updatedAt: serverTimestamp() }));
-    await assertSucceeds(deleteDoc(doc(db, "users/alice/watchlists/l1")));
-    await assertSucceeds(deleteDoc(doc(db, "users/alice")));
-  });
-
-  test("no friend requests, accepting one, comments or likes; a like can still be taken back", async () => {
-    for (const uid of ["alice", "bob", "carol", "dave"]) await seedAccount(uid);
-    await seedFriendship("alice", "bob");
-    await seedRequest("carol", "alice");
-    await seedDoc("users/bob/diary/e1", diaryData({ likes: { alice: PAST }, lastLikedAt: PAST, createdAt: PAST, updatedAt: PAST }));
-    await seedDoc("users/bob/diary/e2", diaryData({ createdAt: PAST, updatedAt: PAST }));
-    const db = unconfirmedDb("alice");
-    await assertFails(setDoc(doc(db, "friendRequests/alice_dave"), { from: "alice", to: "dave", createdAt: serverTimestamp() }));
-    const accept = writeBatch(db);
-    accept.set(doc(db, "friendships/alice_carol"), { members: ["alice", "carol"], requestedBy: "carol", createdAt: serverTimestamp() });
-    accept.delete(doc(db, "friendRequests/carol_alice"));
-    await assertFails(accept.commit());
-    await assertFails(setDoc(doc(db, "users/bob/diary/e2/comments/c1"), commentData("alice", "bob")));
-    await assertFails(updateDoc(doc(db, "users/bob/diary/e2"), new FieldPath("likes", "alice"), serverTimestamp(), "lastLikedAt", serverTimestamp()));
-    // Taking a like back is always allowed (deleting an account does it).
-    await assertSucceeds(updateDoc(doc(db, "users/bob/diary/e1"), new FieldPath("likes", "alice"), deleteField()));
-    // Control: confirmed, the request goes through.
-    await assertSucceeds(setDoc(doc(userDb("alice"), "friendRequests/alice_dave"), { from: "alice", to: "dave", createdAt: serverTimestamp() }));
   });
 });
