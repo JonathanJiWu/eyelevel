@@ -51,6 +51,7 @@ import {
 import { getFirebase } from "@/src/lib/firebase";
 import type { ParsedImport } from "@/src/lib/imports";
 import { computeSharedIndex, sameSharedIndex } from "@/src/lib/sharedIndex";
+import { readDocs, withFlag } from "@/src/lib/snapshots";
 import { sanitizeText } from "@/src/lib/validation";
 import { useAuth } from "./AuthContext";
 
@@ -172,14 +173,20 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     if (!uid || !accountReady) return;
     const { db } = getFirebase();
     const onError = (e: unknown) => setError(friendlyError(e, "We couldn't load your watchlists."));
+    // Each listener also hears when a write reaches the server (to know what's
+    // still pending). Those snapshots change no document: nothing to redraw.
+    let listsById: Map<string, Watchlist> | null = null;
+    let libraryById: Map<string, LibraryEntry> | null = null;
     const unsubs = [
       onSnapshot(
         refs.watchlists(db, uid),
         { includeMetadataChanges: true },
         (snap) => {
-          setLists(snap.docs.map(toWatchlist).filter((l): l is Watchlist => l !== null));
-          setLoaded((s) => ({ ...s, lists: true }));
-          setPendingWrites((s) => ({ ...s, lists: snap.metadata.hasPendingWrites }));
+          setPendingWrites(withFlag("lists", snap.metadata.hasPendingWrites));
+          if (listsById && snap.docChanges().length === 0) return;
+          listsById = readDocs(snap, listsById ?? new Map(), toWatchlist);
+          setLists([...listsById.values()]);
+          setLoaded(withFlag("lists", true));
         },
         onError,
       ),
@@ -187,9 +194,11 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         refs.library(db, uid),
         { includeMetadataChanges: true },
         (snap) => {
-          setLibrary(snap.docs.map(toLibraryEntry).filter((e): e is LibraryEntry => e !== null));
-          setLoaded((s) => ({ ...s, library: true }));
-          setPendingWrites((s) => ({ ...s, library: snap.metadata.hasPendingWrites }));
+          setPendingWrites(withFlag("library", snap.metadata.hasPendingWrites));
+          if (libraryById && snap.docChanges().length === 0) return;
+          libraryById = readDocs(snap, libraryById ?? new Map(), toLibraryEntry);
+          setLibrary([...libraryById.values()]);
+          setLoaded(withFlag("library", true));
         },
         onError,
       ),
@@ -198,10 +207,10 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         { includeMetadataChanges: true },
         (snap) => {
           setStoredIndex(toSharedIndex(snap));
-          setLoaded((s) => ({ ...s, index: true }));
-          setPendingWrites((s) => ({ ...s, index: snap.metadata.hasPendingWrites }));
+          setLoaded(withFlag("index", true));
+          setPendingWrites(withFlag("index", snap.metadata.hasPendingWrites));
         },
-        () => setLoaded((s) => ({ ...s, index: true })),
+        () => setLoaded(withFlag("index", true)),
       ),
       onSnapshot(
         refs.sharedFeed(db, uid),
@@ -209,9 +218,11 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         (snap) => {
           const feed = toSharedFeed(snap);
           feedRef.current = feed?.events ?? [];
-          setStoredFeed(feed);
+          // The same events (often the write just reaching the server) keep
+          // the feed shown, so screens using the library don't redraw.
+          setStoredFeed((current) => (current && feed && sameEvents(current.events, feed.events) ? current : feed));
           setFeedStatus("ready");
-          setPendingWrites((s) => ({ ...s, feed: snap.metadata.hasPendingWrites }));
+          setPendingWrites(withFlag("feed", snap.metadata.hasPendingWrites));
         },
         // Refused until the rules that include the feed are published.
         () => setFeedStatus("blocked"),

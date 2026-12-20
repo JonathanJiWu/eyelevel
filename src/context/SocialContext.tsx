@@ -72,6 +72,56 @@ const SocialContext = createContext<SocialValue | null>(null);
 
 const NO_EVENTS: FeedEvent[] = [];
 
+const REMOVED = Symbol("removed");
+const BATCH_MS = 50;
+
+/**
+ * A record of per-friend values whose changes are applied together, at most
+ * every 50 ms. With many friends their snapshots and profiles arrive one by
+ * one, and each change on its own would redraw everything that shows friends.
+ */
+function useBatchedRecord<T>() {
+  const [record, setRecord] = useState<Record<string, T>>({});
+  const queued = useRef(new Map<string, T | typeof REMOVED>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback(() => {
+    timer.current = null;
+    const changes = queued.current;
+    queued.current = new Map();
+    if (!changes.size) return;
+    setRecord((current) => {
+      const next = { ...current };
+      for (const [id, value] of changes) {
+        if (value === REMOVED) delete next[id];
+        else next[id] = value;
+      }
+      return next;
+    });
+  }, []);
+  const queue = useCallback(
+    (id: string, value: T | typeof REMOVED) => {
+      queued.current.set(id, value);
+      timer.current ??= setTimeout(flush, BATCH_MS);
+    },
+    [flush],
+  );
+  const put = useCallback((id: string, value: T) => queue(id, value), [queue]);
+  const remove = useCallback((id: string) => queue(id, REMOVED), [queue]);
+  const reset = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    queued.current = new Map();
+    setRecord({});
+  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return { record, put, remove, reset };
+}
+
 export function SocialProvider({ children }: { children: React.ReactNode }) {
   const { user, accountReady } = useAuth();
   const uid = user?.uid ?? null;
@@ -79,20 +129,23 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
   const [incomingRaw, setIncomingRaw] = useState<FriendRequest[]>([]);
   const [outgoingRaw, setOutgoingRaw] = useState<FriendRequest[]>([]);
   const [loaded, setLoaded] = useState({ friends: false, incoming: false, outgoing: false });
-  const [profiles, setProfiles] = useState<Record<string, Profile | null>>({});
-  const [indexes, setIndexes] = useState<Record<string, SharedIndex | null>>({});
-  const [feeds, setFeeds] = useState<Record<string, FeedEvent[]>>({});
+  const { record: profiles, put: putProfile, reset: resetProfiles } = useBatchedRecord<Profile | null>();
+  const { record: indexes, put: putIndex, remove: removeIndex, reset: resetIndexes } = useBatchedRecord<SharedIndex | null>();
+  const { record: feeds, put: putFeed, remove: removeFeed, reset: resetFeeds } = useBatchedRecord<FeedEvent[]>();
   const [error, setError] = useState<string | null>(null);
   const indexSubs = useRef(new Map<string, () => void>());
+  // Profiles asked for this session (they arrive in batches, see above).
+  const profilesAsked = useRef(new Set<string>());
 
   useEffect(() => {
     setFriendships([]);
     setIncomingRaw([]);
     setOutgoingRaw([]);
     setLoaded({ friends: false, incoming: false, outgoing: false });
-    setProfiles({});
-    setIndexes({});
-    setFeeds({});
+    resetProfiles();
+    resetIndexes();
+    resetFeeds();
+    profilesAsked.current = new Set();
     setError(null);
     if (!uid || !accountReady) return;
     const { db } = getFirebase();
@@ -129,7 +182,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       subs.forEach((u) => u());
       subs.clear();
     };
-  }, [uid, accountReady]);
+  }, [uid, accountReady, resetProfiles, resetIndexes, resetFeeds]);
 
   const friendIds = useMemo(
     () => friendships.map((f) => (f.members[0] === uid ? f.members[1] : f.members[0])).filter(Boolean),
@@ -140,18 +193,16 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!uid) return;
     const { db } = getFirebase();
+    const asked = profilesAsked.current;
     const wanted = new Set([...friendIds, ...incomingRaw.map((r) => r.from), ...outgoingRaw.map((r) => r.to)]);
-    let cancelled = false;
     for (const id of wanted) {
-      if (id in profiles) continue;
+      if (asked.has(id)) continue;
+      asked.add(id);
       getProfileCached(db, id)
-        .then((profile) => !cancelled && setProfiles((p) => ({ ...p, [id]: profile })))
-        .catch(() => !cancelled && setProfiles((p) => ({ ...p, [id]: null })));
+        .then((profile) => profilesAsked.current === asked && putProfile(id, profile))
+        .catch(() => profilesAsked.current === asked && putProfile(id, null));
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [uid, friendIds, incomingRaw, outgoingRaw, profiles]);
+  }, [uid, friendIds, incomingRaw, outgoingRaw, putProfile]);
 
   // Live listeners for current friends' shared index and recent activity.
   useEffect(() => {
@@ -159,37 +210,32 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
     const { db } = getFirebase();
     const subs = indexSubs.current;
     const wanted = new Set(friendIds);
-    const without = <T,>(current: Record<string, T>, id: string) => {
-      const next = { ...current };
-      delete next[id];
-      return next;
-    };
     for (const [id, unsub] of subs) {
       if (!wanted.has(id)) {
         unsub();
         subs.delete(id);
-        setIndexes((current) => without(current, id));
-        setFeeds((current) => without(current, id));
+        removeIndex(id);
+        removeFeed(id);
       }
     }
     for (const id of wanted) {
       if (subs.has(id)) continue;
       const unsubIndex = onSnapshot(
         refs.sharedIndex(db, id),
-        (snap) => setIndexes((current) => ({ ...current, [id]: toSharedIndex(snap) })),
-        () => setIndexes((current) => ({ ...current, [id]: null })),
+        (snap) => putIndex(id, toSharedIndex(snap)),
+        () => putIndex(id, null),
       );
       const unsubFeed = onSnapshot(
         refs.sharedFeed(db, id),
-        (snap) => setFeeds((current) => ({ ...current, [id]: toSharedFeed(snap)?.events ?? [] })),
-        () => setFeeds((current) => ({ ...current, [id]: [] })),
+        (snap) => putFeed(id, toSharedFeed(snap)?.events ?? []),
+        () => putFeed(id, []),
       );
       subs.set(id, () => {
         unsubIndex();
         unsubFeed();
       });
     }
-  }, [uid, friendIds]);
+  }, [uid, friendIds, putIndex, removeIndex, putFeed, removeFeed]);
 
   const friends = useMemo<FriendInfo[]>(
     () =>
