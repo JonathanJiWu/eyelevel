@@ -33,6 +33,8 @@ import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { DEVELOPER_LINKS, TIP_URL } from "@/src/lib/links";
+import { appVersion, findUpdate, offersUpdates } from "@/src/lib/updateCheck";
+import { offerUpdate } from "@/src/components/UpdateNotice";
 import { type TabPath, useTabNavigation } from "@/src/lib/navigation";
 import { starText } from "@/src/lib/ratings";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
@@ -594,7 +596,34 @@ function AboutCard() {
         <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" icon="work-outline" variant="outline" size="sm" testID="about-linkedin" />
         <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" icon="code" variant="outline" size="sm" testID="about-github" />
       </View>
+      {offersUpdates ? <AppVersionRow /> : null}
     </Card>
+  );
+}
+
+/** In the Android app: its version, and a way to look for a newer one. */
+function AppVersionRow() {
+  const { toast } = useFeedback();
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      const update = await findUpdate({ force: true });
+      if (update) offerUpdate(toast, update);
+      else toast("You have the latest version.");
+    } catch (e) {
+      toast(friendlyError(e, "We couldn't check for updates. Please try again."), { type: "error" });
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, marginTop: spacing.md }}>
+      <AppText variant="caption" testID="app-version">
+        eyelevel {appVersion() ?? ""}
+      </AppText>
+      <Button title="Check for updates" variant="ghost" size="sm" loading={checking} onPress={check} testID="check-updates" />
+    </View>
   );
 }
 

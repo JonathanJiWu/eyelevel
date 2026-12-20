@@ -191,7 +191,12 @@ jobs:
           else
             SIGN_IN="Sign in with the email and password you use on [the website]($SITE). Google sign-in isn't in the app yet."
           fi
-          cat > notes.md <<EOF
+          # What's new, when it's written for this version (release-notes/<version>.md).
+          : > notes.md
+          if [ -f "release-notes/$VERSION.md" ]; then
+            { cat "release-notes/$VERSION.md"; printf '\n## Install\n\n'; } > notes.md
+          fi
+          cat >> notes.md <<EOF
           Download **eyelevel-$VERSION-arm64.apk** below on your Android phone and open it. Android asks once to allow installs from your browser or Files app.
 
           - Android 7.0 or newer, on a 64-bit (arm64) phone: almost every phone from the last several years.

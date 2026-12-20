@@ -1,5 +1,6 @@
 import { useFonts } from "expo-font";
 import { AccountChecks } from "@/src/components/auth/AccountChecks";
+import { UpdateNotice } from "@/src/components/UpdateNotice";
 import { Stack, usePathname } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { StatusBar } from "expo-status-bar";
@@ -117,6 +118,7 @@ export default function RootLayout() {
                       <DiaryProvider>
                         <ThemedStack />
                         <AccountChecks />
+                        <UpdateNotice />
                       </DiaryProvider>
                     </SaveMovieProvider>
                   </SocialProvider>
