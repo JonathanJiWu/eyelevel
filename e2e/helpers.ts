@@ -122,8 +122,18 @@ export async function register(page: Page, user: TestUser, { redirect }: { redir
   await page.getByTestId("register-submit").click();
   await expect(page).not.toHaveURL(/\/register/);
   await confirmOnPanel(page, user.email);
-  // Account setup finished once the header shows the avatar.
+  await waitForSetup(user.username);
   await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
+}
+
+/**
+ * Waits until the account is set up after its address is confirmed: its
+ * username is claimed (in the same write as its profile). The header shows the
+ * avatar as soon as someone signs in, before then.
+ */
+export async function waitForSetup(username: string) {
+  const claim = `${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/usernames/${username.toLowerCase()}`;
+  await expect.poll(async () => (await fetch(claim, { headers: { Authorization: "Bearer owner" } })).ok, { timeout: 15_000 }).toBe(true);
 }
 
 /** Applies the latest confirmation link sent to `email`, as opening it would. */

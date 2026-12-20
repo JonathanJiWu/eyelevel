@@ -16,6 +16,7 @@ import {
   uniqueUser,
   useRealProviderRules,
   visible,
+  waitForSetup,
 } from "./helpers";
 
 /** The key a verified email address is found by (src/lib/findKeys.ts). */
@@ -182,6 +183,7 @@ test.describe("finding friends", () => {
     await guest.page.getByTestId("register-submit").click();
     await expect(guest.page).toHaveURL(new RegExp(`/user/${annUid}$`));
     await confirmOnPanel(guest.page, ben.email);
+    await waitForSetup(ben.username);
     await expect(guest.page.getByTestId("user-profile")).toContainText(ann.displayName);
     await guest.page.getByTestId(`add-friend-${annUid}`).click();
     await expect(toast(guest.page)).toContainText(`Friend request sent to ${ann.displayName}`);
