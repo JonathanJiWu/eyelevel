@@ -19,6 +19,12 @@ import { formatRuntime } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 
 const WEB = Platform.OS === "web";
+/**
+ * The card moves and fades only (transforms and opacity), which the native
+ * driver handles off the JavaScript thread, so a fling stays smooth while the
+ * app saves the swipe. The web has no native driver.
+ */
+const NATIVE_DRIVER = !WEB;
 
 const FINE_POINTER = "(hover: hover) and (pointer: fine)";
 
@@ -150,7 +156,7 @@ class Deck {
       return;
     }
     this.position.setValue({ x: side * this.latest.width * 1.3, y: 30 });
-    Animated.spring(this.position, { toValue: { x: 0, y: 0 }, friction: 7, useNativeDriver: false }).start();
+    Animated.spring(this.position, { toValue: { x: 0, y: 0 }, friction: 7, useNativeDriver: NATIVE_DRIVER }).start();
   }
 
   /** Throw the top card off to the right (liked) or the left. */
@@ -160,7 +166,7 @@ class Deck {
     if (!film || this.busy) return;
     this.busy = true;
     this.lastSide = liked ? 1 : -1;
-    Animated.timing(this.position, { toValue: { x: (liked ? 1 : -1) * width * 1.6, y: 30 }, duration: 220, useNativeDriver: false }).start(() =>
+    Animated.timing(this.position, { toValue: { x: (liked ? 1 : -1) * width * 1.6, y: 30 }, duration: 220, useNativeDriver: NATIVE_DRIVER }).start(() =>
       onSwipe(film, liked),
     );
   }
@@ -175,7 +181,7 @@ class Deck {
   }
 
   private settle() {
-    Animated.spring(this.position, { toValue: { x: 0, y: 0 }, friction: 6, useNativeDriver: false }).start();
+    Animated.spring(this.position, { toValue: { x: 0, y: 0 }, friction: 6, useNativeDriver: NATIVE_DRIVER }).start();
   }
 
   /** A sideways drag (not a scroll) on a card that isn't already flying off. */

@@ -1,5 +1,5 @@
 import { Timestamp } from "firebase/firestore";
-import type { LibraryEntry, Watchlist } from "@/src/data/types";
+import { LIMITS, type LibraryEntry, type Watchlist } from "@/src/data/types";
 import { compareParticipants, participantFromLibrary, participantFromSharedIndex, popularAmongFriends, sharedSavedCount } from "@/src/lib/compare";
 import { computeSharedIndex, sameSharedIndex, stableStringify } from "@/src/lib/sharedIndex";
 
@@ -56,6 +56,14 @@ describe("computeSharedIndex (what friends can see)", () => {
     const watchedOnly = computeSharedIndex(lists, library, { shareWatched: true, shareRatings: false });
     expect(watchedOnly.movies["5"].r).toBeUndefined();
     expect(watchedOnly.movies["5"].w).toBe(true);
+  });
+
+  it("stops at the limit for the biggest libraries", () => {
+    const many = Array.from({ length: LIMITS.sharedMovies + 25 }, (_, i) => entry(i + 1, ["pub"]));
+    const index = computeSharedIndex(lists, many, { shareWatched: true, shareRatings: true });
+    expect(Object.keys(index.movies)).toHaveLength(LIMITS.sharedMovies);
+    expect(index.movies[String(LIMITS.sharedMovies)]).toBeDefined();
+    expect(index.movies[String(LIMITS.sharedMovies + 1)]).toBeUndefined();
   });
 
   it("is deterministic so unchanged data never triggers rewrites", () => {

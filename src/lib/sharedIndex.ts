@@ -26,6 +26,8 @@ export function computeSharedIndex(
   const visible = new Map(lists.filter((l) => l.visibility === "friends").map((l) => [l.id, l]));
   const counts = new Map<string, number>();
   const movies: Record<string, SharedMovie> = {};
+  // Counted as they're added: Object.keys(movies) on every film made this quadratic.
+  let added = 0;
 
   const sortedLibrary = [...library].sort((a, b) => a.movieId - b.movieId);
   for (const entry of sortedLibrary) {
@@ -34,7 +36,7 @@ export function computeSharedIndex(
     const watched = privacy.shareWatched && entry.watched;
     const rating = privacy.shareRatings && entry.rating ? entry.rating : null;
     if (!listIds.length && !watched && !rating) continue;
-    if (Object.keys(movies).length >= LIMITS.sharedMovies) break;
+    if (added >= LIMITS.sharedMovies) break;
     const shared: SharedMovie = {
       t: entry.title,
       p: entry.posterPath,
@@ -45,6 +47,7 @@ export function computeSharedIndex(
     if (watched) shared.w = true;
     if (rating) shared.r = rating;
     movies[String(entry.movieId)] = shared;
+    added += 1;
   }
 
   const sharedLists: Record<string, SharedList> = {};
