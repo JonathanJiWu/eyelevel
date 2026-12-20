@@ -177,9 +177,6 @@ export function addLens(content: ProgrammeContent, lens: Lens, index = content.l
 // Editor's Choice
 // ---------------------------------------------------------------------------
 
-/** How many lists the Editor's Choice row on Discover shows (fewer on narrow screens). */
-export const FEATURED_COUNT = P.picks;
-
 /**
  * The lists on Discover's Editor's Choice row: the programme's picks that are
  * on the shelf, in their order, then the top of the shelf.

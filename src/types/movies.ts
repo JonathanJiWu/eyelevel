@@ -220,7 +220,3 @@ export interface MoviePage {
    */
   nextStart?: number | null;
 }
-
-export interface ApiErrorBody {
-  error: { code: string; message: string };
-}

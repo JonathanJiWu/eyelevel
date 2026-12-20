@@ -6,7 +6,7 @@ import * as Location from "expo-location";
 import { Linking } from "react-native";
 import { LocationError, type Position } from "./locationError";
 
-export { LocationError, LOCATION_PROBLEMS, type LocationProblem, type Position } from "./locationError";
+export { LocationError, type LocationProblem } from "./locationError";
 
 export async function currentPosition(): Promise<Position> {
   const permission = await Location.requestForegroundPermissionsAsync();

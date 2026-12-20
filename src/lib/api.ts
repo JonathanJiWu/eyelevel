@@ -181,10 +181,6 @@ export const moviesApi = {
 /** Most films per facts request (the server's limit). */
 export const FACTS_BATCH = 50;
 
-export function clearApiCache() {
-  cache.clear();
-}
-
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Lookups for the cinephile filters. */

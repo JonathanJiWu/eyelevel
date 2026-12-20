@@ -27,7 +27,6 @@ import { __resetWatchCaches, getWatchAvailability, peekWatchAvailability } from 
 export const PAGE_SIZE = 20;
 /** TMDB never serves pages beyond 500. */
 export const MAX_UPSTREAM_PAGE = 500;
-export { SEARCH_SCAN_PAGES };
 /** Upstream search pages fetched in parallel while scanning. */
 const SCAN_BATCH = 5;
 /**

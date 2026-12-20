@@ -14,7 +14,6 @@ import { fonts } from "@/src/theme/fonts";
 import { StarText } from "./Stars";
 
 export const entryHref = (uid: string, id: string) => `/log/${encodeURIComponent(uid)}/${encodeURIComponent(id)}`;
-export const diaryHref = (uid: string) => `/diary/${encodeURIComponent(uid)}`;
 export const userHref = (uid: string) => `/user/${encodeURIComponent(uid)}`;
 export const movieHref = (movieId: number) => `/movie/${movieId}`;
 
