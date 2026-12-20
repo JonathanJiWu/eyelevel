@@ -36,6 +36,19 @@ export const NEARBY_REFRESH_MS = 60_000;
 const NEARBY_ASK_MS = 10 * 60_000;
 
 export const beaconRef = (db: Firestore, cell: string, uid: string) => doc(db, "nearby", cell, "beacons", uid);
+
+/** Where this device keeps the cells its beacons are in, until they're taken away. */
+export const NEARBY_CELLS_KEY = "eyelevel.nearby.cells";
+
+/** The cells kept on the device (at most nine), from storage. */
+export function parseStoredCells(raw: string | null): string[] {
+  try {
+    const value: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(value) ? value.filter(isNearbyCell).slice(0, 9) : [];
+  } catch {
+    return [];
+  }
+}
 export const beaconsIn = (db: Firestore, cell: string) => collection(db, "nearby", cell, "beacons");
 
 /** Someone looking near you. */

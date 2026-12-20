@@ -8,16 +8,15 @@
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NEARBY_REFRESH_MS, placeBeacons, removeBeacons, watchNearby, type NearbyPerson } from "@/src/data/nearby";
+import { NEARBY_CELLS_KEY, NEARBY_REFRESH_MS, parseStoredCells, placeBeacons, removeBeacons, watchNearby, type NearbyPerson } from "@/src/data/nearby";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
-import { geohashNeighborhood, isNearbyCell } from "@/src/lib/geohash";
+import { geohashNeighborhood } from "@/src/lib/geohash";
 import { currentPosition, LocationError, type LocationProblem } from "@/src/lib/location";
 
 /** Looking stops by itself after this long. */
 export const NEARBY_MAX_MS = 5 * 60_000;
 
-const STORED_CELLS = "eyelevel.nearby.cells";
 
 export type NearbyStatus =
   | { step: "idle"; timedOut?: boolean }
@@ -25,17 +24,10 @@ export type NearbyStatus =
   | { step: "looking"; cell: string; accuracy: number }
   | { step: "failed"; message: string; problem?: LocationProblem };
 
-async function storedCells(): Promise<string[]> {
-  try {
-    const value: unknown = JSON.parse((await AsyncStorage.getItem(STORED_CELLS)) ?? "[]");
-    return Array.isArray(value) ? value.filter(isNearbyCell).slice(0, 9) : [];
-  } catch {
-    return [];
-  }
-}
+const storedCells = async () => parseStoredCells(await AsyncStorage.getItem(NEARBY_CELLS_KEY).catch(() => null));
 
 const storeCells = (cells: string[]) =>
-  (cells.length ? AsyncStorage.setItem(STORED_CELLS, JSON.stringify(cells)) : AsyncStorage.removeItem(STORED_CELLS)).catch(() => undefined);
+  (cells.length ? AsyncStorage.setItem(NEARBY_CELLS_KEY, JSON.stringify(cells)) : AsyncStorage.removeItem(NEARBY_CELLS_KEY)).catch(() => undefined);
 
 interface Session {
   id: number;

@@ -613,8 +613,14 @@ describe("profiles", () => {
       await assertSucceeds(updateDoc(ref(), { username: "ALICE", usernameLower: "alice", updatedAt: serverTimestamp() }));
     });
 
-    test("owner can delete their profile", async () => {
-      await assertSucceeds(deleteDoc(ref()));
+    test("owner can delete their profile, releasing its username in the same write", async () => {
+      // On its own it would keep the name: names could be hoarded by deleting and re-creating profiles.
+      await assertFails(deleteDoc(ref()));
+      const db = userDb("alice");
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "profiles/alice"));
+      batch.delete(doc(db, "usernames/alice"));
+      await assertSucceeds(batch.commit());
     });
   });
 });
@@ -728,10 +734,9 @@ describe("usernames", () => {
       await assertFails(batch.commit());
     });
 
-    test("can be released once the profile is deleted", async () => {
-      const alice = userDb("alice");
-      await assertSucceeds(deleteDoc(doc(alice, "profiles/alice")));
-      await assertSucceeds(deleteDoc(doc(alice, "usernames/alice")));
+    test("can be released once the profile is gone (as older rules could leave it)", async () => {
+      await testEnv.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), "profiles/alice")));
+      await assertSucceeds(deleteDoc(doc(userDb("alice"), "usernames/alice")));
     });
 
     test("can be released in the same batch that deletes the profile", async () => {

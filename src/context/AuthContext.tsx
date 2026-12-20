@@ -43,6 +43,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Platform } from "react-native";
 import { googleWebClientId, isFirebaseConfigured, type SignInProvider } from "@/src/config/env";
 import { deleteUserData } from "@/src/data/account";
+import { NEARBY_CELLS_KEY, parseStoredCells } from "@/src/data/nearby";
 import { setFindable as saveFindable, syncFindKeys } from "@/src/data/findFriends";
 import { sendFriendRequest } from "@/src/data/friends";
 import {
@@ -62,6 +63,7 @@ import { errorCode, friendlyError } from "@/src/lib/errors";
 import { ownFindKeys, type FindKey } from "@/src/lib/findKeys";
 import { googleIdToken, googleSignOut } from "@/src/lib/googleSignIn";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { parseRecentRounds, RECENT_ROUNDS_KEY } from "@/src/lib/swipe";
 import { sanitizeText } from "@/src/lib/validation";
 
 /** Google sign-in in the Android app (Google's own screen), once its client ID is built in. */
@@ -524,7 +526,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { db } = getFirebase();
       deleting.current = true;
       try {
-        await deleteUserData(db, current.uid, profile?.usernameLower ?? null);
+        // What only this device knows: rounds it joined, its People nearby beacons.
+        const [rounds, nearbyCells] = await Promise.all([
+          AsyncStorage.getItem(RECENT_ROUNDS_KEY)
+            .then((raw) => parseRecentRounds(raw, Date.now()).map((r) => r.code))
+            .catch(() => []),
+          AsyncStorage.getItem(NEARBY_CELLS_KEY)
+            .then(parseStoredCells)
+            .catch(() => []),
+        ]);
+        await deleteUserData(db, current.uid, profile?.usernameLower ?? null, { rounds, nearbyCells });
         await deleteUser(current);
       } catch (error) {
         deleting.current = false;

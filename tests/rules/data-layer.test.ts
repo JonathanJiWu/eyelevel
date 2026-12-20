@@ -27,6 +27,7 @@ import {
 import { deleteUserData } from "@/src/data/account";
 import { addComment, countDiary, deleteComment, deleteLog, fetchDiaryPage, fetchLogsForMovie, getEntry, logFilm, setEntryLike, updateLog } from "@/src/data/diary";
 import { writeFeed } from "@/src/data/feed";
+import { placeBeacons } from "@/src/data/nearby";
 import { fetchImportedLogIds, importedListId, planImport, saveImport, type ImportOptions, type Matches } from "@/src/data/imports";
 import { acceptFriendRequest, cancelFriendRequest, declineFriendRequest, FriendError, removeFriend, sendFriendRequest } from "@/src/data/friends";
 import {
@@ -67,6 +68,7 @@ import {
   type SharedMovie,
 } from "@/src/data/types";
 import { watchedEvent } from "@/src/lib/feed";
+import { geohashNeighborhood } from "@/src/lib/geohash";
 import { filmsToMatch, parseLetterboxd, type ParsedImport } from "@/src/lib/imports";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import type { MatchedFilm } from "@/src/types/movies";
@@ -967,6 +969,7 @@ describe("deleteUserData", () => {
     const bobLog = await withState(bob, (s) => logFilm(bob.db, "bob", s, up, { rating: 5 }));
     await addComment(alice.db, "bob", bobLog, "alice", "Agreed.");
     await addComment(bob.db, "bob", bobLog, "bob", "Thanks!");
+    await setEntryLike(alice.db, "bob", bobLog, "alice", true);
     await writeFeed(alice.db, "alice", [watchedEvent(jaws, Date.now())]);
     await sendFriendRequest(alice.db, "alice", "carol"); // outgoing, pending
     await sendFriendRequest(dave.db, "dave", "alice"); // incoming, pending
@@ -989,6 +992,8 @@ describe("deleteUserData", () => {
     const involvesAlice = (id: string) => id.split("_").includes("alice");
     expect((await adminIds("friendships")).filter(involvesAlice)).toEqual([]);
     expect((await adminIds("friendRequests")).filter(involvesAlice)).toEqual([]);
+    // Her like on bob's log went too (once they weren't friends, it couldn't have).
+    for (const log of await adminIds("users/bob/diary")) expect(Object.keys((await adminGet(`users/bob/diary/${log}`))?.likes ?? {})).not.toContain("alice");
   }
 
   async function expectOthersIntact() {
@@ -1011,17 +1016,20 @@ describe("deleteUserData", () => {
     await expect(signUp("erin", { username: "alice" })).resolves.toMatchObject({ profile: expect.objectContaining({ usernameLower: "alice" }) });
   });
 
-  // Partial states are produced through alice's own client, i.e. states the rules allow.
+  // Partial states through alice's own client (states the rules allow), and
+  // one that older rules allowed (a profile deleted, its username kept).
   test.each<[string, (alice: Account) => Promise<unknown>]>([
-    ["the profile is already gone", ({ db }) => deleteDoc(refs.profile(db, "alice"))],
+    ["the profile is already gone, its claim kept (older rules)", () => asAdmin((db) => deleteDoc(doc(db, "profiles/alice")))],
     [
-      "the username claim is already released",
+      "the profile and its username claim are already gone",
       async ({ db }) => {
-        await deleteDoc(refs.profile(db, "alice"));
-        await deleteDoc(refs.username(db, "alice"));
+        const batch = writeBatch(db);
+        batch.delete(refs.profile(db, "alice"));
+        batch.delete(refs.username(db, "alice"));
+        await batch.commit();
       },
     ],
-    ["only the username claim is left", ({ db }) => deleteUserData(db, "alice", null)],
+    ["a run that wasn't told the username", ({ db }) => deleteUserData(db, "alice", null)],
   ])("a retry after a partial run (%s) succeeds and leaves nothing behind", async (_label, partialRun) => {
     const alice = await setUpAlice();
     await partialRun(alice);
@@ -1029,6 +1037,29 @@ describe("deleteUserData", () => {
     await expectNothingLeftOfAlice();
     await expectOthersIntact();
     expect(await adminGet("usernames/alice")).toBeUndefined();
+  });
+
+  test("a profile can't be deleted on its own, keeping its username (no hoarding names)", async () => {
+    const alice = await setUpAlice();
+    await assertFails(deleteDoc(refs.profile(alice.db, "alice")));
+    const batch = writeBatch(alice.db);
+    batch.delete(refs.profile(alice.db, "alice"));
+    batch.delete(refs.username(alice.db, "alice"));
+    await assertSucceeds(batch.commit());
+  });
+
+  test("takes away her swipes in rounds this device joined, and her People nearby beacons", async () => {
+    const alice = await setUpAlice();
+    await adminSet("swipes/K7P4QX", { createdBy: "bob", hostName: "Bob", films: [], filmIds: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600_000) });
+    await adminSet("swipes/K7P4QX/swipers/alice", { name: "Alice", likes: [1], passes: [] });
+    await adminSet("swipes/K7P4QX/swipers/bob", { name: "Bob", likes: [], passes: [1] });
+    const cells = geohashNeighborhood(42.33985, -71.08925);
+    await placeBeacons(alice.db, "alice", cells);
+    await deleteUserData(alice.db, "alice", "alice", { rounds: ["K7P4QX", "not-a-code"], nearbyCells: [...cells, "bad"] });
+    expect(await adminIds("swipes/K7P4QX/swipers")).toEqual(["bob"]);
+    expect(await adminGet("swipes/K7P4QX")).toBeDefined();
+    for (const cell of cells) expect(await adminGet(`nearby/${cell}/beacons/alice`)).toBeUndefined();
+    await expectNothingLeftOfAlice();
   });
 
   test("a retry after a complete run is a no-op and never touches a claim someone else took since", async () => {

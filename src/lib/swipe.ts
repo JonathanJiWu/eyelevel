@@ -206,6 +206,9 @@ export function guestColor(id: string): string {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
+/** Where this device remembers the rounds it joined (read again when the account is deleted). */
+export const RECENT_ROUNDS_KEY = "eyelevel.swipe.recent";
+
 /** Rounds this device joined, newest first, for "back to your round". */
 export interface RecentRound {
   code: string;

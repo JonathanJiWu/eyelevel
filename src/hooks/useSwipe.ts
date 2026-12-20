@@ -11,19 +11,7 @@ import { moviesApi } from "@/src/lib/api";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
 import { defaultFilters, filtersToParams, parseFilters, type MovieFilters } from "@/src/lib/filters";
-import {
-  guestColor,
-  isRoundCode,
-  MAX_SWIPER_NAME,
-  parseRecentRounds,
-  pickRoundFilms,
-  rememberRound,
-  ROUND_SIZE,
-  shortOverview,
-  type RecentRound,
-  type RoundFilm,
-  type Swiper,
-} from "@/src/lib/swipe";
+import { guestColor, isRoundCode, MAX_SWIPER_NAME, parseRecentRounds, pickRoundFilms, rememberRound, ROUND_SIZE, shortOverview, type RecentRound, type RoundFilm, type Swiper, RECENT_ROUNDS_KEY } from "@/src/lib/swipe";
 import { sanitizeText } from "@/src/lib/validation";
 
 export type RoundStatus = "loading" | "ready" | "missing" | "error";
@@ -221,7 +209,7 @@ export function sourceParams(query: string): Record<string, string> | null {
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
-const RECENT_KEY = "eyelevel.swipe.recent";
+const RECENT_KEY = RECENT_ROUNDS_KEY;
 
 /** The rounds this device joined in the last day, newest first. */
 export function useRecentRounds() {

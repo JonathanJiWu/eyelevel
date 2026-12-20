@@ -4,6 +4,7 @@
  */
 import {
   collectionGroup,
+  deleteDoc,
   FirestoreError,
   getDoc,
   getDocs,
@@ -15,7 +16,18 @@ import {
   type Firestore,
   type QuerySnapshot,
 } from "firebase/firestore";
+import { isNearbyCell } from "@/src/lib/geohash";
+import { isRoundCode } from "@/src/lib/swipe";
+import { setEntryLike } from "./diary";
+import { beaconRef } from "./nearby";
 import { refs } from "./refs";
+import { roundRefs } from "./swipes";
+
+/** What only this device knows about: rounds it joined and the cells of its People nearby beacons. */
+export interface DeviceLeftovers {
+  rounds?: string[];
+  nearbyCells?: string[];
+}
 
 async function deleteAll(db: Firestore, docRefs: DocumentReference[]) {
   for (let i = 0; i < docRefs.length; i += 450) {
@@ -40,7 +52,45 @@ async function docsOrNone(read: Promise<QuerySnapshot>, tolerate: string[]): Pro
   }
 }
 
-export async function deleteUserData(db: Firestore, uid: string, usernameLower: string | null) {
+/**
+ * Takes back this user's likes on friends' logs. Likes aren't indexed, so each
+ * friend's shared logs are read; it has to happen while they're still friends
+ * (afterwards the rules won't let them unlike).
+ */
+async function removeLikesOnFriendsLogs(db: Firestore, uid: string, friendships: QuerySnapshot) {
+  const friends = friendships.docs.flatMap((d) => ((d.data().members as string[] | undefined) ?? []).filter((m) => m !== uid));
+  for (const friend of friends) {
+    let logs;
+    try {
+      logs = await getDocs(query(refs.diary(db, friend), where("visibility", "==", "friends")));
+    } catch (e) {
+      // Before the diary's rules are published there's nothing to unlike.
+      if (e instanceof FirestoreError && e.code === "permission-denied") continue;
+      throw e;
+    }
+    const liked = logs.docs.filter((d) => {
+      const likes = d.data().likes as Record<string, unknown> | undefined;
+      return Boolean(likes && typeof likes === "object" && uid in likes);
+    });
+    await Promise.all(liked.map((d) => setEntryLike(db, friend, d.id, uid, false)));
+  }
+}
+
+/**
+ * This user's swipes in rounds the device joined, and its People nearby
+ * beacons. Rounds close and are deleted within a day or two, and beacons
+ * within a night, so a miss here (another device) is cleaned up anyway.
+ */
+async function removeDeviceLeftovers(db: Firestore, uid: string, leftovers: DeviceLeftovers) {
+  const docs = [
+    ...(leftovers.rounds ?? []).filter(isRoundCode).map((code) => roundRefs.swiper(db, code, uid)),
+    ...(leftovers.nearbyCells ?? []).filter(isNearbyCell).map((cell) => beaconRef(db, cell, uid)),
+  ];
+  await Promise.all(docs.map((ref) => deleteDoc(ref).catch(() => undefined)));
+}
+
+export async function deleteUserData(db: Firestore, uid: string, usernameLower: string | null, leftovers: DeviceLeftovers = {}) {
+  await removeDeviceLeftovers(db, uid, leftovers);
   // Nobody can find them any more (before the rules for finding friends are
   // published there are no entries, and listing them is refused).
   const findEntries = await docsOrNone(getDocs(query(refs.findBy(db), where("uid", "==", uid))), ["permission-denied"]);
@@ -59,6 +109,7 @@ export async function deleteUserData(db: Firestore, uid: string, usernameLower: 
     ]),
     docsOrNone(getDocs(query(collectionGroup(db, "comments"), where("author", "==", uid))), ["permission-denied", "failed-precondition"]),
   ]);
+  await removeLikesOnFriendsLogs(db, uid, friendships);
   // Comments before the entries they're on; others' comments on friends'
   // entries go too (their author may delete them).
   const comments = new Map([...commentsOnMine, ...commentsByMe].map((ref) => [ref.path, ref]));
@@ -72,12 +123,19 @@ export async function deleteUserData(db: Firestore, uid: string, usernameLower: 
     ...outgoing.docs.map((d) => d.ref),
     ...friendships.docs.map((d) => d.ref),
   ]);
-  // Profile and private docs first; the username claim last (rules release a
-  // claim only once the profile no longer uses it). Every step tolerates a
+  // The profile and its username claim go in one write (the rules release a
+  // name only with its profile, so names can't be hoarded). The name comes
+  // from the profile itself when it's still there. Every step tolerates a
   // previous partial run, so deletion can simply be retried.
-  await deleteAll(db, [refs.sharedIndex(db, uid), refs.sharedFeed(db, uid), refs.profile(db, uid), refs.user(db, uid)]);
-  if (usernameLower) {
-    const claim = await getDoc(refs.username(db, usernameLower));
-    if (claim.exists() && claim.data()?.uid === uid) await deleteAll(db, [claim.ref]);
+  const profile = await getDoc(refs.profile(db, uid));
+  const name = (profile.exists() && (profile.data()?.usernameLower as string | undefined)) || usernameLower;
+  const claim = name ? await getDoc(refs.username(db, name)) : null;
+  const mine = claim && claim.exists() && claim.data()?.uid === uid ? [claim.ref] : [];
+  const own = profile.exists() ? [refs.profile(db, uid)] : [];
+  await deleteAll(db, [refs.sharedIndex(db, uid), refs.sharedFeed(db, uid), ...own, refs.user(db, uid), ...mine]);
+  // A claim left by older rules (its profile already gone) is released too.
+  if (usernameLower && usernameLower !== name) {
+    const old = await getDoc(refs.username(db, usernameLower));
+    if (old.exists() && old.data()?.uid === uid) await deleteAll(db, [old.ref]);
   }
 }

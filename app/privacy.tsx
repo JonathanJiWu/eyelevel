@@ -7,7 +7,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 19, 2026";
+const UPDATED = "December 20, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -165,8 +165,10 @@ export default function PrivacyScreen() {
           <Link href="/profile" style={link}>
             Profile
           </Link>{" "}
-          → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, friendships, activity, the codes friends find
-          you by and your sign-in account, straight away.
+          → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, diary, friendships, activity, your likes and
+          comments on friends’ logs, the codes friends find you by and your sign-in account, straight away, along with your swipes in rounds you
+          joined on that device and your People nearby entries. Swipes in rounds joined on another device go when the round is deleted, within two
+          days.
         </Item>
         <Item>
           If you can’t sign in,{" "}

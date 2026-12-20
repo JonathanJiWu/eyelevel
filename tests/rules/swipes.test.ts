@@ -208,6 +208,8 @@ describe("ten more", () => {
     await assertFails(updateDoc(doc(ana, "swipes/K7P4QX"), { next: "NNNNNN" })); // no such round
     await assertFails(updateDoc(doc(ana, "swipes/K7P4QX"), { next: "K7P4QX" })); // itself
     await assertFails(updateDoc(doc(ana, "swipes/K7P4QX"), { next: "CCCCCC", pool: "Other" }));
+    // Someone else's round, not started as this one's next: everyone would be sent there.
+    await assertFails(updateDoc(doc(ana, "swipes/K7P4QX"), { next: "CCCCCC" }));
 
     const next = await startNextRound(ana, "ana", round, { hostName: "Ana", pool: "Popular right now", films: FILMS });
     const after = (await fetchRound(ana, "K7P4QX"))!;
