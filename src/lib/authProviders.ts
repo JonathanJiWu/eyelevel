@@ -3,7 +3,8 @@
  * which sign in through a Firebase popup on the web.
  */
 import type { FirebaseError } from "firebase/app";
-import { FacebookAuthProvider, GithubAuthProvider, GoogleAuthProvider, type AuthProvider, type OAuthCredential, type User } from "firebase/auth";
+import { FacebookAuthProvider, GithubAuthProvider, GoogleAuthProvider } from "@/src/lib/auth";
+import type { AuthProvider, OAuthCredential, User } from "firebase/auth";
 import type { SignInProvider } from "@/src/config/env";
 
 export const PROVIDER_LABELS: Record<SignInProvider, string> = { google: "Google", github: "GitHub", facebook: "Facebook" };

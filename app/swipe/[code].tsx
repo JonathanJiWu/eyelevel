@@ -19,7 +19,7 @@ import { joinRound, recordSwipe, removeSwiper, startNextRound, undoSwipe } from 
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { buildRoundFilms, sourceParams, swipeError, useRecentRounds, useRound, useSwipeIdentity } from "@/src/hooks/useSwipe";
 import { friendlyError } from "@/src/lib/errors";
-import { getFirebase } from "@/src/lib/firebase";
+import { getFirebase, loadFirebase } from "@/src/lib/firebase";
 import { tmdbImage } from "@/src/lib/images";
 import { SWIPE_METADATA } from "@/src/lib/pageMetadata";
 import { formatRoundCode, MAX_SWIPER_NAME, nextFilmIndex, type RoundFilm, type Swiper } from "@/src/lib/swipe";
@@ -73,7 +73,8 @@ export default function RoundScreen() {
     setJoinError(null);
     try {
       const who = await identity.identify(asName ?? name);
-      await joinRound(getFirebase().db, round, who.uid, { name: who.name, color: who.color, account: who.account });
+      const { db } = await loadFirebase();
+      await joinRound(db, round, who.uid, { name: who.name, color: who.color, account: who.account });
     } catch (e) {
       setJoinError(swipeError(e, "We couldn't join this round."));
     } finally {

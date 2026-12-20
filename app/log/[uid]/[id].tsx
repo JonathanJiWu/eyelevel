@@ -27,7 +27,7 @@ import { useResponsive } from "@/src/hooks/useResponsive";
 import { parseIsoDay } from "@/src/lib/diary";
 import { errorCode } from "@/src/lib/errors";
 import { timeAgo } from "@/src/lib/feed";
-import { getFirebase } from "@/src/lib/firebase";
+import { getFirebase, withFirebase } from "@/src/lib/firebase";
 import { spacing } from "@/src/theme/colors";
 
 export default function EntryScreen() {
@@ -83,10 +83,11 @@ function EntryContent() {
     setEntry(undefined);
     setDenied(false);
     setLoadError(null);
-    return subscribeEntry(getFirebase().db, uid, id, setEntry, (e) => {
+    const onError = (e: unknown) => {
       if (errorCode(e) === "permission-denied") setDenied(true);
       else setLoadError(diaryError(e, library.feedStatus, "We couldn't load this log."));
-    });
+    };
+    return withFirebase(({ db }) => subscribeEntry(db, uid, id, setEntry, onError), onError);
     // The feed status only words the error.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, id]);
@@ -95,7 +96,7 @@ function EntryContent() {
   useEffect(() => {
     setComments([]);
     if (!uid || !id || !exists) return;
-    return subscribeComments(getFirebase().db, uid, id, setComments, () => setComments([]));
+    return withFirebase(({ db }) => subscribeComments(db, uid, id, setComments, () => setComments([])));
   }, [uid, id, exists]);
 
   const likers = useMemo(() => Object.entries(entry?.likes ?? {}).sort(([, a], [, b]) => b - a).map(([liker]) => liker), [entry]);

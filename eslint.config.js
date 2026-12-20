@@ -45,4 +45,24 @@ module.exports = defineConfig([
       ],
     },
   },
+  {
+    files: ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/firebaseServices.ts", "src/lib/firebaseAuth.ts", "src/lib/firebaseAuth.native.ts", "src/lib/appCheck.web.ts"],
+    rules: {
+      // The Firebase SDK loads after the page starts (src/lib/firebaseSdk.ts);
+      // importing it anywhere else would put it back in every page's scripts.
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["firebase/*", "@firebase/*"],
+              allowTypeImports: true,
+              message: "Import Firestore and Auth functions from @/src/lib/firestore and @/src/lib/auth (types can come from firebase/*).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);

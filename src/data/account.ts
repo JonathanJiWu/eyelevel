@@ -2,20 +2,8 @@
  * Delete every document that belongs to a user. Called before deleting the
  * Firebase Auth account (which must happen last, while still authenticated).
  */
-import {
-  collectionGroup,
-  deleteDoc,
-  FirestoreError,
-  getDoc,
-  getDocs,
-  orderBy,
-  query,
-  where,
-  writeBatch,
-  type DocumentReference,
-  type Firestore,
-  type QuerySnapshot,
-} from "firebase/firestore";
+import { collectionGroup, deleteDoc, FirestoreError, getDoc, getDocs, orderBy, query, where, writeBatch } from "@/src/lib/firestore";
+import type { DocumentReference, Firestore, QuerySnapshot } from "firebase/firestore";
 import { isNearbyCell } from "@/src/lib/geohash";
 import { isRoundCode } from "@/src/lib/swipe";
 import { setEntryLike } from "./diary";

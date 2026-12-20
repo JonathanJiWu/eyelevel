@@ -21,7 +21,7 @@ import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { participantFromLibrary, participantFromSharedIndex, compareParticipants } from "@/src/lib/compare";
 import { friendlyError } from "@/src/lib/errors";
-import { getFirebase } from "@/src/lib/firebase";
+import { loadFirebase } from "@/src/lib/firebase";
 import { useTabNavigation } from "@/src/lib/navigation";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -52,7 +52,8 @@ function UserContent() {
     if (!uid || uid === user?.uid) return;
     let cancelled = false;
     setError(null);
-    getProfileCached(getFirebase().db, uid)
+    loadFirebase()
+      .then(({ db }) => getProfileCached(db, uid))
       .then((p) => !cancelled && setProfile(p))
       .catch((e) => !cancelled && setError(friendlyError(e, "We couldn't load this profile.")));
     return () => {
@@ -178,7 +179,8 @@ function FriendDiary({ uid, name }: { uid: string; name: string }) {
   useEffect(() => {
     if (blocked) return;
     let cancelled = false;
-    fetchDiaryPage(getFirebase().db, uid, { asFriend: true, pageSize: 5 })
+    loadFirebase()
+      .then(({ db }) => fetchDiaryPage(db, uid, { asFriend: true, pageSize: 5 }))
       .then((page) => {
         if (cancelled) return;
         setRecent(page.entries);

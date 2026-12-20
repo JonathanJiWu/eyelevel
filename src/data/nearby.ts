@@ -9,19 +9,8 @@
  * be read at all after 15, is deleted when you stop looking, and anything
  * left (a closed tab) goes in the nightly clean-up (scripts/cleanup-rounds.js).
  */
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  Timestamp,
-  where,
-  writeBatch,
-  type DocumentData,
-  type Firestore,
-  type Unsubscribe,
-} from "firebase/firestore";
+import { collection, doc, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch } from "@/src/lib/firestore";
+import type { DocumentData, Firestore, Unsubscribe } from "firebase/firestore";
 import { isNearbyCell } from "@/src/lib/geohash";
 
 /** A beacon nobody has refreshed for this long is ignored. */

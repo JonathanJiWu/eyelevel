@@ -25,17 +25,21 @@ import {
   updateDoc,
   where,
   writeBatch,
-  type DocumentSnapshot,
-  type Firestore,
-  type FirestoreError,
-  type QueryConstraint,
-  type Unsubscribe,
-} from "firebase/firestore";
+} from "@/src/lib/firestore";
+import type { DocumentSnapshot, Firestore, FirestoreError, QueryConstraint, Unsubscribe } from "firebase/firestore";
 import { cleanDiaryInput } from "@/src/lib/diary";
 import { sanitizeMultiline } from "@/src/lib/validation";
 import { LibraryError, logActivity, newEntry, putEntry, putSharedIndex, replaceEntry, type LibraryState } from "./library";
 import { refs, toComment, toDiaryEntry } from "./refs";
-import { DIARY_LIMITS, type DiaryComment, type DiaryEntry, type DiaryInput, type DiarySource, type LibraryEntry, type MovieSnapshot } from "./types";
+import {
+  DIARY_LIMITS,
+  type DiaryComment,
+  type DiaryEntry,
+  type DiaryInput,
+  type DiarySource,
+  type LibraryEntry,
+  type MovieSnapshot,
+} from "./types";
 
 /** The fields a diary entry stores about its film. */
 export const filmFields = (movie: Pick<MovieSnapshot, "movieId" | "title" | "posterPath" | "year">) => ({

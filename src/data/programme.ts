@@ -6,7 +6,8 @@
  * Discover goes back to its built-in programme. Firestore rules allow these
  * writes only for accounts listed in editors/{uid}.
  */
-import { onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch, type Firestore, type FirestoreError, type Unsubscribe } from "firebase/firestore";
+import { onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch } from "@/src/lib/firestore";
+import type { Firestore, FirestoreError, Unsubscribe } from "firebase/firestore";
 import { cleanProgramme, programmeProblem } from "@/src/lib/programme";
 import { EditorialError } from "./editorial";
 import { refs, toProgramme } from "./refs";

@@ -9,7 +9,7 @@ import { GuestsOffError, useAuth } from "@/src/context/AuthContext";
 import { RoundsOffError, subscribeRound, subscribeSwipers, type Round } from "@/src/data/swipes";
 import { moviesApi } from "@/src/lib/api";
 import { errorCode, friendlyError } from "@/src/lib/errors";
-import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { canUseFirebase, withFirebase } from "@/src/lib/firebase";
 import { defaultFilters, filtersToParams, parseFilters, type MovieFilters } from "@/src/lib/filters";
 import { guestColor, isRoundCode, MAX_SWIPER_NAME, parseRecentRounds, pickRoundFilms, rememberRound, ROUND_SIZE, shortOverview, type RecentRound, type RoundFilm, type Swiper, RECENT_ROUNDS_KEY } from "@/src/lib/swipe";
 import { sanitizeText } from "@/src/lib/validation";
@@ -41,20 +41,25 @@ export function useRound(code: string | undefined) {
       return;
     }
     setStatus("loading");
-    return subscribeRound(
-      getFirebase().db,
-      code,
-      (next) => {
-        setRound(next);
-        setExpired(next ? next.expiresAt.getTime() <= Date.now() : false);
-        setStatus(next ? "ready" : "missing");
-      },
-      (e) => {
-        setStatus("error");
-        // Anyone may read a round, so a refusal means the site's database
-        // rules don't have rounds yet.
-        setError(errorCode(e) === "permission-denied" ? new RoundsOffError().message : friendlyError(e, "We couldn't open this round."));
-      },
+    const onError = (e: unknown) => {
+      setStatus("error");
+      // Anyone may read a round, so a refusal means the site's database
+      // rules don't have rounds yet.
+      setError(errorCode(e) === "permission-denied" ? new RoundsOffError().message : friendlyError(e, "We couldn't open this round."));
+    };
+    return withFirebase(
+      ({ db }) =>
+        subscribeRound(
+          db,
+          code,
+          (next) => {
+            setRound(next);
+            setExpired(next ? next.expiresAt.getTime() <= Date.now() : false);
+            setStatus(next ? "ready" : "missing");
+          },
+          onError,
+        ),
+      onError,
     );
   }, [code]);
 
@@ -69,7 +74,7 @@ export function useRound(code: string | undefined) {
   useEffect(() => {
     setSwipers([]);
     if (!code || !isRoundCode(code) || !signedInAs || !canUseFirebase()) return;
-    return subscribeSwipers(getFirebase().db, code, setSwipers, () => undefined);
+    return withFirebase(({ db }) => subscribeSwipers(db, code, setSwipers, () => undefined));
   }, [code, signedInAs]);
 
   return {

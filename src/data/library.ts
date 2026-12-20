@@ -4,16 +4,8 @@
  * index (what friends can see), so the shared view never drifts from the
  * owner's privacy choices.
  */
-import {
-  deleteDoc,
-  doc,
-  getDocs,
-  serverTimestamp,
-  Timestamp,
-  writeBatch,
-  type Firestore,
-  type WriteBatch,
-} from "firebase/firestore";
+import { deleteDoc, doc, getDocs, serverTimestamp, Timestamp, writeBatch } from "@/src/lib/firestore";
+import type { Firestore, WriteBatch } from "firebase/firestore";
 import { isRating } from "@/src/lib/ratings";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { sanitizeMultiline, sanitizeText } from "@/src/lib/validation";

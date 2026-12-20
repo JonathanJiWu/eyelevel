@@ -1,20 +1,8 @@
 /**
  * Profiles, unique usernames and first-run setup / legacy migration.
  */
-import {
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  serverTimestamp,
-  Timestamp,
-  where,
-  writeBatch,
-  type DocumentData,
-  type Firestore,
-} from "firebase/firestore";
+import { doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, where, writeBatch } from "@/src/lib/firestore";
+import type { DocumentData, Firestore } from "firebase/firestore";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { sanitizeMultiline, sanitizeText, usernameFromName, validateUsername } from "@/src/lib/validation";
 import { refs, toProfile } from "./refs";

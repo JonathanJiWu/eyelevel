@@ -1,4 +1,5 @@
-import { collection, doc, type DocumentData, type DocumentSnapshot, type Firestore, Timestamp } from "firebase/firestore";
+import { collection, doc, Timestamp } from "@/src/lib/firestore";
+import type { DocumentData, DocumentSnapshot, Firestore } from "firebase/firestore";
 import { cleanTags } from "@/src/lib/diary";
 import { cleanContent, countFilms } from "@/src/lib/editorial";
 import { cleanFeedEvents } from "@/src/lib/feed";

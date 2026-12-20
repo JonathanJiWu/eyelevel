@@ -17,10 +17,8 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
-  type DocumentSnapshot,
-  type Firestore,
-  type Unsubscribe,
-} from "firebase/firestore";
+} from "@/src/lib/firestore";
+import type { DocumentSnapshot, Firestore, Unsubscribe } from "firebase/firestore";
 import { errorCode } from "@/src/lib/errors";
 import { isRoundCode, newRoundCode, ROUND_HOURS, ROUND_SIZE, type RoundFilm, type Swiper } from "@/src/lib/swipe";
 

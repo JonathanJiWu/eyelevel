@@ -15,7 +15,7 @@ import {
 import type { EditorialList } from "@/src/data/types";
 import { builtInList, withBuiltIns } from "@/src/editorial/builtIn";
 import { errorCode, friendlyError } from "@/src/lib/errors";
-import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { canUseFirebase, withFirebase } from "@/src/lib/firebase";
 import { usePublishedProgramme } from "./useProgramme";
 
 interface Shelf {
@@ -36,22 +36,27 @@ export function usePublishedLists(): Shelf {
       setState({ ready: true, lists: [], error: null });
       return;
     }
-    return subscribePublished(
-      getFirebase().db,
-      (lists) => {
-        lastShelf = lists;
-        setState({ ready: true, lists, error: null });
-      },
-      (e) => {
-        // Until the database rules that include Editor's Choice are published,
-        // reading the shelf is refused: show it as empty, not as broken.
-        const refused = errorCode(e) === "permission-denied";
-        setState(
-          refused
-            ? { ready: true, lists: [], error: null }
-            : { ready: true, lists: lastShelf ?? [], error: friendlyError(e, "Couldn't load Editor's Choice.") },
-        );
-      },
+    const onError = (e: unknown) => {
+      // Until the database rules that include Editor's Choice are published,
+      // reading the shelf is refused: show it as empty, not as broken.
+      const refused = errorCode(e) === "permission-denied";
+      setState(
+        refused
+          ? { ready: true, lists: [], error: null }
+          : { ready: true, lists: lastShelf ?? [], error: friendlyError(e, "Couldn't load Editor's Choice.") },
+      );
+    };
+    return withFirebase(
+      ({ db }) =>
+        subscribePublished(
+          db,
+          (lists) => {
+            lastShelf = lists;
+            setState({ ready: true, lists, error: null });
+          },
+          onError,
+        ),
+      onError,
     );
   }, []);
   return state;
@@ -72,12 +77,9 @@ export function usePublishedList(slug: string | undefined): One {
       setState({ ready: true, list: null, error: null });
       return;
     }
-    return subscribePublishedList(
-      getFirebase().db,
-      slug,
-      (list) => setState({ ready: true, list, error: null }),
-      (e) => setState({ ready: true, list: null, error: errorCode(e) === "permission-denied" ? null : friendlyError(e, "Couldn't load this list.") }),
-    );
+    const onError = (e: unknown) =>
+      setState({ ready: true, list: null, error: errorCode(e) === "permission-denied" ? null : friendlyError(e, "Couldn't load this list.") });
+    return withFirebase(({ db }) => subscribePublishedList(db, slug, (list) => setState({ ready: true, list, error: null }), onError), onError);
   }, [slug]);
   return state;
 }
@@ -127,16 +129,18 @@ export function useEditorStatus(): { status: EditorStatus; uid: string | null; e
   const [state, setState] = useState<{ uid: string | null; isEditor: boolean | null; error: string | null }>({ uid: null, isEditor: null, error: null });
   useEffect(() => {
     if (!uid || !canUseFirebase()) return;
-    return subscribeEditorStatus(
-      getFirebase().db,
-      uid,
-      (isEditor) => setState({ uid, isEditor, error: null }),
-      (e) =>
-        setState({
-          uid,
-          isEditor: false,
-          error: errorCode(e) === "permission-denied" ? "The database rules don't include editor access yet." : friendlyError(e, "Couldn't check editor access."),
-        }),
+    return withFirebase(({ db }) =>
+      subscribeEditorStatus(
+        db,
+        uid,
+        (isEditor) => setState({ uid, isEditor, error: null }),
+        (e) =>
+          setState({
+            uid,
+            isEditor: false,
+            error: errorCode(e) === "permission-denied" ? "The database rules don't include editor access yet." : friendlyError(e, "Couldn't check editor access."),
+          }),
+      ),
     );
   }, [uid]);
   if (initializing) return { status: "loading", uid: null, error: null };
@@ -150,10 +154,12 @@ export function useDrafts(enabled: boolean): Shelf {
   const [state, setState] = useState<Shelf>({ ready: false, lists: [], error: null });
   useEffect(() => {
     if (!enabled || !canUseFirebase()) return;
-    return subscribeDrafts(
-      getFirebase().db,
-      (lists) => setState({ ready: true, lists, error: null }),
-      (e) => setState({ ready: true, lists: [], error: friendlyError(e, "Couldn't load the drafts.") }),
+    return withFirebase(({ db }) =>
+      subscribeDrafts(
+        db,
+        (lists) => setState({ ready: true, lists, error: null }),
+        (e) => setState({ ready: true, lists: [], error: friendlyError(e, "Couldn't load the drafts.") }),
+      ),
     );
   }, [enabled]);
   return state;
@@ -164,11 +170,13 @@ export function useDraft(slug: string | undefined, enabled: boolean): One {
   const [state, setState] = useState<One>({ ready: false, list: null, error: null });
   useEffect(() => {
     if (!enabled || !slug || !canUseFirebase()) return;
-    return subscribeDraft(
-      getFirebase().db,
-      slug,
-      (list) => setState({ ready: true, list, error: null }),
-      (e) => setState({ ready: true, list: null, error: friendlyError(e, "Couldn't load this draft.") }),
+    return withFirebase(({ db }) =>
+      subscribeDraft(
+        db,
+        slug,
+        (list) => setState({ ready: true, list, error: null }),
+        (e) => setState({ ready: true, list: null, error: friendlyError(e, "Couldn't load this draft.") }),
+      ),
     );
   }, [slug, enabled]);
   return state;

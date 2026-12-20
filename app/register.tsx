@@ -15,7 +15,7 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { errorCode, friendlyError } from "@/src/lib/errors";
-import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { canUseFirebase, loadFirebase } from "@/src/lib/firebase";
 import { usernameFromName, validateDisplayName, validateEmail, validatePassword, validateUsername } from "@/src/lib/validation";
 import { fonts } from "@/src/theme/fonts";
 
@@ -53,7 +53,8 @@ export default function RegisterScreen() {
     }
     let cancelled = false;
     setAvailability("checking");
-    isUsernameAvailable(getFirebase().db, debouncedUsername)
+    loadFirebase()
+      .then(({ db }) => isUsernameAvailable(db, debouncedUsername))
       .then((ok) => !cancelled && setAvailability(ok ? "available" : "taken"))
       .catch(() => !cancelled && setAvailability("idle"));
     return () => {
@@ -76,7 +77,7 @@ export default function RegisterScreen() {
     if (Object.values(next).some(Boolean)) return;
     setBusy(true);
     try {
-      if (!(await isUsernameAvailable(getFirebase().db, username))) {
+      if (!(await isUsernameAvailable((await loadFirebase()).db, username))) {
         setErrors({ username: `@${username.trim()} is already taken.` });
         setBusy(false);
         return;

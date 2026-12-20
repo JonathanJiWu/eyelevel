@@ -4,7 +4,8 @@
  * describes, on its own: if it fails (for example before the database rules
  * that include it are published), nothing else does.
  */
-import { serverTimestamp, setDoc, type Firestore } from "firebase/firestore";
+import { serverTimestamp, setDoc } from "@/src/lib/firestore";
+import type { Firestore } from "firebase/firestore";
 import { refs } from "./refs";
 import type { FeedEvent } from "./types";
 

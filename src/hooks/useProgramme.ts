@@ -9,7 +9,7 @@ import { EditorialError } from "@/src/data/editorial";
 import { createProgrammeDraft, subscribeProgramme, subscribeProgrammeDraft } from "@/src/data/programme";
 import type { Programme } from "@/src/data/types";
 import { errorCode, friendlyError } from "@/src/lib/errors";
-import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { canUseFirebase, loadFirebase, withFirebase } from "@/src/lib/firebase";
 import { defaultProgramme, programmeContent } from "@/src/lib/programme";
 import { useCurated } from "./useCurated";
 
@@ -42,18 +42,23 @@ export function usePublishedProgramme(): PublishedProgramme {
       return;
     }
     const timer = setTimeout(() => setState((current) => (current.ready ? current : { ready: true, programme: null })), WAIT_MS);
-    const stop = subscribeProgramme(
-      getFirebase().db,
-      (programme) => {
-        lastProgramme = programme;
-        setState({ ready: true, programme });
-      },
-      (e) => {
-        // Until the database rules that include the programme are published,
-        // reading it is refused: Discover keeps its built-in programme.
-        const refused = errorCode(e) === "permission-denied";
-        setState({ ready: true, programme: refused ? null : (lastProgramme ?? null) });
-      },
+    const onError = (e: unknown) => {
+      // Until the database rules that include the programme are published,
+      // reading it is refused: Discover keeps its built-in programme.
+      const refused = errorCode(e) === "permission-denied";
+      setState({ ready: true, programme: refused ? null : (lastProgramme ?? null) });
+    };
+    const stop = withFirebase(
+      ({ db }) =>
+        subscribeProgramme(
+          db,
+          (programme) => {
+            lastProgramme = programme;
+            setState({ ready: true, programme });
+          },
+          onError,
+        ),
+      onError,
     );
     return () => {
       clearTimeout(timer);
@@ -76,18 +81,20 @@ export function useProgrammeDraft(enabled: boolean): ProgrammeDraft {
   const [state, setState] = useState<ProgrammeDraft>({ ready: false, draft: null, error: null, missingRules: false });
   useEffect(() => {
     if (!enabled || !canUseFirebase()) return;
-    return subscribeProgrammeDraft(
-      getFirebase().db,
-      (draft) => setState({ ready: true, draft, error: null, missingRules: false }),
-      (e) => {
-        const refused = errorCode(e) === "permission-denied";
-        setState({
-          ready: true,
-          draft: null,
-          error: refused ? "The database rules don’t include the Discover programme yet." : friendlyError(e, "Couldn't load the programme."),
-          missingRules: refused,
-        });
-      },
+    return withFirebase(({ db }) =>
+      subscribeProgrammeDraft(
+        db,
+        (draft) => setState({ ready: true, draft, error: null, missingRules: false }),
+        (e) => {
+          const refused = errorCode(e) === "permission-denied";
+          setState({
+            ready: true,
+            draft: null,
+            error: refused ? "The database rules don’t include the Discover programme yet." : friendlyError(e, "Couldn't load the programme."),
+            missingRules: refused,
+          });
+        },
+      ),
     );
   }, [enabled]);
   return state;
@@ -113,7 +120,8 @@ export function useStartProgramme() {
     async ({ open }: { open: boolean }) => {
       setBusy(true);
       try {
-        await createProgrammeDraft(getFirebase().db, programme ? programmeContent(programme) : defaultProgramme(lenses));
+        const { db } = await loadFirebase();
+        await createProgrammeDraft(db, programme ? programmeContent(programme) : defaultProgramme(lenses));
       } catch (e) {
         // An EditorialError means there is a draft already (another tab started it): open that.
         if (!(e instanceof EditorialError)) {

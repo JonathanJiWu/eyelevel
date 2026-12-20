@@ -7,7 +7,8 @@
  * get ids from the export, and films keep what they already have here (a
  * rating given here isn't replaced by an imported one).
  */
-import { getDocs, query, Timestamp, where, writeBatch, type Firestore, type WriteBatch } from "firebase/firestore";
+import { getDocs, query, Timestamp, where, writeBatch } from "@/src/lib/firestore";
+import type { Firestore, WriteBatch } from "firebase/firestore";
 import { cleanDiaryInput, parseIsoDay, todayIso } from "@/src/lib/diary";
 import type { FilmRef, ImportedList, ImportSource, ParsedImport } from "@/src/lib/imports";
 import { sanitizeText } from "@/src/lib/validation";

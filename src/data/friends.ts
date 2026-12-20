@@ -8,7 +8,8 @@
  *  - a friendship can only be created by the recipient of a pending request,
  *    and the request is deleted in the same atomic batch.
  */
-import { doc, getDoc, serverTimestamp, writeBatch, type Firestore } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, writeBatch } from "@/src/lib/firestore";
+import type { Firestore } from "firebase/firestore";
 import { refs, toProfile } from "./refs";
 import { pairId, requestId } from "./types";
 

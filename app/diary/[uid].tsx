@@ -21,7 +21,7 @@ import type { DiaryEntry } from "@/src/data/types";
 import { useProfiles } from "@/src/hooks/useProfiles";
 import { compareEntries, groupByMonth, todayIso } from "@/src/lib/diary";
 import { errorCode } from "@/src/lib/errors";
-import { getFirebase } from "@/src/lib/firebase";
+import { loadFirebase } from "@/src/lib/firebase";
 import { spacing } from "@/src/theme/colors";
 
 const PAGE = 40;
@@ -62,8 +62,8 @@ function DiaryContent() {
   const reload = useCallback(
     async (size: number) => {
       if (!uid) return;
-      const { db } = getFirebase();
       try {
+        const { db } = await loadFirebase();
         const page = await fetchDiaryPage(db, uid, { asFriend: !mine, pageSize: size });
         cursor.current = page.last;
         loaded.current = page.entries.length;
@@ -107,7 +107,8 @@ function DiaryContent() {
     if (!cursor.current) return;
     setLoadingMore(true);
     try {
-      const page = await fetchDiaryPage(getFirebase().db, uid, { asFriend: !mine, pageSize: PAGE, after: cursor.current });
+      const { db } = await loadFirebase();
+      const page = await fetchDiaryPage(db, uid, { asFriend: !mine, pageSize: PAGE, after: cursor.current });
       cursor.current = page.last ?? cursor.current;
       loaded.current += page.entries.length;
       setEntries((current) => [...current, ...page.entries.filter((e) => !current.some((c) => c.id === e.id))]);

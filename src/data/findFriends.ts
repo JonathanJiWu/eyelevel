@@ -14,7 +14,8 @@
  * email address or GitHub account. Contact lists are never uploaded or stored:
  * their addresses are hashed on the device and each hash is looked up once.
  */
-import { getDoc, getDocs, query, serverTimestamp, where, writeBatch, type Firestore } from "firebase/firestore";
+import { getDoc, getDocs, query, serverTimestamp, where, writeBatch } from "@/src/lib/firestore";
+import type { Firestore } from "firebase/firestore";
 import { errorCode } from "@/src/lib/errors";
 import type { FindKey } from "@/src/lib/findKeys";
 import { refs } from "./refs";

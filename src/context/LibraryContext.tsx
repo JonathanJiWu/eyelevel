@@ -3,7 +3,7 @@
  * listeners (writes show up instantly via latency compensation and persist
  * across refreshes, devices and sessions).
  */
-import { onSnapshot, Timestamp } from "firebase/firestore";
+import { onSnapshot, Timestamp } from "@/src/lib/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { deleteLog as deleteLogOp, logFilm as logFilmOp, updateLog as updateLogOp } from "@/src/data/diary";
 import { writeFeed } from "@/src/data/feed";
@@ -36,7 +36,18 @@ import {
 } from "@/src/data/types";
 import { cleanDiaryInput } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
-import { dropEvents, importedEvent, likedEvent, listedEvent, logEvent, putEvent, ratedEvent, sameEvents, shareableEvents, watchedEvent } from "@/src/lib/feed";
+import {
+  dropEvents,
+  importedEvent,
+  likedEvent,
+  listedEvent,
+  logEvent,
+  putEvent,
+  ratedEvent,
+  sameEvents,
+  shareableEvents,
+  watchedEvent,
+} from "@/src/lib/feed";
 import { getFirebase } from "@/src/lib/firebase";
 import type { ParsedImport } from "@/src/lib/imports";
 import { computeSharedIndex, sameSharedIndex } from "@/src/lib/sharedIndex";

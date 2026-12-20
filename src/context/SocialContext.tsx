@@ -4,7 +4,7 @@
  * activity (users/{uid}/shared/feed), from which the feed is made. Never
  * their private data; Firestore rules enforce that server-side.
  */
-import { onSnapshot, query, where } from "firebase/firestore";
+import { onSnapshot, query, where } from "@/src/lib/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   acceptFriendRequest,

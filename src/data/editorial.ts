@@ -7,18 +7,8 @@
  * public copy. Firestore rules allow these writes only for accounts listed in
  * editors/{uid}.
  */
-import {
-  limit,
-  onSnapshot,
-  query,
-  runTransaction,
-  serverTimestamp,
-  updateDoc,
-  writeBatch,
-  type FirestoreError,
-  type Firestore,
-  type Unsubscribe,
-} from "firebase/firestore";
+import { limit, onSnapshot, query, runTransaction, serverTimestamp, updateDoc, writeBatch } from "@/src/lib/firestore";
+import type { FirestoreError, Firestore, Unsubscribe } from "firebase/firestore";
 import { cleanContent, countFilms, shelfOrder, validateSlug } from "@/src/lib/editorial";
 import { refs, toEditorialList } from "./refs";
 import type { EditorialContent, EditorialList } from "./types";

@@ -22,7 +22,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { participantFromLibrary, participantFromSharedIndex, sharedSavedCount } from "@/src/lib/compare";
 import { friendlyError } from "@/src/lib/errors";
-import { getFirebase } from "@/src/lib/firebase";
+import { loadFirebase } from "@/src/lib/firebase";
 import { MAX_GROUP } from "@/src/lib/together";
 import { spacing } from "@/src/theme/colors";
 
@@ -178,7 +178,8 @@ function FindPeople() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    searchProfiles(getFirebase().db, query, user?.uid)
+    loadFirebase()
+      .then(({ db }) => searchProfiles(db, query, user?.uid))
       .then((r) => !cancelled && setResults(r))
       .catch((e) => !cancelled && setError(friendlyError(e, "Search failed. Please try again.")))
       .finally(() => !cancelled && setLoading(false));

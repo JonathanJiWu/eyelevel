@@ -16,7 +16,7 @@ import { createRound, fetchRound, joinRound } from "@/src/data/swipes";
 import { useCurated } from "@/src/hooks/useCurated";
 import { usePublishedProgramme } from "@/src/hooks/useProgramme";
 import { buildRoundFilms, swipeError, useRecentRounds, useSwipeIdentity } from "@/src/hooks/useSwipe";
-import { getFirebase } from "@/src/lib/firebase";
+import { loadFirebase } from "@/src/lib/firebase";
 import { SWIPE_METADATA } from "@/src/lib/pageMetadata";
 import { liveLenses } from "@/src/lib/programme";
 import { formatRoundCode, MAX_SWIPER_NAME, parseRoundCode } from "@/src/lib/swipe";
@@ -76,7 +76,7 @@ export default function StartRoundScreen() {
         genreName,
       });
       const me = await identity.identify(name);
-      const { db } = getFirebase();
+      const { db } = await loadFirebase();
       const pool = onServices && hasServices ? `${chosen.title}, on my services` : chosen.title;
       const roundCode = await createRound(db, me.uid, { hostName: me.name, pool, query, films });
       const round = await fetchRound(db, roundCode);

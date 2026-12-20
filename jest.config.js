@@ -8,6 +8,7 @@ const shared = {
   preset: "jest-expo/node",
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
   testEnvironment: "node",
+  setupFiles: ["<rootDir>/tests/setupFirebaseSdk.ts"],
   // jest-expo's platform presets (jest-expo/node) replace the base preset's
   // babel-jest options and drop its `configFile` fallback, so without a
   // babel.config.js no Babel preset is applied and TypeScript fails to parse.

@@ -15,7 +15,7 @@ import {
   EmailAuthProvider,
   GithubAuthProvider,
   GoogleAuthProvider,
-  browserPopupRedirectResolver,
+  popupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
   getIdTokenResult,
@@ -34,11 +34,10 @@ import {
   signOut as firebaseSignOut,
   updatePassword,
   updateProfile as updateAuthProfile,
-  type OAuthCredential,
-  type User,
-} from "firebase/auth";
+} from "@/src/lib/auth";
+import type { OAuthCredential, User } from "firebase/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc } from "firebase/firestore";
+import { getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc } from "@/src/lib/firestore";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { googleWebClientId, isFirebaseConfigured, type SignInProvider } from "@/src/config/env";
@@ -57,12 +56,20 @@ import {
   type ProfilePatch,
 } from "@/src/data/profile";
 import { refs, toProfile, toUserDoc } from "@/src/data/refs";
-import { DEFAULT_PREFERENCES, DEFAULT_PRIVACY, SCHEMA_VERSION, type Preferences, type PrivacySettings, type Profile, type UserDoc } from "@/src/data/types";
+import {
+  DEFAULT_PREFERENCES,
+  DEFAULT_PRIVACY,
+  SCHEMA_VERSION,
+  type Preferences,
+  type PrivacySettings,
+  type Profile,
+  type UserDoc,
+} from "@/src/data/types";
 import { authProvider, credentialFromError, linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { ownFindKeys, type FindKey } from "@/src/lib/findKeys";
 import { googleIdToken, googleSignOut } from "@/src/lib/googleSignIn";
-import { canUseFirebase, getFirebase } from "@/src/lib/firebase";
+import { canUseFirebase, firebaseLoaded, getFirebase, loadFirebase, withFirebase } from "@/src/lib/firebase";
 import { parseRecentRounds, RECENT_ROUNDS_KEY } from "@/src/lib/swipe";
 import { sanitizeText } from "@/src/lib/validation";
 
@@ -225,19 +232,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       settle(null);
       return;
     }
-    const { auth } = getFirebase();
-    return onAuthStateChanged(auth, (next) => {
-      // A guest isn't signed in as far as the rest of the app is concerned.
-      const member = next && !next.isAnonymous ? next : null;
-      setUser(member);
-      setGuest(next?.isAnonymous ? next : null);
-      setInitializing(false);
-      settle(member);
-    });
+    return withFirebase(
+      ({ auth }) =>
+        onAuthStateChanged(auth, (next) => {
+          // A guest isn't signed in as far as the rest of the app is concerned.
+          const member = next && !next.isAnonymous ? next : null;
+          setUser(member);
+          setGuest(next?.isAnonymous ? next : null);
+          setInitializing(false);
+          settle(member);
+        }),
+      (error) => {
+        // Firebase couldn't be fetched (offline?): carry on signed out.
+        console.warn("[auth] Firebase didn't load:", error);
+        setInitializing(false);
+        settle(null);
+      },
+    );
   }, []);
 
   const startGuest = useCallback(async (): Promise<User> => {
-    const { auth } = getFirebase();
+    const { auth } = await loadFirebase();
     if (auth.currentUser) return auth.currentUser;
     try {
       return (await signInAnonymously(auth)).user;
@@ -397,7 +412,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<SignInResult> => {
-      const { auth } = getFirebase();
+      const { auth } = await loadFirebase();
       const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
       return { linked: await connectPendingLink(credential.user) };
     },
@@ -406,7 +421,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback(
     async (input: SignUpInput) => {
-      const { auth } = getFirebase();
+      const { auth } = await loadFirebase();
       const email = input.email.trim();
       pending.current = { email, displayName: input.displayName, username: input.username.trim(), findable: input.findable };
       await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(pending.current)).catch(() => undefined);
@@ -430,7 +445,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // In the apps, only Google, with Google's own sign-in screen (Android).
       const native = Platform.OS !== "web";
       if (native && !(provider === "google" && googleInApp)) throw new Error(`${PROVIDER_LABELS[provider]} sign-in is available on the web app.`);
-      const { auth } = getFirebase();
+      const { auth } = firebaseLoaded() ? getFirebase() : await loadFirebase();
       providerFindable.current = options?.findable;
       try {
         if (native) {
@@ -441,7 +456,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         // Auth has no default popup resolver when every sign-in provider is
         // off (see src/lib/firebaseAuth.ts), so popup calls pass one.
-        const credential = await signInWithPopup(auth, authProvider(provider), browserPopupRedirectResolver);
+        const credential = await signInWithPopup(auth, authProvider(provider), popupRedirectResolver());
         return { linked: await connectPendingLink(credential.user) };
       } catch (error) {
         if (errorCode(error) === "auth/account-exists-with-different-credential") {
@@ -456,7 +471,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    const { auth } = getFirebase();
+    const { auth } = await loadFirebase();
     pendingLink.current = null;
     providerFindable.current = undefined;
     await firebaseSignOut(auth);
@@ -465,7 +480,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendPasswordReset = useCallback(async (email: string) => {
-    const { auth } = getFirebase();
+    const { auth } = await loadFirebase();
     const origin = Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : null;
     try {
       await sendPasswordResetEmail(auth, email.trim(), origin ? { url: `${origin}/login` } : undefined);
@@ -482,13 +497,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resendVerification = useCallback(async () => {
-    const { auth } = getFirebase();
+    const { auth } = await loadFirebase();
     if (!auth.currentUser) throw new Error("Please sign in again.");
     await sendEmailVerification(auth.currentUser);
   }, []);
 
   const reauthenticate = useCallback(async (password: string | null) => {
-    const { auth } = getFirebase();
+    const { auth } = firebaseLoaded() ? getFirebase() : await loadFirebase();
     const current = auth.currentUser;
     if (!current) throw new Error("Please sign in again.");
     const usesPassword = current.providerData.some((p) => p.providerId === "password");
@@ -499,7 +514,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const [provider] = linkedProviders(current);
       if (!provider) throw new Error("Please sign out, sign in again, and retry.");
       // Reached even after the account's provider has been turned off for sign-in.
-      await reauthenticateWithPopup(current, authProvider(provider), browserPopupRedirectResolver);
+      await reauthenticateWithPopup(current, authProvider(provider), popupRedirectResolver());
     } else if (googleInApp && current.providerData.some((p) => p.providerId === "google.com")) {
       // Firebase asks for a recent sign-in before deleting an account: Google's sign-in screen again.
       const idToken = await googleIdToken(googleWebClientId);
@@ -571,7 +586,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setFindable = useCallback(async (findable: boolean) => {
-    const { auth, db } = getFirebase();
+    const { auth, db } = await loadFirebase();
     const current = auth.currentUser;
     if (!current) throw new Error("Please sign in.");
     const keys = findable ? await currentFindKeys(current) : [];
@@ -584,14 +599,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const githubToken = useCallback(async () => {
     if (Platform.OS !== "web") throw new Error("Finding people you follow on GitHub is available on the web app.");
-    const { auth, db } = getFirebase();
+    const { auth, db } = firebaseLoaded() ? getFirebase() : await loadFirebase();
     const current = auth.currentUser;
     if (!current) throw new Error("Please sign in.");
     const provider = authProvider("github");
     const connected = current.providerData.some((p) => p.providerId === "github.com");
     const result = connected
-      ? await reauthenticateWithPopup(current, provider, browserPopupRedirectResolver)
-      : await linkWithPopup(current, provider, browserPopupRedirectResolver);
+      ? await reauthenticateWithPopup(current, provider, popupRedirectResolver())
+      : await linkWithPopup(current, provider, popupRedirectResolver());
     const token = GithubAuthProvider.credentialFromResult(result)?.accessToken;
     if (!token) throw new Error("GitHub didn't say who you follow. Please try again.");
     // Newly connected: friends can find you by it too, if you let them.
