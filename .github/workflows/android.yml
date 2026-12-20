@@ -139,9 +139,95 @@ jobs:
           path: android/app/build/outputs/apk/release/*.apk
           retention-days: 7
 
+  # Opens the APK just built on an Android emulator and fails if it crashes or
+  # never shows its first screen, so a build that can't start never ships.
+  # The emulator is x86_64 and the APK arm64: Android's images since 11
+  # translate ARM code, which is slow but runs the very file people install.
+  launch:
+    name: Open the app on an emulator
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      APP: io.github.jonathanjiwu.eyelevel
+      IMAGE: system-images;android-34;google_apis;x86_64
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: eyelevel-android-release-apk
+          path: build
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the emulator
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --licenses > /dev/null || true
+          "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$sdk/avdmanager" create avd --force --name ci --package "$IMAGE" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -accel on -memory 4096 > emulator.log 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" wait-for-device
+          timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 5; done"
+          "$adb" shell settings put global window_animation_scale 0
+          "$adb" shell settings put global transition_animation_scale 0
+          "$adb" shell settings put global animator_duration_scale 0
+          "$adb" shell input keyevent 82
+      - name: Install and open the app
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" install -r "$(ls build/*.apk | head -1)"
+          "$adb" logcat -c
+          "$adb" shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 > /dev/null
+          # Up to four minutes for the first screen (Discover, with its tabs).
+          shown=""
+          for i in $(seq 1 48); do
+            sleep 5
+            [ -n "$("$adb" shell pidof "$APP" | tr -d '\r')" ] || break
+            if "$adb" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && "$adb" pull /sdcard/ui.xml ui.xml > /dev/null 2>&1 && grep -qiE '(text|content-desc)="discover' ui.xml; then
+              shown="after $((i * 5)) s"
+              break
+            fi
+          done
+          # Still running a little later, not just for a moment.
+          sleep 10
+          running="$("$adb" shell pidof "$APP" | tr -d '\r')"
+          "$adb" exec-out screencap -p > screen.png || true
+          "$adb" logcat -d > logcat.txt || true
+          if grep -qE 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError' logcat.txt; then
+            echo "::error::The app crashed on the emulator:"
+            grep -E -A 12 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError' logcat.txt | head -60
+            exit 1
+          fi
+          if [ -z "$running" ]; then
+            echo "::error::The app stopped on the emulator (no crash in the log)."
+            grep -E 'ReactNativeJS|AndroidRuntime' logcat.txt | tail -40
+            exit 1
+          fi
+          if [ -z "$shown" ]; then
+            echo "::error::The app kept running but never showed Discover within four minutes."
+            exit 1
+          fi
+          echo "The app opened and showed Discover $shown." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: emulator-launch
+          path: |
+            screen.png
+            ui.xml
+            logcat.txt
+            emulator.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   release:
     name: Publish the GitHub release
-    needs: android
+    # Only builds that opened on the emulator are published.
+    needs: [android, launch]
     if: needs.android.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
