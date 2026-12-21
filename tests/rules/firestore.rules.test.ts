@@ -359,6 +359,18 @@ describe("users/{uid} and its private subcollections", () => {
     await assertFails(updateDoc(doc(userDb("bob"), "users/alice"), { streaming: { region: "US", services: [] } }));
   });
 
+  test("owner records the version of the community rules they agreed to (rulesAccepted, 1 to 100)", async () => {
+    // At sign-up, in a new user doc, or later, in an existing one.
+    await assertSucceeds(setDoc(doc(userDb("bob"), "users/bob"), userData({ rulesAccepted: 1 })));
+    await seedDoc("users/alice", userData());
+    const ref = doc(userDb("alice"), "users/alice");
+    await assertSucceeds(updateDoc(ref, { rulesAccepted: 1 }));
+    await assertFails(updateDoc(ref, { rulesAccepted: "yes" }));
+    await assertFails(updateDoc(ref, { rulesAccepted: 1.5 }));
+    await assertFails(updateDoc(ref, { rulesAccepted: 0 }));
+    await assertFails(updateDoc(ref, { rulesAccepted: 101 }));
+  });
+
   test("another signed-in user, even a friend, cannot read or write the user doc", async () => {
     await seedDoc("users/alice", userData());
     const bob = userDb("bob");
@@ -1413,6 +1425,16 @@ describe("diary comments", () => {
     await assertSucceeds(deleteDoc(doc(comments(userDb("alice")), "c2")));
   });
 
+  test("an editor deletes any comment, without being able to read it; a friend who didn't write it can't", async () => {
+    await seedDoc("editors/eve", { name: "eve" });
+    await seedFriendship("alice", "carol");
+    await seedDoc(`${ENTRY}/comments/c1`, { author: "bob", entryOwner: "alice", text: "Hi", createdAt: PAST });
+    await assertFails(deleteDoc(doc(comments(userDb("carol")), "c1")));
+    await assertFails(getDoc(doc(comments(userDb("eve")), "c1")));
+    await assertSucceeds(deleteDoc(doc(comments(userDb("eve")), "c1")));
+    expect(await readAsAdmin(`${ENTRY}/comments/c1`)).toBeUndefined();
+  });
+
   test("everyone finds the comments on their own entries and the ones they wrote, not others'", async () => {
     await seedDoc("users/bob/diary/b1", diaryData({ createdAt: PAST, updatedAt: PAST }));
     await seedDoc(`${ENTRY}/comments/c1`, { author: "bob", entryOwner: "alice", text: "Hi", createdAt: PAST });
@@ -1423,5 +1445,93 @@ describe("diary comments", () => {
     expect(written.docs.map((d) => d.id)).toEqual(["c1"]);
     await assertFails(getDocs(query(collectionGroup(userDb("carol"), "comments"), where("entryOwner", "==", "alice"))));
     await assertFails(getDocs(query(collectionGroup(userDb("dave"), "comments"), where("entryOwner", "==", "alice"))));
+  });
+});
+
+describe("blocking", () => {
+  const BLOCK = "users/alice/blocked/bob"; // alice blocked bob
+  const ENTRY = "users/alice/diary/e1";
+  const block = () => seedDoc(BLOCK, { createdAt: PAST });
+  const unblock = () => seed((db) => deleteDoc(doc(db, BLOCK)));
+  const sendRequest = (from: string, to: string) =>
+    setDoc(doc(userDb(from), "friendRequests", `${from}_${to}`), { from, to, createdAt: serverTimestamp() });
+
+  /** The accept batch: `me` creates the friendship and deletes the request `from` sent them. */
+  function accept(me: string, from: string) {
+    const db = userDb(me);
+    const batch = writeBatch(db);
+    batch.set(doc(db, "friendships/alice_bob"), { members: ["alice", "bob"], requestedBy: from, createdAt: serverTimestamp() });
+    batch.delete(doc(db, "friendRequests", `${from}_${me}`));
+    return batch.commit();
+  }
+
+  beforeEach(async () => {
+    await seedAccount("alice");
+    await seedAccount("bob");
+  });
+
+  test("the owner blocks someone, sees it and unblocks; the blocked person can't read or write it", async () => {
+    const alice = userDb("alice");
+    const bob = userDb("bob");
+    await assertFails(setDoc(doc(bob, BLOCK), { createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(alice, BLOCK), { createdAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(alice, BLOCK)));
+    const listed = await assertSucceeds(getDocs(collection(alice, "users/alice/blocked")));
+    expect(listed.docs.map((d) => d.id)).toEqual(["bob"]);
+    // A block is never changed, only removed.
+    await assertFails(setDoc(doc(alice, BLOCK), { createdAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(bob, BLOCK)));
+    await assertFails(getDocs(collection(bob, "users/alice/blocked")));
+    await assertFails(deleteDoc(doc(bob, BLOCK)));
+    await assertSucceeds(deleteDoc(doc(alice, BLOCK)));
+  });
+
+  test.each<[string, string, DocumentData]>([
+    ["of yourself", "users/alice/blocked/alice", { createdAt: serverTimestamp() }],
+    ["with an extra key", BLOCK, { createdAt: serverTimestamp(), reason: "spam" }],
+    ["with a client-side createdAt", BLOCK, { createdAt: PAST }],
+  ])("rejects a block %s", async (_label, path, data) => {
+    await assertFails(setDoc(doc(userDb("alice"), path), data));
+  });
+
+  test("neither can send the other a friend request until it's lifted", async () => {
+    await block();
+    await assertFails(sendRequest("bob", "alice"));
+    await assertFails(sendRequest("alice", "bob"));
+    await unblock();
+    await assertSucceeds(sendRequest("bob", "alice"));
+  });
+
+  test("neither can accept a friend request sent before the block", async () => {
+    await block();
+    await seedRequest("bob", "alice");
+    await assertFails(accept("alice", "bob"));
+    await seed((db) => deleteDoc(doc(db, "friendRequests/bob_alice")));
+    await seedRequest("alice", "bob");
+    await assertFails(accept("bob", "alice"));
+    await unblock();
+    await assertSucceeds(accept("bob", "alice"));
+  });
+
+  describe("on the blocker's entries, even while still friends", () => {
+    beforeEach(async () => {
+      await seedFriendship("alice", "bob");
+      await seedDoc(ENTRY, diaryData({ createdAt: PAST, updatedAt: PAST }));
+      await block();
+    });
+
+    test("the blocked person can't comment", async () => {
+      const comment = () => setDoc(doc(collection(userDb("bob"), `${ENTRY}/comments`)), commentData("bob", "alice"));
+      await assertFails(comment());
+      await unblock();
+      await assertSucceeds(comment());
+    });
+
+    test("the blocked person can't like", async () => {
+      const like = () => updateDoc(doc(userDb("bob"), ENTRY), new FieldPath("likes", "bob"), serverTimestamp(), "lastLikedAt", serverTimestamp());
+      await assertFails(like());
+      await unblock();
+      await assertSucceeds(like());
+    });
   });
 });

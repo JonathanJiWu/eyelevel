@@ -13,6 +13,9 @@ rules_version = '2';
 //    be listed/searched.
 //  * Friend requests / friendships have strict invariants (no self requests,
 //    no duplicates, no unsolicited friendships).
+//  * Two people can't send each other friend requests or become friends
+//    while either has blocked the other (users/{uid}/blocked/{other}), and a
+//    blocked person can't comment on or like the blocker's diary entries.
 //  * Only members who opted in can be found by email address or GitHub
 //    account, and only by someone who already knows it (findBy).
 //  * Editor's Choice lists and the Discover programme are public once
@@ -54,6 +57,16 @@ service cloud.firestore {
     function isFriend(other) {
       return signedIn() && other != uid()
         && exists(/databases/$(database)/documents/friendships/$(pairKey(uid(), other)));
+    }
+
+    // Whether owner has blocked other. Only the owner can read their blocks;
+    // the rules check them with exists(), so nobody sees that they're blocked.
+    function blocked(owner, other) {
+      return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(other));
+    }
+
+    function eitherBlocked(a, b) {
+      return blocked(a, b) || blocked(b, a);
     }
 
     function str(v, min, max) {
@@ -166,6 +179,8 @@ service cloud.firestore {
               && d.streaming.region.matches('^[A-Z]{2}$')
               && d.streaming.services is list
               && d.streaming.services.size() <= 20))
+        // The version of the community rules the owner agreed to.
+        && (!('rulesAccepted' in d) || (d.rulesAccepted is int && d.rulesAccepted >= 1 && d.rulesAccepted <= 100))
         && (!('schemaVersion' in d) || d.schemaVersion is int)
         && (!('migratedAt' in d) || optTimestamp(d.migratedAt))
         && (!('createdAt' in d) || optTimestamp(d.createdAt))
@@ -279,14 +294,15 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['email', 'privacy', 'preferences', 'streaming', 'schemaVersion',
-                                                  'migratedAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['email', 'privacy', 'preferences', 'streaming', 'rulesAccepted',
+                                                  'schemaVersion', 'migratedAt', 'createdAt', 'updatedAt'])
         && validUserFields(request.resource.data);
       // Legacy (v1) fields such as `watchlist`, `name` and `friends` may exist;
       // they can stay but cannot be modified through the app.
       allow update: if isOwner(userId)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['email', 'privacy', 'preferences', 'streaming', 'schemaVersion', 'migratedAt', 'createdAt', 'updatedAt'])
+             .hasOnly(['email', 'privacy', 'preferences', 'streaming', 'rulesAccepted', 'schemaVersion', 'migratedAt',
+                       'createdAt', 'updatedAt'])
         && validUserFields(request.resource.data);
       allow delete: if isOwner(userId);
 
@@ -309,8 +325,20 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      // The people the owner has blocked (see blocked()). A block is never
+      // changed, only removed.
+      match /blocked/{otherId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && otherId != userId
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+      }
+
       // One entry per viewing. Friends see the entries marked "friends" (a
-      // friend's query must ask for just those), and may like them.
+      // friend's query must ask for just those), and may like them unless the
+      // owner has blocked them.
       match /diary/{entryId} {
         allow read: if isOwner(userId) || (isFriend(userId) && resource.data.visibility == 'friends');
         // Logged here: stamped now. Imported: when it was logged elsewhere.
@@ -328,10 +356,11 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['watchedOn', 'rating', 'liked', 'rewatch', 'review', 'spoilers', 'tags',
                              'visibility', 'updatedAt']))
-          || (isFriend(userId) && resource.data.visibility == 'friends' && togglesOwnLike());
+          || (isFriend(userId) && !blocked(userId, uid()) && resource.data.visibility == 'friends' && togglesOwnLike());
         allow delete: if isOwner(userId);
 
-        // Comments: the entry's owner and their friends, on entries friends can see.
+        // Comments: the entry's owner and their friends, on entries friends can
+        // see; not someone the owner has blocked.
         match /comments/{commentId} {
           allow read: if isOwner(userId)
             || (isFriend(userId) && get(diaryEntry(userId, entryId)).data.visibility == 'friends');
@@ -341,12 +370,15 @@ service cloud.firestore {
             && request.resource.data.entryOwner == userId
             && str(request.resource.data.text, 1, 1000)
             && request.resource.data.createdAt == request.time
+            && !blocked(userId, uid())
             && (isOwner(userId)
                   ? exists(diaryEntry(userId, entryId))
                   : isFriend(userId) && get(diaryEntry(userId, entryId)).data.visibility == 'friends');
           allow update: if false;
-          // Their author, or the owner of the entry.
-          allow delete: if signedIn() && (resource == null || resource.data.author == uid() || isOwner(userId));
+          // Their author, the owner of the entry, or an editor acting on a
+          // report (editors still can't read them).
+          allow delete: if signedIn()
+            && (resource == null || resource.data.author == uid() || isOwner(userId) || isEditor());
         }
       }
 
@@ -369,7 +401,8 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------- friend requests
-    // Document id: `${from}_${to}`.
+    // Document id: `${from}_${to}`. None either way while either has blocked
+    // the other.
     match /friendRequests/{requestId} {
       allow get: if signedIn() && uid() in requestId.split('_');
       allow list: if signedIn() && (resource.data.from == uid() || resource.data.to == uid());
@@ -384,7 +417,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/profiles/$(request.resource.data.to))
         && get(/databases/$(database)/documents/profiles/$(request.resource.data.to)).data.allowFriendRequests == true
         && !exists(/databases/$(database)/documents/friendships/$(pairKey(uid(), request.resource.data.to)))
-        && !exists(/databases/$(database)/documents/friendRequests/$(request.resource.data.to + '_' + uid()));
+        && !exists(/databases/$(database)/documents/friendRequests/$(request.resource.data.to + '_' + uid()))
+        && !eitherBlocked(uid(), request.resource.data.to);
       allow update: if false;
       // Sender cancels, recipient declines. Deleting an already-removed
       // request of your own is a harmless no-op (e.g. it was just accepted).
@@ -400,7 +434,8 @@ service cloud.firestore {
       allow get: if signedIn() && uid() in friendshipId.split('_');
       allow list: if signedIn() && uid() in resource.data.members;
       // Only the recipient of a pending request can accept it, and the request
-      // must be deleted in the same batch.
+      // must be deleted in the same batch. Not while either has blocked the
+      // other.
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['members', 'requestedBy', 'createdAt'])
         && request.resource.data.members is list
@@ -413,7 +448,8 @@ service cloud.firestore {
         && request.resource.data.requestedBy != uid()
         && request.resource.data.createdAt == request.time
         && exists(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestedBy + '_' + uid()))
-        && !existsAfter(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestedBy + '_' + uid()));
+        && !existsAfter(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestedBy + '_' + uid()))
+        && !eitherBlocked(uid(), request.resource.data.requestedBy);
       allow update: if false;
       allow delete: if signedIn()
         && (resource == null ? uid() in friendshipId.split('_') : uid() in resource.data.members);
