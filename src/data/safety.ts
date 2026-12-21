@@ -28,7 +28,7 @@ import { pairId, REPORT_LIMITS, requestId, type Report, type ReportKind, type Re
 
 type OnError = (error: FirestoreError) => void;
 
-const OPEN_REPORTS_LIMIT = 50;
+export const OPEN_REPORTS_LIMIT = 50;
 
 /** Their comments on the diary entries of `me` go too, in batches. */
 async function deleteCommentsBy(db: Firestore, me: string, other: string) {

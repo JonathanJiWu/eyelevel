@@ -30,6 +30,8 @@ import { useTheme, type ThemeMode } from "@/src/context/ThemeContext";
 import { useProfiles } from "@/src/hooks/useProfiles";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { useEditorStatus } from "@/src/hooks/useEditorial";
+import { useOpenReports } from "@/src/hooks/useReports";
+import { OPEN_REPORTS_LIMIT } from "@/src/data/safety";
 import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
@@ -162,6 +164,7 @@ function ProfileContent() {
 
       <DiaryCard />
       <EditorDeskCard />
+      <ReportsRow />
       <PrivacyCard />
       <PreferencesCard />
       <StreamingSettingsCard />
@@ -220,6 +223,29 @@ function EditorDeskCard() {
         style={{ alignSelf: "flex-start", marginTop: spacing.md }}
         testID="open-editor-desk-profile"
       />
+    </Card>
+  );
+}
+
+/** Only for editors: how many reports are open, and the way into them. Quiet if they can't be read yet. */
+function ReportsRow() {
+  const { status } = useEditorStatus();
+  const { reports, loading, error } = useOpenReports();
+  const { colors } = useTheme();
+  const router = useRouter();
+  if (status !== "editor" || loading || error) return null;
+  const count = reports.length >= OPEN_REPORTS_LIMIT ? `${OPEN_REPORTS_LIMIT}+` : String(reports.length);
+  return (
+    <Card testID="reports-card">
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => router.push("/reports")}
+        style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        testID="reports-link"
+      >
+        <AppText variant="label">Reports · {count} open</AppText>
+        <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
+      </Pressable>
     </Card>
   );
 }

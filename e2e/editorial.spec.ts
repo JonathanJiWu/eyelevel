@@ -1,7 +1,4 @@
-import { expect, newPage, newUserPage, patchPage, test, toast, trackErrors, visible, wheel } from "./helpers";
-
-const FIRESTORE = process.env.E2E_FIRESTORE_EMULATOR ?? "http://127.0.0.1:8180";
-const PROJECT = process.env.E2E_PROJECT ?? "demo-eyelevel";
+import { expect, makeEditor, newPage, newUserPage, patchPage, test, toast, trackErrors, visible, wheel } from "./helpers";
 
 const WW2 = "world-war-ii-in-cinema";
 const COLD_WAR = "cold-war-cinema";
@@ -10,16 +7,6 @@ const WIND_RISES = 149870;
 const THIRD_MAN = 1092; // in the mock TMDB catalogue
 const BICYCLE_THIEVES = 5156;
 const BUILT_IN_COUNT = 11; // Editor's Choice lists that come with the app
-
-/** What the site owner does in the Firebase console: add the account to `editors`. */
-async function makeEditor(uid: string) {
-  const res = await fetch(`${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents/editors/${uid}`, {
-    method: "PATCH",
-    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
-    body: JSON.stringify({ fields: { name: { stringValue: "E2E editor" } } }),
-  });
-  expect(res.ok, await res.text()).toBe(true);
-}
 
 const overflow = (page: import("@playwright/test").Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

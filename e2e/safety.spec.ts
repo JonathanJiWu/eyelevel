@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, FIRESTORE_EMULATOR, lookupAccount, newUserPage, PROJECT, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import { expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, PROJECT, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 
@@ -223,4 +223,80 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
   expect(await reportsBy(bob.user.email)).toEqual([{ kind: "person", reason: "other", note: "Keeps sending me links to a betting site." }]);
   expect(errors).toEqual([]);
   await Promise.all([bob.context.close(), carol.context.close()]);
+});
+
+test("safety: editors see open reports, delete a reported comment or mark a report handled", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const alice = await newUserPage(browser, "alice");
+  const bob = await newUserPage(browser, "bob");
+  const carol = await newUserPage(browser, "carol");
+  const eve = await newUserPage(browser, "eve");
+  const errors = trackErrors(eve.page);
+  await befriend(alice, bob);
+  await befriend(alice, carol);
+  await befriend(bob, carol);
+  await makeEditor((await lookupAccount(eve.user.email)).localId);
+  const review = "A heist inside a dream. Reported by editors.";
+  const log = await logReview(alice.page, INCEPTION, review);
+  await bob.page.goto(log);
+  await carol.page.goto(log);
+  const insult = "Nobody asked for your opinion, Alice. Terrible taste.";
+  const rude = await postComment(carol.page, insult);
+  await findComment(bob.page, insult);
+
+  // Editors see every open report, including earlier tests' in the shared emulator.
+  const openCount = async () => {
+    const text = (await eve.page.getByTestId("reports-link").textContent()) ?? "";
+    return Number(/Reports · (\d+) open/.exec(text)?.[1]);
+  };
+  await eve.page.goto("/profile");
+  await expect(eve.page.getByTestId("reports-link")).toContainText(/Reports · \d+ open/);
+  const before = await openCount();
+
+  await test.step("bob reports carol's comment; the editor's Profile row counts it", async () => {
+    await bob.page.getByTestId(`comment-report-${rude.id}`).click();
+    const sheet = bob.page.getByTestId("report-sheet");
+    await sheet.getByTestId("report-reason-harassment").click();
+    await sheet.getByTestId("report-send").click();
+    await expect(toast(bob.page)).toContainText(THANKS);
+    await expect(eve.page.getByTestId("reports-link")).toContainText(`Reports · ${before + 1} open`);
+  });
+
+  await test.step("/reports shows who reported whom, the reason and the full text; Delete comment removes both", async () => {
+    await eve.page.getByTestId("reports-link").click();
+    await expect(eve.page).toHaveURL(/\/reports$/);
+    const report = eve.page.getByTestId(/^report-[A-Za-z0-9]{20}$/).filter({ hasText: insult });
+    await expect(report).toBeVisible();
+    await expect(report).toContainText("Harassment or bullying");
+    await expect(report).toContainText(`@${bob.user.username} reported @${carol.user.username}`);
+    await expect(report.getByRole("link", { name: `@${bob.user.username}` })).toBeVisible();
+    await expect(report.getByTestId("report-handled")).toBeVisible();
+    await report.getByTestId("report-delete-comment").click();
+    await expect(report).toHaveCount(0);
+    await expect(alice.page.getByTestId(`comment-${rude.id}`)).toHaveCount(0);
+  });
+
+  await test.step("a review report is cleared with Mark handled (no Delete comment)", async () => {
+    await bob.page.getByTestId("report-review").click();
+    const sheet = bob.page.getByTestId("report-sheet");
+    await sheet.getByTestId("report-reason-spam").click();
+    await sheet.getByTestId("report-send").click();
+    await expect(toast(bob.page)).toContainText(THANKS);
+    const report = eve.page.getByTestId(/^report-[A-Za-z0-9]{20}$/).filter({ hasText: review });
+    await expect(report).toBeVisible();
+    await expect(report.getByTestId("report-delete-comment")).toHaveCount(0);
+    await report.getByTestId("report-handled").click();
+    await expect(report).toHaveCount(0);
+    await eve.page.goto("/profile");
+    await expect(eve.page.getByTestId("reports-link")).toContainText(`Reports · ${before} open`);
+  });
+
+  await test.step("someone who isn't an editor sees the not-an-editor page", async () => {
+    await bob.page.goto("/reports");
+    await expect(bob.page.getByTestId("not-an-editor")).toBeVisible();
+    await expect(bob.page.getByTestId("reports-link")).toHaveCount(0);
+  });
+
+  expect(errors).toEqual([]);
+  await Promise.all([alice.context.close(), bob.context.close(), carol.context.close(), eve.context.close()]);
 });

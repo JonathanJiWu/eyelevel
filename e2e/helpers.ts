@@ -298,3 +298,13 @@ export async function oobCodes(email: string) {
   const body = (await res.json()) as { oobCodes: { email: string; requestType: string; oobCode: string }[] };
   return body.oobCodes.filter((c) => c.email === email);
 }
+
+/** What the site owner does in the Firebase console: add the account to `editors`. */
+export async function makeEditor(uid: string) {
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/editors/${uid}`, {
+    method: "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: { name: { stringValue: "E2E editor" } } }),
+  });
+  expect(res.ok, await res.text()).toBe(true);
+}
