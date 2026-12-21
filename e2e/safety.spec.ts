@@ -207,6 +207,17 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
     await expect(toast(bob.page)).toContainText(`Unblocked ${carol.user.displayName}`);
     await expect(sheet).toHaveCount(0);
     await expect(bob.page.getByTestId("blocked-people")).toHaveCount(0);
+    // Blocking again later, and coming back to Profile, doesn't reopen the sheet by itself.
+    await bob.page.getByTestId("tab-friends").click();
+    await bob.page.getByTestId("people-search").fill(carol.user.username);
+    await bob.page.getByTestId("people-results").getByTestId(`user-row-${carol.user.username}`).getByRole("link").first().click();
+    const again = visible(bob.page.getByTestId("user-profile"));
+    await again.getByTestId("user-block").click();
+    await bob.page.getByTestId("confirm-dialog-confirm").click();
+    await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
+    await visible(bob.page.getByTestId("header-profile")).click();
+    await expect(bob.page.getByTestId("blocked-people")).toContainText("Blocked people · 1");
+    await expect(bob.page.getByTestId("blocked-sheet")).toHaveCount(0);
   });
 
   expect(await reportsBy(bob.user.email)).toEqual([{ kind: "person", reason: "other", note: "Keeps sending me links to a betting site." }]);

@@ -230,6 +230,10 @@ function PrivacyCard() {
   const { blocked } = useSocial();
   const { colors } = useTheme();
   const [listingBlocked, setListingBlocked] = useState(false);
+  // Tabs stay mounted: once the list is empty, close the sheet for good so it can't reopen on a later block.
+  useEffect(() => {
+    if (!blocked.size) setListingBlocked(false);
+  }, [blocked.size]);
   const [saving, setSaving] = useState<string | null>(null);
   if (!profile || !user || !userDoc) return null;
   const findable = userDoc.privacy.findable === true;
@@ -322,7 +326,7 @@ function PrivacyCard() {
           </Pressable>
         </>
       ) : null}
-      <BlockedPeopleSheet visible={listingBlocked && blocked.size > 0} onClose={() => setListingBlocked(false)} />
+      <BlockedPeopleSheet visible={listingBlocked} onClose={() => setListingBlocked(false)} />
     </Card>
   );
 }
