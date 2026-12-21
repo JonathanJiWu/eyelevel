@@ -37,6 +37,24 @@ test("the Profile tab says who made eyelevel and why, with links to the develope
   expect(errors).toEqual([]);
 });
 
+test("the Profile tab credits TMDB as its terms ask: its logo, linking to TMDB in a new tab, and its notice", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/profile");
+  const credits = visible(page.getByTestId("credits-card"));
+  await expect(credits).toContainText("Credits");
+  await expect(credits).toContainText("This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.");
+  const logo = credits.getByRole("link", { name: "TMDB" });
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute("href", "https://www.themoviedb.org");
+  await expect(logo).toHaveAttribute("target", "_blank");
+  await expect(logo).toHaveAttribute("rel", /noopener/);
+  // The logo keeps its own proportions (about 7.7 : 1).
+  const box = await logo.boundingBox();
+  expect(box && box.width / box.height).toBeGreaterThan(7.3);
+  await credits.screenshot({ path: "test-results/profile-credits.png" });
+  expect(errors).toEqual([]);
+});
+
 test("pages are served with a Content-Security-Policy that the app never violates", async ({ page, request }) => {
   const violations = await trackCspViolations(page);
 

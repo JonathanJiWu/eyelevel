@@ -2,9 +2,10 @@ import MaterialIcons from "@/src/components/ui/icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Image, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { FilmDiary } from "@/src/components/diary/FilmDiary";
+import { TMDB_NOTICE } from "@/src/components/TmdbCredit";
 import { HalfStarRating, LikeHeart } from "@/src/components/diary/Stars";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
@@ -560,7 +561,7 @@ export default function MovieScreen() {
           </View>
         ) : null}
         <AppText variant="caption" style={{ marginTop: spacing.xl }}>
-          Movie data and images from TMDB.{Platform.OS === "web" ? " This product uses the TMDB API but is not endorsed or certified by TMDB." : ""}
+          Movie data and images from TMDB. {TMDB_NOTICE}
         </AppText>
       </Container>
     </ScrollView>

@@ -35,6 +35,7 @@ import { getFirebase } from "@/src/lib/firebase";
 import { DEVELOPER_LINKS, TIP_URL } from "@/src/lib/links";
 import { appVersion, findUpdate, offersUpdates } from "@/src/lib/updateCheck";
 import { offerUpdate } from "@/src/components/UpdateNotice";
+import { TMDB_NOTICE, TmdbLogoLink } from "@/src/components/TmdbCredit";
 import { type TabPath, useTabNavigation } from "@/src/lib/navigation";
 import { starText } from "@/src/lib/ratings";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
@@ -52,6 +53,7 @@ export default function ProfileScreen() {
         {!user && !initializing ? <StreamingSettingsCard /> : null}
         <ThemeCard />
         <AboutCard />
+        <CreditsCard />
       </View>
     </ScrollScreen>
   );
@@ -597,6 +599,23 @@ function AboutCard() {
         <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" icon="code" variant="outline" size="sm" testID="about-github" />
       </View>
       {offersUpdates ? <AppVersionRow /> : null}
+    </Card>
+  );
+}
+
+/** Where the film data comes from, credited as TMDB's terms ask (in an About or Credits section). */
+function CreditsCard() {
+  return (
+    <Card testID="credits-card">
+      <AppText variant="title" accessibilityRole="header" style={{ marginBottom: spacing.sm }}>
+        Credits
+      </AppText>
+      <View style={{ gap: spacing.sm }}>
+        <TmdbLogoLink />
+        <AppText variant="caption">
+          Film details and posters come from TMDB, and where-to-watch information from JustWatch through TMDB. {TMDB_NOTICE}
+        </AppText>
+      </View>
     </Card>
   );
 }
