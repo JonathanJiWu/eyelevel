@@ -117,8 +117,8 @@ use `exists()` to check it, so a blocked person can't see that they're blocked.
 
 - `reports` create: signed in, `reporter == uid()`, fields as above, `status == "open"`,
   `createdAt == request.time`, and, by kind:
-  - comment: `path` is `users/{subject}... /comments/{id}` shaped as a comment path; the comment
-    exists, its `author == subject`, its `text == text`, and the reporter can read it (the entry's
+  - comment: `path` is the comment's path, `users/{entryOwner}/diary/{entryId}/comments/{id}`
+    (the entry's owner, not necessarily the subject); the comment exists, its `author == subject`, its `text == text`, and the reporter can read it (the entry's
     owner, or a friend of the owner on an entry marked "friends");
   - review: `path` is `users/{subject}/diary/{id}`; the entry exists, its `review == text`, it
     isn't empty, and the reporter is a friend of `subject` on an entry marked "friends";
