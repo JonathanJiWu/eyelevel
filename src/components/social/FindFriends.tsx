@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Share, StyleSheet, View } from "react-native";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
@@ -11,6 +11,8 @@ import { fetchGithubFollowing, findFriendsReady, lookUpFindKeys } from "@/src/da
 import { getProfileCached } from "@/src/data/profile";
 import type { Profile } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
+import { useSocial } from "@/src/context/SocialContext";
+import { withoutBlocked } from "@/src/lib/blocking";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { contactsSupport, readContactEmails } from "@/src/lib/contacts";
@@ -70,6 +72,8 @@ export function FindFriends() {
   const { colors } = useTheme();
   const [busy, setBusy] = useState<Source | "findable" | null>(null);
   const [found, setFound] = useState<Found | null>(null);
+  const { blocked } = useSocial();
+  const foundPeople = useMemo(() => (found ? withoutBlocked(found.people, (p) => p.uid, blocked) : []), [found, blocked]);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [emailsOpen, setEmailsOpen] = useState(false);
@@ -297,8 +301,8 @@ export function FindFriends() {
         {found ? (
           <View style={{ gap: spacing.sm }} testID="find-results">
             <AppText variant="subtitle" testID="find-results-summary">
-              {found.people.length
-                ? `${found.people.length} ${found.people.length === 1 ? "person" : "people"} you know ${found.people.length === 1 ? "is" : "are"} on eyelevel`
+              {foundPeople.length
+                ? `${foundPeople.length} ${foundPeople.length === 1 ? "person" : "people"} you know ${foundPeople.length === 1 ? "is" : "are"} on eyelevel`
                 : NOBODY[found.source]}
             </AppText>
             {found.source !== "email" ? (
@@ -307,7 +311,7 @@ export function FindFriends() {
                 {found.checked === 1 ? "" : found.source === "github" ? "s" : "es"}.
               </AppText>
             ) : null}
-            {found.people.map((person) => (
+            {foundPeople.map((person) => (
               <UserRow key={person.uid} profile={person} />
             ))}
           </View>

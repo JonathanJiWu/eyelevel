@@ -7,10 +7,12 @@ import { TextLink } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
+import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { getEntry, subscribeIncomingComments, subscribeLikedEntries } from "@/src/data/diary";
 import type { DiaryComment, DiaryEntry } from "@/src/data/types";
 import { useProfiles } from "@/src/hooks/useProfiles";
+import { withoutBlocked } from "@/src/lib/blocking";
 import { timeAgo } from "@/src/lib/feed";
 import { getFirebase } from "@/src/lib/firebase";
 import { spacing } from "@/src/theme/colors";
@@ -25,6 +27,7 @@ type Item =
 export function Incoming() {
   const { user } = useAuth();
   const library = useLibrary();
+  const social = useSocial();
   const router = useRouter();
   const { colors } = useTheme();
   const me = user?.uid ?? null;
@@ -79,8 +82,10 @@ export function Incoming() {
       for (const [who, at] of Object.entries(entry.likes)) if (who !== me) out.push({ kind: "like", at, who, entry });
     }
     for (const c of comments ?? []) out.push({ kind: "comment", at: c.createdAt?.toMillis() ?? now, who: c.author, entryId: c.entryId, text: c.text });
-    return out.sort((a, b) => b.at - a.at).slice(0, 50);
-  }, [liked, comments, me, now]);
+    return withoutBlocked(out, (i) => i.who, social.blocked)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 50);
+  }, [liked, comments, me, now, social.blocked]);
   const people = useProfiles(items.map((i) => i.who));
 
   if (blocked) return <Notice>Likes and comments aren’t available yet. Please check back later.</Notice>;

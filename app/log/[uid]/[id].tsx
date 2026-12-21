@@ -19,6 +19,7 @@ import { diaryError, useDiary } from "@/src/context/DiaryContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSocial } from "@/src/context/SocialContext";
+import { withoutBlocked } from "@/src/lib/blocking";
 import { useTheme } from "@/src/context/ThemeContext";
 import { addComment, deleteComment, setEntryLike, subscribeComments, subscribeEntry } from "@/src/data/diary";
 import { DIARY_LIMITS, type DiaryComment, type DiaryEntry, type Profile } from "@/src/data/types";
@@ -70,7 +71,7 @@ function EntryContent() {
   const [entry, setEntry] = useState<DiaryEntry | null | undefined>(undefined);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [comments, setComments] = useState<DiaryComment[]>([]);
+  const [allComments, setComments] = useState<DiaryComment[]>([]);
   const [draft, setDraft] = useState("");
   const [posting, setPosting] = useState(false);
   const [liking, setLiking] = useState(false);
@@ -99,7 +100,16 @@ function EntryContent() {
     return withFirebase(({ db }) => subscribeComments(db, uid, id, setComments, () => setComments([])));
   }, [uid, id, exists]);
 
-  const likers = useMemo(() => Object.entries(entry?.likes ?? {}).sort(([, a], [, b]) => b - a).map(([liker]) => liker), [entry]);
+  const comments = useMemo(() => withoutBlocked(allComments, (c) => c.author, social.blocked), [allComments, social.blocked]);
+  const likers = useMemo(
+    () =>
+      withoutBlocked(
+        Object.entries(entry?.likes ?? {}).sort(([, a], [, b]) => b - a).map(([liker]) => liker),
+        (liker) => liker,
+        social.blocked,
+      ),
+    [entry, social.blocked],
+  );
   const people = useProfiles([uid, ...likers, ...comments.map((c) => c.author)]);
   const owner = mine ? myProfile : (people[uid] ?? social.friend(uid)?.profile ?? null);
   const ownerName = mine ? "You" : (owner?.displayName ?? "Someone");

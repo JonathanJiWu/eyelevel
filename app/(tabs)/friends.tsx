@@ -18,6 +18,7 @@ import type { Profile } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSocial } from "@/src/context/SocialContext";
+import { withoutBlocked } from "@/src/lib/blocking";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { participantFromLibrary, participantFromSharedIndex, sharedSavedCount } from "@/src/lib/compare";
@@ -162,10 +163,12 @@ function People() {
 
 function FindPeople() {
   const { user } = useAuth();
+  const { blocked } = useSocial();
   const { colors } = useTheme();
   const [term, setTerm] = useState("");
   const query = useDebouncedValue(term.trim(), 300);
-  const [results, setResults] = useState<Profile[]>([]);
+  const [allResults, setResults] = useState<Profile[]>([]);
+  const results = useMemo(() => withoutBlocked(allResults, (p) => p.uid, blocked), [allResults, blocked]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

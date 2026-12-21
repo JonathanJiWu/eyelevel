@@ -14,9 +14,10 @@ import {
   sendFriendRequest,
 } from "@/src/data/friends";
 import { getProfileCached } from "@/src/data/profile";
+import { blockPerson, subscribeBlocked, unblockPerson } from "@/src/data/safety";
 import { refs, toFriendRequest, toFriendship, toSharedFeed, toSharedIndex } from "@/src/data/refs";
 import type { FeedEvent, FriendRequest, Friendship, Profile, SharedIndex } from "@/src/data/types";
-import { friendlyError } from "@/src/lib/errors";
+import { errorCode, friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { useAuth } from "./AuthContext";
 
@@ -66,11 +67,18 @@ interface SocialValue {
    * they've shared that they watched or rated it.
    */
   friendsWhoSaw: (movieId: number) => FriendInfo[];
+  /** People I've blocked (empty until loaded, and while the block rules aren't published). */
+  blocked: ReadonlySet<string>;
+  isBlocked: (uid: string) => boolean;
+  /** Blocks them and ends the friendship; their comments on my entries go. */
+  block: (uid: string) => Promise<void>;
+  unblock: (uid: string) => Promise<void>;
 }
 
 const SocialContext = createContext<SocialValue | null>(null);
 
 const NO_EVENTS: FeedEvent[] = [];
+const NO_BLOCKED: ReadonlySet<string> = new Set();
 
 const REMOVED = Symbol("removed");
 const BATCH_MS = 50;
@@ -132,6 +140,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
   const { record: profiles, put: putProfile, reset: resetProfiles } = useBatchedRecord<Profile | null>();
   const { record: indexes, put: putIndex, remove: removeIndex, reset: resetIndexes } = useBatchedRecord<SharedIndex | null>();
   const { record: feeds, put: putFeed, remove: removeFeed, reset: resetFeeds } = useBatchedRecord<FeedEvent[]>();
+  const [blockedUids, setBlockedUids] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const indexSubs = useRef(new Map<string, () => void>());
   // Profiles asked for this session (they arrive in batches, see above).
@@ -183,6 +192,24 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       subs.clear();
     };
   }, [uid, accountReady, resetProfiles, resetIndexes, resetFeeds]);
+
+  // Blocks are their own listener: before the rules with blocks are
+  // published reading them is refused, and that just means nobody is blocked.
+  useEffect(() => {
+    setBlockedUids([]);
+    if (!uid || !accountReady) return;
+    const { db } = getFirebase();
+    return subscribeBlocked(
+      db,
+      uid,
+      setBlockedUids,
+      (e) => {
+        if (errorCode(e) !== "permission-denied") setError(friendlyError(e, "We couldn't load your friends."));
+      },
+    );
+  }, [uid, accountReady]);
+
+  const blocked = useMemo<ReadonlySet<string>>(() => (blockedUids.length ? new Set(blockedUids) : NO_BLOCKED), [blockedUids]);
 
   const friendIds = useMemo(
     () => friendships.map((f) => (f.members[0] === uid ? f.members[1] : f.members[0])).filter(Boolean),
@@ -295,6 +322,10 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       acceptRequest: (other) => acceptFriendRequest(getFirebase().db, requireUid(), other),
       declineRequest: (other) => declineFriendRequest(getFirebase().db, requireUid(), other),
       removeFriend: (other) => removeFriendOp(getFirebase().db, requireUid(), other),
+      blocked,
+      isBlocked: (other) => blocked.has(other),
+      block: (other) => blockPerson(getFirebase().db, requireUid(), other),
+      unblock: (other) => unblockPerson(getFirebase().db, requireUid(), other),
       friendsWhoSaved: (movieId) => {
         const out: FriendSave[] = [];
         for (const friend of friends) {
@@ -312,7 +343,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
           return Boolean(movie && (movie.w === true || typeof movie.r === "number"));
         }),
     }),
-    [uid, loaded, error, friends, incoming, outgoing, relationship, requireUid],
+    [uid, loaded, error, friends, incoming, outgoing, relationship, blocked, requireUid],
   );
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;

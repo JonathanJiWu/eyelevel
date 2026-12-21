@@ -6,18 +6,20 @@
  * put the app or the browser tab away, or after five minutes.
  */
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, StyleSheet, View } from "react-native";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Notice, Skeleton } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
+import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { NearbyPerson } from "@/src/data/nearby";
 import { getProfileCached } from "@/src/data/profile";
 import type { Profile } from "@/src/data/types";
 import { useNearby } from "@/src/hooks/useNearby";
+import { withoutBlocked } from "@/src/lib/blocking";
 import { getFirebase } from "@/src/lib/firebase";
 import { openLocationSettings } from "@/src/lib/location";
 import { radius, spacing } from "@/src/theme/colors";
@@ -28,7 +30,9 @@ const ROUGH_METRES = 250;
 export function Nearby({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const { colors } = useTheme();
-  const { status, people, start, stop } = useNearby(user?.uid ?? null);
+  const { status, people: everyone, start, stop } = useNearby(user?.uid ?? null);
+  const { blocked } = useSocial();
+  const people = useMemo(() => withoutBlocked(everyone, (p) => p.uid, blocked), [everyone, blocked]);
 
   // Away from the Friends tab, or with the app or browser tab put away, stop looking.
   useFocusEffect(useCallback(() => () => stop(), [stop]));
