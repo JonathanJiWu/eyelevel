@@ -4,7 +4,8 @@
  * passed, a day after they started), each with everyone's swipes in it, in
  * one atomic write per round; and the People nearby beacons left behind
  * (by someone who closed the page instead of stopping: the app deletes them
- * otherwise), any not refreshed for ten minutes. Run every night by
+ * otherwise), any not refreshed for ten minutes; and the reports an editor
+ * handled more than 90 days ago (open ones are never deleted). Run every night by
  * .github/workflows/rounds-cleanup.yml.
  *
  *   node scripts/cleanup-rounds.js [--dry-run]
@@ -195,7 +196,57 @@ async function cleanupBeacons({ baseUrl = "https://firestore.googleapis.com", pr
   return beacons;
 }
 
-module.exports = { cleanupRounds, cleanupBeacons, googleTokenFromGitHub };
+/** A handled report is kept this long after handledAt, then deleted. */
+const REPORT_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** The names of up to PAGE reports handled before the cutoff, oldest first (index: status, handledAt). */
+async function oldHandledReports(database, token, now) {
+  const cutoff = new Date(now.getTime() - REPORT_KEEP_MS);
+  const rows = await call(`${database}/documents:runQuery`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "reports" }],
+        where: {
+          compositeFilter: {
+            op: "AND",
+            filters: [
+              { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "handled" } } },
+              { fieldFilter: { field: { fieldPath: "handledAt" }, op: "LESS_THAN", value: { timestampValue: cutoff.toISOString() } } },
+            ],
+          },
+        },
+        orderBy: [{ field: { fieldPath: "handledAt" }, direction: "ASCENDING" }],
+        select: { fields: [{ fieldPath: "status" }, { fieldPath: "handledAt" }] },
+        limit: PAGE,
+      },
+    }),
+  });
+  return rows
+    .map((row) => row.document)
+    .filter(Boolean)
+    // Belt and braces: never touch an open report, or one handled recently.
+    .filter((doc) => doc.fields?.status?.stringValue === "handled")
+    .filter((doc) => Date.parse(doc.fields?.handledAt?.timestampValue ?? "") < cutoff.getTime())
+    .map((doc) => doc.name);
+}
+
+/** Deletes every report handled more than 90 days ago. Returns how many it deleted (or, with dryRun, would delete). */
+async function cleanupReports({ baseUrl = "https://firestore.googleapis.com", project, token, now = new Date(), dryRun = false, log = console.log }) {
+  if (!project || !token) throw new Error("cleanupReports needs a project and a token");
+  const database = `${baseUrl.replace(/\/+$/, "")}/v1/projects/${project}/databases/(default)`;
+  let reports = 0;
+  for (;;) {
+    const names = await oldHandledReports(database, token, now);
+    if (!dryRun) await deleteAll(database, token, names);
+    reports += names.length;
+    if (dryRun || names.length < PAGE) break;
+  }
+  if (reports) log(`${dryRun ? "Would delete" : "Deleted"} ${reports} ${reports === 1 ? "report" : "reports"} handled over 90 days ago`);
+  return reports;
+}
+
+module.exports = { cleanupRounds, cleanupBeacons, cleanupReports, googleTokenFromGitHub };
 
 async function signIn(env) {
   if (env.WORKLOAD_IDENTITY_PROVIDER && env.SERVICE_ACCOUNT) {
@@ -224,6 +275,13 @@ if (require.main === module) {
         // Firestore can't run the query: say so, and leave it for tomorrow.
         if (!/FAILED_PRECONDITION|requires an index/i.test(error.message)) throw error;
         console.log(`::warning title=People nearby beacons weren't cleaned up::Firestore says the query needs its index: publish firestore.indexes.json (the Publish Firestore rules workflow), then it runs from the next night. ${error.message.slice(0, 300)}`);
+      }
+      try {
+        const reports = await cleanupReports({ ...options, token });
+        report(`${dryRun ? "Would delete" : "Deleted"} ${reports} ${reports === 1 ? "report" : "reports"} handled over 90 days ago.`);
+      } catch (error) {
+        if (!/FAILED_PRECONDITION|requires an index/i.test(error.message)) throw error;
+        console.log(`::warning title=Old handled reports weren't cleaned up::Firestore says the query needs its index: publish firestore.indexes.json (the Publish Firestore rules workflow), then it runs from the next night. ${error.message.slice(0, 300)}`);
       }
     })
     .catch((error) => {

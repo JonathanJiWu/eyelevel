@@ -2,6 +2,7 @@
  * The nightly cleanup (scripts/cleanup-rounds.js) against the Firestore
  * emulator: closed rounds go, with everyone's swipes; open rounds stay.
  * People nearby beacons left behind go too; ones still being refreshed stay.
+ * So do reports handled more than 90 days ago; recent and open ones stay.
  *
  * Needs the Firestore emulator: run with `npm run test:rules`.
  */
@@ -12,9 +13,10 @@ import { collection, doc, getDoc, getDocs, setLogLevel, Timestamp, writeBatch, t
 
 type Options = { baseUrl: string; project: string; token: string; dryRun?: boolean; log?: (line: string) => void };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { cleanupRounds, cleanupBeacons } = require("../../scripts/cleanup-rounds.js") as {
+const { cleanupRounds, cleanupBeacons, cleanupReports } = require("../../scripts/cleanup-rounds.js") as {
   cleanupRounds: (options: Options) => Promise<{ rounds: number; swipes: number }>;
   cleanupBeacons: (options: Options) => Promise<number>;
+  cleanupReports: (options: Options & { now?: Date }) => Promise<number>;
 };
 
 jest.setTimeout(60_000);
@@ -133,6 +135,30 @@ describe("the nightly cleanup", () => {
     // Rounds aren't touched by it, nor beacons by the rounds' cleanup.
     expect(await run()).toEqual({ rounds: 0, swipes: 0 });
     expect(await exists("nearby/drt2y7d/beacons/ben")).toBe(true);
+  });
+
+  it("deletes reports handled more than 90 days ago, and keeps recent and open ones", async () => {
+    const DAY = 24 * HOUR;
+    const now = new Date();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      const batch = writeBatch(db);
+      const report = { kind: "comment", reason: "spam", reporterUid: "ben", reportedUid: "ana", createdAt: Timestamp.fromMillis(now.getTime() - 365 * DAY) };
+      const handled = (daysAgo: number) => ({ ...report, status: "handled", handledBy: "ed", handledAt: Timestamp.fromMillis(now.getTime() - daysAgo * DAY) });
+      batch.set(doc(db, "reports/old"), handled(91));
+      batch.set(doc(db, "reports/recent"), handled(89));
+      batch.set(doc(db, "reports/open"), { ...report, status: "open" });
+      await batch.commit();
+    });
+    const lines: string[] = [];
+    const options = { baseUrl: "http://127.0.0.1:8080", project: PROJECT, token: "owner", now, log: (line: string) => lines.push(line) };
+    expect(await cleanupReports({ ...options, dryRun: true })).toBe(1);
+    expect(await exists("reports/old")).toBe(true);
+    expect(await cleanupReports(options)).toBe(1);
+    expect(lines).toEqual(["Would delete 1 report handled over 90 days ago", "Deleted 1 report handled over 90 days ago"]);
+    expect(await exists("reports/old")).toBe(false);
+    expect(await exists("reports/recent")).toBe(true);
+    expect(await exists("reports/open")).toBe(true);
   });
 
   it("fails loudly without access", async () => {
