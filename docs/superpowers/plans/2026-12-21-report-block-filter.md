@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-- Reporting something deleted in the meantime: the rules refuse it; the sheet should say "We couldn't send this: it may have been deleted." instead of a permission error (test in Task 7).
+- Reporting something deleted in the meantime: the rules refuse it; the sheet should say "We couldn't send this: it may have been changed or deleted." instead of a permission error (test in Task 7).
 - Blocking a stranger (no friendship, no requests): the batch deletes missing documents and must still succeed (test in Task 5).
 - Editing a review to add a slur: `updateLog` must refuse it like `logFilm` does, and leave the entry as it was (test in Task 2).
 - An editor deleting a comment its author already deleted: the report must still be marked handled, without an error (test in Task 5).
@@ -163,7 +163,7 @@ describe("the word filter", () => {
   - review: bob reports alice's review with the exact text: succeeds; a private entry fails; an empty review fails.
   - person: `path: null, text: ""` about an existing profile succeeds; about yourself fails; about a missing profile fails.
   - `status` other than `"open"`, a `reason` not in the list, a note over 500 characters, extra keys: each fails.
-  - With `editors/eve`: eve lists `where("status", "==", "open")` ordered by `createdAt` desc; eve updates to `{ status: "handled", handledBy: "eve", handledAt: serverTimestamp() }`; eve deletes. carol can't read bob's report; bob reads, lists (`where("reporter", "==", "bob")`) and deletes his own; bob can't update it.
+  - With `editors/eve`: eve lists `where("status", "==", "open")` ordered by `createdAt` desc; eve updates to `{ status: "handled", handledBy: "eve", handledAt: serverTimestamp() }`; eve deletes. carol can't read bob's report; bob reads, lists (`where("reporter", "==", "bob")`) and deletes his own; bob can't update it. (Ruling R9) bob deleting a report that's already gone succeeds; carol still can't delete bob's.
 - [ ] **Step 2: Run:** `npm run test:rules -- -t reports`. Expected: FAIL.
 - [ ] **Step 3: Implement** `match /reports/{reportId}`. Parse `path` with `split('/')` and read it with `get(path('/databases/' + database + '/documents/' + d.path))`: comment paths have 6 segments `users/{owner}/diary/{entry}/comments/{id}`, review paths 4. Visibility uses the existing `isFriend` and `diaryEntry`. Every kind requires `subject != uid()`. Indexes: `reports` (`status` ASC, `createdAt` DESC) and (`status` ASC, `handledAt` ASC); collection group `comments` (`entryOwner` ASC, `author` ASC) for Task 5.
 - [ ] **Step 4: Run:** `npm run test:rules`. Expected: PASS.
@@ -232,7 +232,7 @@ describe("the word filter", () => {
   - carol comments on alice's log; bob opens it, taps `comment-report-…`, picks Harassment or bullying, ticks `report-block`, sends: the toast says "Thanks for telling us. We'll take a look."; carol's comment is no longer shown to bob; carol is gone from bob's friends list.
   - bob reports alice's review (`report-review`) as Spam.
   - On carol's profile, bob taps `user-block`, confirms: `user-unblock` shows; tapping it brings back `user-block`, without restoring the friendship.
-  - With bob's report sheet already open on carol's comment, carol deletes the comment; bob's Send then shows "We couldn't send this: it may have been deleted." (Review Focus; the sheet is opened first because comments update live and the button would otherwise disappear).
+  - With bob's report sheet already open on carol's comment, carol deletes the comment; bob's Send then shows "We couldn't send this: it may have been changed or deleted." (Review Focus; the sheet is opened first because comments update live and the button would otherwise disappear).
   - bob sees no report button on his own comments.
 - [ ] **Step 2: Run:** `npm run test:e2e -- e2e/safety.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Add the `outlined-flag` icon with `npm run fonts`. The sheet uses `Sheet`, `Chip`, `TextField` (500), `ToggleRow` and `Button`. A permission-denied error from `reportContent` shows the Review Focus message. The block confirmation (`useFeedback().confirm`, destructive): title "Block {name}?", message "You'll stop being friends, and they won't be able to send you a request, comment on your logs or like them. You won't see their comments or likes anywhere. They aren't told.", confirm label "Block". Buttons go on other people's comments, on a friend's non-empty review, and in the profile's action row next to `RelationshipActions`.

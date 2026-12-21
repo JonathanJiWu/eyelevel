@@ -125,7 +125,9 @@ use `exists()` to check it, so a blocked person can't see that they're blocked.
   - person: `path == null`, `text == ""`, the subject's profile exists, `subject != reporter`.
 - `reports` update (only `status`, `handledBy == uid()`, `handledAt == request.time`): editors.
   Read and delete: editors, or the reporter for their own reports (see "Reports and account
-  deletion").
+  deletion"). Deleting a report that's already gone is a harmless no-op, as for friend
+  requests and comments, so deleting an account doesn't fail when the nightly clean-up removed
+  one of its reports a moment earlier.
 - `users/{uid}/blocked/{other}`: owner only; `other != uid`; created only by a write that leaves
   no friendship and no friend request between the two (the block batch deletes them), so a block
   always ends the friendship. Otherwise a block written straight to the database could leave the
