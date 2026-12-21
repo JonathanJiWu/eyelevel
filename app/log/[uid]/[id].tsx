@@ -6,6 +6,7 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { EntryMarks, ReviewText, userHref, movieHref } from "@/src/components/diary/EntryViews";
 import { LikeHeart, StarText } from "@/src/components/diary/Stars";
 import { Poster } from "@/src/components/movies/Poster";
+import { commentTarget, ReportSheet, reviewTarget, type ReportTarget } from "@/src/components/safety/ReportSheet";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button, IconButton } from "@/src/components/ui/Button";
@@ -75,6 +76,7 @@ function EntryContent() {
   const [draft, setDraft] = useState("");
   const [posting, setPosting] = useState(false);
   const [liking, setLiking] = useState(false);
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
   const me = user?.uid;
   const mine = uid === me;
   const relation = social.relationship(uid);
@@ -165,6 +167,7 @@ function EntryContent() {
   };
   const openFilm = () => router.push({ pathname: "/movie/[id]", params: { id: String(entry.movieId) } });
   const canComment = mine || relation === "friend";
+  const canReportReview = !mine && relation === "friend" && Boolean(entry.review.trim());
 
   return (
     <View style={{ gap: spacing.lg }} testID="diary-entry">
@@ -215,6 +218,17 @@ function EntryContent() {
           <ReviewText entry={entry} />
         </View>
       ) : null}
+      {canReportReview ? (
+        <Button
+          title="Report review"
+          icon="outlined-flag"
+          size="sm"
+          variant="ghost"
+          onPress={() => setReporting(reviewTarget(entry, ownerName))}
+          style={{ alignSelf: "flex-start" }}
+          testID="report-review"
+        />
+      ) : null}
       {entry.tags.length ? (
         <ChipRow>
           {entry.tags.map((tag) => (
@@ -240,6 +254,7 @@ function EntryContent() {
         {comments.map((comment) => {
           const author = comment.author === me ? myProfile : people[comment.author];
           const canDelete = comment.author === me || mine;
+          const canReport = Boolean(me) && comment.author !== me;
           return (
             <View key={comment.id} style={styles.comment} testID={`comment-${comment.id}`}>
               <Avatar name={author?.displayName ?? "?"} color={author?.avatarColor} size={30} />
@@ -250,6 +265,16 @@ function EntryContent() {
                 </AppText>
                 <AppText>{comment.text}</AppText>
               </View>
+              {canReport ? (
+                <IconButton
+                  icon="outlined-flag"
+                  label="Report comment"
+                  size={18}
+                  color={colors.textMuted}
+                  onPress={() => setReporting(commentTarget(entry, comment, author?.displayName ?? "Someone"))}
+                  testID={`comment-report-${comment.id}`}
+                />
+              ) : null}
               {canDelete ? <IconButton icon="delete-outline" label="Delete comment" onPress={() => removeComment(comment)} /> : null}
             </View>
           );
@@ -269,6 +294,7 @@ function EntryContent() {
           </View>
         ) : null}
       </View>
+      <ReportSheet target={reporting} onClose={() => setReporting(null)} />
     </View>
   );
 }

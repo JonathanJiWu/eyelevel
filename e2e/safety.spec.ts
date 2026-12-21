@@ -1,0 +1,200 @@
+import type { Page } from "@playwright/test";
+import { expect, FIRESTORE_EMULATOR, lookupAccount, newUserPage, PROJECT, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+
+const INCEPTION = 27205;
+
+const THANKS = "Thanks for telling us. We'll take a look.";
+const REFUSED = "We couldn't send this: it may have been changed or deleted.";
+
+type Person = { page: Page; user: TestUser };
+
+/** `a` sends `b` a friend request and `b` accepts it. */
+async function befriend(a: Person, b: Person) {
+  await a.page.goto("/friends?view=people");
+  await a.page.getByTestId("people-search").fill(b.user.username);
+  const row = a.page.getByTestId("people-results").getByTestId(`user-row-${b.user.username}`);
+  await row.getByRole("button", { name: "Add friend" }).click();
+  await expect(row.getByRole("button", { name: "Cancel request" })).toBeVisible();
+  await b.page.goto("/friends?view=people");
+  await b.page.getByTestId("incoming-requests").getByTestId(`user-row-${a.user.username}`).getByRole("button", { name: "Accept" }).click();
+  await expect(b.page.getByTestId("friends-list")).toContainText(a.user.displayName);
+}
+
+/** Logs the film with a review for friends, and returns the log's address. */
+async function logReview(page: Page, movieId: number, review: string) {
+  await page.goto(`/movie/${movieId}`);
+  await page.getByTestId("log-film").click();
+  const sheet = page.getByTestId("log-sheet");
+  await sheet.getByTestId("log-review").fill(review);
+  await sheet.getByTestId("log-save").click();
+  await expect(toast(page)).toContainText("Logged");
+  await page.getByTestId("my-film-logs").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/log\/[^/]+\/[^/]+$/);
+  return new URL(page.url()).pathname;
+}
+
+/** A comment on the log open in `page`, found by its text, and its id. */
+async function findComment(page: Page, text: string) {
+  const row = page.getByTestId(/^comment-[A-Za-z0-9]{20}$/).filter({ hasText: text });
+  await expect(row).toBeVisible();
+  const id = ((await row.getAttribute("data-testid")) ?? "").slice("comment-".length);
+  return { row, id };
+}
+
+/** Posts a comment on the log open in `page`; returns it like findComment. */
+async function postComment(page: Page, text: string) {
+  await page.getByTestId("comment-input").fill(text);
+  await page.getByTestId("comment-post").click();
+  return findComment(page, text);
+}
+
+/** What someone has reported (kind, reason and note), read from the emulator as an admin. */
+async function reportsBy(email: string) {
+  const { localId } = await lookupAccount(email);
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`, {
+    method: "POST",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: { from: [{ collectionId: "reports" }], where: { fieldFilter: { field: { fieldPath: "reporter" }, op: "EQUAL", value: { stringValue: localId } } } },
+    }),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+  const rows = (await res.json()) as { document?: { fields: Record<string, { stringValue?: string }> } }[];
+  return rows
+    .flatMap((row) => (row.document ? [row.document.fields] : []))
+    .map((f) => ({ kind: f.kind?.stringValue, reason: f.reason?.stringValue, note: f.note?.stringValue ?? null }))
+    .sort((a, b) => (a.kind ?? "").localeCompare(b.kind ?? ""));
+}
+
+test("safety: report a comment and block its author, report a friend's review; a comment deleted meanwhile can't be reported", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const alice = await newUserPage(browser, "alice");
+  const bob = await newUserPage(browser, "bob");
+  const carol = await newUserPage(browser, "carol");
+  const errors = trackErrors(bob.page);
+  await befriend(alice, bob);
+  await befriend(alice, carol);
+  await befriend(bob, carol);
+  const log = await logReview(alice.page, INCEPTION, "A heist inside a dream. Loved every minute.");
+  await bob.page.goto(log);
+  const own = await postComment(bob.page, "The hallway fight!");
+  await carol.page.goto(log);
+
+  await test.step("other people's comments can be reported, bob's own can't", async () => {
+    const theirs = await postComment(carol.page, "Dreams are overrated.");
+    await findComment(bob.page, "Dreams are overrated.");
+    await expect(bob.page.getByTestId(`comment-report-${theirs.id}`)).toBeVisible();
+    await expect(bob.page.getByTestId(`comment-report-${own.id}`)).toHaveCount(0);
+  });
+
+  await test.step("a comment deleted while the report sheet is open can't be reported", async () => {
+    const doomed = await findComment(carol.page, "Dreams are overrated.");
+    await bob.page.getByTestId(`comment-report-${doomed.id}`).click();
+    const sheet = bob.page.getByTestId("report-sheet");
+    await expect(sheet).toBeVisible();
+    await sheet.getByTestId("report-reason-hate").click();
+    // Carol deletes it meanwhile: it goes from bob's log at once, the sheet stays.
+    await doomed.row.getByRole("button", { name: "Delete comment" }).click();
+    await carol.page.getByTestId("confirm-dialog-confirm").click();
+    await expect(carol.page.getByTestId(`comment-${doomed.id}`)).toHaveCount(0);
+    await expect(bob.page.getByTestId(`comment-${doomed.id}`)).toHaveCount(0);
+    await sheet.getByTestId("report-send").click();
+    await expect(sheet).toContainText(REFUSED);
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  await test.step("bob reports alice's review as spam", async () => {
+    await bob.page.getByTestId("report-review").click();
+    const sheet = bob.page.getByTestId("report-sheet");
+    await expect(sheet).toBeVisible();
+    await sheet.getByTestId("report-reason-spam").click();
+    await sheet.getByTestId("report-send").click();
+    await expect(toast(bob.page)).toContainText(THANKS);
+    await expect(sheet).toHaveCount(0);
+  });
+
+  await test.step("bob reports carol's comment as harassment and blocks her too", async () => {
+    const rude = await postComment(carol.page, "You all have terrible taste.");
+    await findComment(bob.page, "You all have terrible taste.");
+    await expect(bob.page.getByTestId("entry-comments")).toContainText("2 comments");
+    await bob.page.getByTestId(`comment-report-${rude.id}`).click();
+    const sheet = bob.page.getByTestId("report-sheet");
+    await sheet.getByTestId("report-reason-harassment").click();
+    await sheet.getByTestId("report-block").click();
+    await sheet.getByTestId("report-send").click();
+    await expect(toast(bob.page)).toContainText(THANKS);
+    // Her comment is hidden from bob (it stays on alice's log for others).
+    await expect(bob.page.getByTestId(`comment-${rude.id}`)).toHaveCount(0);
+    await expect(bob.page.getByTestId("entry-comments")).toContainText("1 comment");
+    await expect(carol.page.getByTestId(`comment-${rude.id}`)).toBeVisible();
+    await bob.page.reload();
+    await findComment(bob.page, "The hallway fight!");
+    await expect(bob.page.getByTestId("entry-comments")).not.toContainText("You all have terrible taste.");
+    await expect(bob.page.getByTestId("entry-comments")).toContainText("1 comment");
+    // And she's no longer his friend.
+    await bob.page.goto("/friends?view=people");
+    const friends = bob.page.getByTestId("friends-list");
+    await expect(friends).toContainText(alice.user.displayName);
+    await expect(friends).toContainText("1 friend");
+    await expect(friends).not.toContainText(carol.user.displayName);
+  });
+
+  // The refused report was never written.
+  expect(await reportsBy(bob.user.email)).toEqual([
+    { kind: "comment", reason: "harassment", note: null },
+    { kind: "review", reason: "spam", note: null },
+  ]);
+  expect(errors).toEqual([]);
+  await Promise.all([alice.context.close(), bob.context.close(), carol.context.close()]);
+});
+
+test("safety: report and block someone from their profile; unblocking doesn't make you friends again", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const bob = await newUserPage(browser, "bob");
+  const carol = await newUserPage(browser, "carol");
+  const errors = trackErrors(bob.page);
+  await befriend(bob, carol);
+  await bob.page.goto("/friends?view=people");
+  await bob.page.getByTestId("friends-list").getByRole("link", { name: new RegExp(carol.user.displayName) }).click();
+  const profile = visible(bob.page.getByTestId("user-profile"));
+  await expect(profile).toContainText(carol.user.displayName);
+  await expect(profile.getByRole("button", { name: "Friends" })).toBeVisible();
+
+  await test.step("bob reports carol, with a note", async () => {
+    await profile.getByTestId("user-report").click();
+    const sheet = bob.page.getByTestId("report-sheet");
+    await expect(sheet).toContainText(`Report ${carol.user.displayName}`);
+    await sheet.getByTestId("report-reason-other").click();
+    await sheet.getByTestId("report-note").fill("Keeps sending me links to a betting site.");
+    await sheet.getByTestId("report-send").click();
+    await expect(toast(bob.page)).toContainText(THANKS);
+  });
+
+  await test.step("bob blocks carol, after a confirmation that says what happens", async () => {
+    await profile.getByTestId("user-block").click();
+    const dialog = bob.page.getByTestId("confirm-dialog");
+    await expect(dialog).toContainText(`Block ${carol.user.displayName}?`);
+    await expect(dialog).toContainText("You'll stop being friends");
+    await expect(dialog).toContainText("They aren't told.");
+    await bob.page.getByTestId("confirm-dialog-confirm").click();
+    await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
+    await expect(profile.getByTestId("user-unblock")).toBeVisible();
+    await expect(profile.getByTestId("user-block")).toHaveCount(0);
+    await expect(profile.getByRole("button", { name: "Friends" })).toHaveCount(0);
+    await expect(profile.getByTestId("not-friends-notice")).toBeVisible();
+  });
+
+  await test.step("unblocking brings back Block, without making them friends again", async () => {
+    await profile.getByTestId("user-unblock").click();
+    await expect(toast(bob.page)).toContainText(`Unblocked ${carol.user.displayName}`);
+    await expect(profile.getByTestId("user-block")).toBeVisible();
+    await expect(profile.getByTestId("user-unblock")).toHaveCount(0);
+    await expect(profile.getByRole("button", { name: "Add friend" })).toBeVisible();
+    await expect(profile.getByTestId("not-friends-notice")).toBeVisible();
+  });
+
+  expect(await reportsBy(bob.user.email)).toEqual([{ kind: "person", reason: "other", note: "Keeps sending me links to a betting site." }]);
+  expect(errors).toEqual([]);
+  await Promise.all([bob.context.close(), carol.context.close()]);
+});

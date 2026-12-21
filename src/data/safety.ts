@@ -24,11 +24,10 @@ import {
 import type { Firestore, FirestoreError, Unsubscribe } from "firebase/firestore";
 import { sanitizeMultiline } from "@/src/lib/validation";
 import { refs, toReport } from "./refs";
-import { pairId, requestId, type Report, type ReportKind, type ReportReason } from "./types";
+import { pairId, REPORT_LIMITS, requestId, type Report, type ReportKind, type ReportReason } from "./types";
 
 type OnError = (error: FirestoreError) => void;
 
-const NOTE_LIMIT = 500;
 const OPEN_REPORTS_LIMIT = 50;
 
 /** Their comments on the diary entries of `me` go too, in batches. */
@@ -85,7 +84,7 @@ export interface ReportInput {
 
 /** Report a comment, a review or a person. `text` is the content exactly as stored. */
 export async function reportContent(db: Firestore, input: ReportInput): Promise<void> {
-  const note = sanitizeMultiline(input.note ?? "", NOTE_LIMIT);
+  const note = sanitizeMultiline(input.note ?? "", REPORT_LIMITS.note);
   await addDoc(refs.reports(db), {
     reporter: input.reporter,
     kind: input.kind,

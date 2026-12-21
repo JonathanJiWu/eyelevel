@@ -282,6 +282,18 @@ export const DIARY_LIMITS = {
   reviewExcerpt: 280,
 } as const;
 
+/** Why something is reported, with its label, in the order the report sheet offers them. */
+export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  spam: "Spam",
+  harassment: "Harassment or bullying",
+  hate: "Hate speech",
+  sexual: "Sexual content",
+  other: "Something else",
+};
+export const REPORT_REASONS = Object.keys(REPORT_REASON_LABELS) as ReportReason[];
+
+export const REPORT_LIMITS = { note: 500 } as const;
+
 /** Compact per-movie entry in the friends-visible shared index. */
 export interface SharedMovie {
   /** title */

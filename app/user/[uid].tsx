@@ -5,6 +5,8 @@ import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { DiaryRow } from "@/src/components/diary/EntryViews";
 import { RatingSpread } from "@/src/components/diary/RatingSpread";
+import { personTarget, ReportSheet } from "@/src/components/safety/ReportSheet";
+import { useBlockPerson } from "@/src/components/safety/useBlockPerson";
 import { RelationshipActions } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
@@ -16,6 +18,7 @@ import { fetchDiaryPage } from "@/src/data/diary";
 import { getProfileCached } from "@/src/data/profile";
 import type { DiaryEntry, Profile } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
+import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -43,10 +46,15 @@ function UserContent() {
   const router = useRouter();
   const { showTab } = useTabNavigation();
   const { colors } = useTheme();
+  const { toast } = useFeedback();
+  const blockPerson = useBlockPerson();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const friend = uid ? social.friend(uid) : undefined;
   const relation = uid ? social.relationship(uid) : "none";
+  const blocked = uid ? social.isBlocked(uid) : false;
 
   useEffect(() => {
     if (!uid || uid === user?.uid) return;
@@ -78,6 +86,27 @@ function UserContent() {
 
   const lists = Object.entries(friend?.index?.lists ?? {}).sort(([, a], [, b]) => b.u - a.u);
   const sharedMovies = Object.keys(friend?.index?.movies ?? {}).length;
+  // The button turns into Unblock as soon as the block is written, and stays busy until blocking is done.
+  const block = async () => {
+    setBusy(true);
+    try {
+      await blockPerson(profile.uid, profile.displayName);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Unblocking needs no confirmation, and doesn't make them friends again.
+  const unblock = async () => {
+    setBusy(true);
+    try {
+      await social.unblock(profile.uid);
+      toast(`Unblocked ${profile.displayName}`);
+    } catch (e) {
+      toast(friendlyError(e, `We couldn't unblock ${profile.displayName}. Please try again.`), { type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <View style={{ gap: spacing.lg }} testID="user-profile">
@@ -92,12 +121,20 @@ function UserContent() {
         </View>
         {profile.bio ? <AppText style={{ marginTop: spacing.md }}>{profile.bio}</AppText> : null}
         <View style={{ marginTop: spacing.lg, flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-          <RelationshipActions uid={profile.uid} name={profile.displayName} />
+          {/* Nobody can send a request while either has blocked the other: unblock first. */}
+          {blocked ? null : <RelationshipActions uid={profile.uid} name={profile.displayName} />}
           {relation === "friend" ? (
             <Button title="Watch together" icon="join-inner" variant="secondary" onPress={() => showTab("/together", { with: profile.uid })} testID="together-with-user" />
           ) : null}
+          <Button title="Report" icon="outlined-flag" variant="outline" onPress={() => setReporting(true)} testID="user-report" />
+          {blocked ? (
+            <Button title="Unblock" variant="outline" loading={busy} onPress={unblock} testID="user-unblock" />
+          ) : (
+            <Button title="Block" icon="person-off" variant="outline" loading={busy} onPress={block} testID="user-block" />
+          )}
         </View>
       </Card>
+      <ReportSheet target={reporting ? personTarget(profile) : null} onClose={() => setReporting(false)} />
 
       {relation !== "friend" ? (
         <EmptyState

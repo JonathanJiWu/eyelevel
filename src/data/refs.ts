@@ -11,6 +11,7 @@ import {
   DIARY_LIMITS,
   EDITORIAL_LIMITS,
   LIMITS,
+  REPORT_REASONS,
   type Activity,
   type ActivityType,
   type DiaryComment,
@@ -23,7 +24,6 @@ import {
   type Programme,
   type Report,
   type ReportKind,
-  type ReportReason,
   type SharedFeed,
   type SharedIndex,
   type StreamingSettings,
@@ -314,7 +314,6 @@ export function toFriendship(snap: DocumentSnapshot<DocumentData>): Friendship |
 }
 
 const REPORT_KINDS: ReportKind[] = ["comment", "review", "person"];
-const REPORT_REASONS: ReportReason[] = ["spam", "harassment", "hate", "sexual", "other"];
 
 export function toReport(snap: DocumentSnapshot<DocumentData>): Report | null {
   if (!snap.exists()) return null;
