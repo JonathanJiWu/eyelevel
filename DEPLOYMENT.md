@@ -398,7 +398,9 @@ Only the release job can read these secrets, and only for `master` or a version 
 
    Alternatives: *Actions → Android build → Run workflow* on `master` with **Publish a GitHub release** ticked, or publish a release on GitHub (*Releases → Draft a new release*) with the new tag `v1.2.0`: the APK is attached to it once built.
 
-About ten minutes later the release is published with `eyelevel-1.2.0-arm64.apk` attached. A tag that doesn't match `app.json` stops the release.
+About half an hour later the release is published with `eyelevel-1.2.0-arm64.apk` attached: the build, then a check that it opens on an Android emulator. A tag that doesn't match `app.json` stops the release.
+
+**To try a version on your phone first:** *Actions → Android build → Run workflow* on `master` with **Or publish it as a pre-release** ticked. A pre-release is signed with the release key, unlike the test builds under each run's *Artifacts*, so it installs over the app you have and Google sign-in works in it. GitHub doesn't show it as the latest release, and the app's update check doesn't offer it. When it's good: *Releases →* the release *→ Edit*, untick *Set as a pre-release*, tick *Set as the latest release*, then *Update release*. If it isn't, delete the release and then its tag (*Releases → Tags*), fix the problem, and run it again.
 
 ### Google sign-in in the Android app
 
@@ -411,9 +413,9 @@ The website's Google sign-in opens a popup, which can't open inside an app. So t
    Then *Create*. There's nothing to copy from this one: Google checks the app against it.
 2. **Copy your web client ID.** In the Firebase console: *Authentication → Sign-in method → Google → Web SDK configuration → Web client ID*. It ends in `.apps.googleusercontent.com`, and it's public, like the rest of the Firebase config.
 3. **Give it to the Android build.** On GitHub: *Settings → Secrets and variables → Actions → Variables → New repository variable*, named `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, with the web client ID as its value.
-4. **Release a new version.** The next build shows *Continue with Google* on the app's sign-in and sign-up pages. The build summary says whether it found the variable, and a value that isn't a client ID stops a release.
+4. **Release a new version.** The next build shows *Continue with Google* on the app's sign-in and sign-up pages. The build summary says whether it found the variable, and a value that isn't a client ID stops a release. To try it before everyone gets it, publish a pre-release first ([Android releases on GitHub](#android-releases-on-github)).
 
-If Google sign-in in the app says it isn't set up for this version, the package name or SHA-1 in step 1 doesn't match the installed app. (An iOS app would also need an iOS OAuth client and its URL scheme; there isn't one yet.)
+If Google sign-in in the app says it isn't set up for this version, the package name or SHA-1 in step 1 doesn't match the installed app. Test builds from a run's *Artifacts* always say this: they aren't signed with the release key. Don't add their SHA-1 to the OAuth client, since that key is shared and anyone could sign an app with it. (An iOS app would also need an iOS OAuth client and its URL scheme; there isn't one yet.)
 
 **Build locally:** Android needs JDK 17+ and the Android SDK; iOS needs macOS with Xcode and CocoaPods.
 

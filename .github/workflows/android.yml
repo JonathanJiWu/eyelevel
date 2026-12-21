@@ -8,15 +8,20 @@ name: Android build
 #
 # Releases: pushing a tag named after the version in app.json (v1.2.0), or
 # running the workflow with "Publish a GitHub release" ticked, also publishes
-# the APK on the repository's Releases page, signed with the release key. The
-# app's configuration comes from the repository's Actions variables and
-# secrets, the release key from the android-release environment: see
-# DEPLOYMENT.md, "Android releases on GitHub".
+# the APK on the repository's Releases page, signed with the release key. Run
+# it with "pre-release" ticked to try a version on a phone before it's the
+# latest. The app's configuration comes from the repository's Actions
+# variables and secrets, the release key from the android-release
+# environment: see DEPLOYMENT.md, "Android releases on GitHub".
 on:
   workflow_dispatch:
     inputs:
       release:
         description: Publish a GitHub release of the version in app.json
+        type: boolean
+        default: false
+      prerelease:
+        description: Or publish it as a pre-release, to try on a phone first (the app doesn't offer it as an update)
         type: boolean
         default: false
   push:
@@ -53,7 +58,7 @@ permissions:
 concurrency:
   group: android-${{ github.ref }}
   # A release that has started is never cancelled.
-  cancel-in-progress: ${{ github.ref_type != 'tag' && !inputs.release }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && !inputs.release && !inputs.prerelease }}
 
 jobs:
   android:
@@ -67,7 +72,7 @@ jobs:
       site: ${{ steps.config.outputs.site }}
       google: ${{ steps.config.outputs.google }}
     env:
-      RELEASE: ${{ github.ref_type == 'tag' || inputs.release == true }}
+      RELEASE: ${{ github.ref_type == 'tag' || inputs.release == true || inputs.prerelease == true }}
       # The app's public configuration, inlined into its JavaScript at build
       # time (see .env.example), from the repository's Actions secrets or
       # variables. The Firebase values that follow from the project in
@@ -276,10 +281,14 @@ jobs:
       VERSION: ${{ needs.android.outputs.version }}
       SITE: ${{ needs.android.outputs.site }}
       GOOGLE: ${{ needs.android.outputs.google }}
+      PRERELEASE: ${{ inputs.prerelease == true }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          sparse-checkout: scripts
+          # The signing script, and the version's "What's new" for the notes.
+          sparse-checkout: |
+            scripts
+            release-notes
           persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
@@ -326,6 +335,10 @@ jobs:
       - name: Publish
         run: |
           apk="eyelevel-$VERSION-arm64.apk"
+          # A pre-release is for trying on a phone first: GitHub doesn't show it
+          # as the latest release, and the app's update check only offers that.
+          kind=()
+          if [ "$PRERELEASE" = "true" ]; then kind=(--prerelease); fi
           if gh release view "$TAG" > /dev/null 2>&1; then
             # The release was published on GitHub first, with a new tag:
             # attach the APK if it was built from the tagged commit.
@@ -336,8 +349,12 @@ jobs:
             fi
             gh release upload "$TAG" "$apk" --clobber
           elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            gh release create "$TAG" "$apk" --verify-tag --title "eyelevel $VERSION" --notes-file notes.md
+            gh release create "$TAG" "$apk" --verify-tag --title "eyelevel $VERSION" --notes-file notes.md "${kind[@]}"
           else
-            gh release create "$TAG" "$apk" --target "$GITHUB_SHA" --title "eyelevel $VERSION" --notes-file notes.md
+            gh release create "$TAG" "$apk" --target "$GITHUB_SHA" --title "eyelevel $VERSION" --notes-file notes.md "${kind[@]}"
           fi
-          echo "Published: https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PRERELEASE" = "true" ]; then
+            echo "Published as a pre-release: https://github.com/$GH_REPO/releases/tag/$TAG. When it's good, edit the release: untick *Set as a pre-release*, tick *Set as the latest release*, then *Update release*." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Published: https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+          fi
