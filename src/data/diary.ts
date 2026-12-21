@@ -28,6 +28,7 @@ import {
 } from "@/src/lib/firestore";
 import type { DocumentSnapshot, Firestore, FirestoreError, QueryConstraint, Unsubscribe } from "firebase/firestore";
 import { cleanDiaryInput } from "@/src/lib/diary";
+import { assertAllowed } from "@/src/lib/moderation";
 import { sanitizeMultiline } from "@/src/lib/validation";
 import { LibraryError, logActivity, newEntry, putEntry, putSharedIndex, replaceEntry, type LibraryState } from "./library";
 import { refs, toComment, toDiaryEntry } from "./refs";
@@ -66,6 +67,7 @@ export function entryAfterLog(current: LibraryEntry | undefined, movie: MovieSna
 
 /** Logs a viewing. Returns the new entry's id. */
 export async function logFilm(db: Firestore, uid: string, state: LibraryState, movie: MovieSnapshot, raw: Partial<DiaryInput>): Promise<string> {
+  await assertAllowed([raw.review, ...(raw.tags ?? [])], "talk");
   const input = cleanDiaryInput(raw);
   const ref = doc(refs.diary(db, uid));
   const next = entryAfterLog(state.library.find((e) => e.movieId === movie.movieId), movie, input);
@@ -91,6 +93,7 @@ export async function logFilm(db: Firestore, uid: string, state: LibraryState, m
  * logging it.
  */
 export async function updateLog(db: Firestore, uid: string, state: LibraryState, entry: DiaryEntry, raw: Partial<DiaryInput>): Promise<void> {
+  await assertAllowed([raw.review, ...(raw.tags ?? [])], "talk");
   // What isn't given stays as it was.
   const input = cleanDiaryInput({ ...entry, ...raw }, { visibility: entry.visibility });
   const batch = writeBatch(db);
@@ -135,6 +138,7 @@ export async function setEntryLike(db: Firestore, owner: string, entryId: string
 }
 
 export async function addComment(db: Firestore, owner: string, entryId: string, me: string, text: string): Promise<void> {
+  await assertAllowed([text], "talk");
   const clean = sanitizeMultiline(text, DIARY_LIMITS.comment);
   if (!clean) throw new LibraryError("Write something first.");
   await addDoc(refs.comments(db, owner, entryId), { author: me, entryOwner: owner, text: clean, createdAt: serverTimestamp() });

@@ -67,6 +67,7 @@ import {
   type SharedIndex,
   type SharedMovie,
 } from "@/src/data/types";
+import { joinRound } from "@/src/data/swipes";
 import { watchedEvent } from "@/src/lib/feed";
 import { geohashNeighborhood } from "@/src/lib/geohash";
 import { filmsToMatch, parseLetterboxd, type ParsedImport } from "@/src/lib/imports";
@@ -1283,5 +1284,57 @@ describe("imports", () => {
     expect((await fetchDiaryPage(bob.db, "alice", { asFriend: true })).entries).toEqual([]);
     const shared = await expectSharedIndexInSync(alice);
     expect(Object.values(shared.lists).map((l) => l.n)).toEqual(["Watchlist"]);
+  });
+});
+
+describe("the word filter", () => {
+  const refused = { name: "ModerationError" };
+
+  test("a comment with a slur is refused and nothing is written", async () => {
+    const alice = await signUp("alice");
+    const id = await withState(alice, (s) => logFilm(alice.db, "alice", s, matrix, { review: "Whoa." }));
+    await expect(addComment(alice.db, "alice", id, "alice", "you n1gger")).rejects.toMatchObject(refused);
+    expect(await adminIds(`users/alice/diary/${id}/comments`)).toEqual([]);
+  });
+
+  test("logging a film checks the review: a plain one saves, a slur writes no entry", async () => {
+    const alice = await signUp("alice");
+    await withState(alice, (s) => logFilm(alice.db, "alice", s, matrix, { review: "Moby Dick is a slog" }));
+    expect(await adminIds("users/alice/diary")).toHaveLength(1);
+    await expect(withState(alice, (s) => logFilm(alice.db, "alice", s, heat, { review: "f4gg0t" }))).rejects.toMatchObject(refused);
+    expect(await adminIds("users/alice/diary")).toHaveLength(1);
+  });
+
+  test("editing a review to add a slur is refused and leaves the entry as it was", async () => {
+    const alice = await signUp("alice");
+    const id = await withState(alice, (s) => logFilm(alice.db, "alice", s, matrix, { review: "Whoa." }));
+    const entry = (await getEntry(alice.db, "alice", id))!;
+    await expect(withState(alice, (s) => updateLog(alice.db, "alice", s, entry, { review: "you n1gger" }))).rejects.toMatchObject(refused);
+    expect((await getEntry(alice.db, "alice", id))!.review).toBe("Whoa.");
+  });
+
+  test("a list named with a slur is refused; an ordinary name saves", async () => {
+    const alice = await signUp("alice");
+    await expect(withState(alice, (s) => createList(alice.db, "alice", s, { name: "k1ke films", visibility: "friends" }))).rejects.toMatchObject(refused);
+    await withState(alice, (s) => createList(alice.db, "alice", s, { name: "Sex comedies", visibility: "friends" }));
+    const names = (await withState(alice, async (s) => s.lists)).map((l) => l.name);
+    expect(names).toContain("Sex comedies");
+    expect(names).not.toContain("k1ke films");
+  });
+
+  test("a bio with profanity is refused; an ordinary bio saves", async () => {
+    const alice = await signUp("alice");
+    await expect(updateProfile(alice.db, alice.profile, { bio: "fuck off" })).rejects.toMatchObject(refused);
+    expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))!.bio).toBe("");
+    await updateProfile(alice.db, alice.profile, { bio: "Charles Dickens fan" });
+    expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))!.bio).toBe("Charles Dickens fan");
+  });
+
+  test("a guest name with profanity is refused when joining a round", async () => {
+    const alice = await signUp("alice");
+    const expiresAt = Timestamp.fromMillis(Date.now() + 3600_000);
+    await adminSet("swipes/K7P4QX", { createdBy: "bob", hostName: "Bob", films: [], filmIds: [], expiresAt });
+    await expect(joinRound(alice.db, { code: "K7P4QX", expiresAt: expiresAt.toDate() }, "alice", { name: "cunt", color: "#fff", account: false })).rejects.toMatchObject(refused);
+    expect(await adminIds("swipes/K7P4QX/swipers")).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@
 import { doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, where, writeBatch } from "@/src/lib/firestore";
 import type { DocumentData, Firestore } from "firebase/firestore";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
+import { assertAllowed } from "@/src/lib/moderation";
 import { sanitizeMultiline, sanitizeText, usernameFromName, validateUsername } from "@/src/lib/validation";
 import { refs, toProfile } from "./refs";
 import {
@@ -136,6 +137,7 @@ export interface SetupInput {
  * the migration as done.
  */
 export async function setupAccount(db: Firestore, input: SetupInput): Promise<Profile> {
+  await assertAllowed([input.displayName, input.username], "name");
   const usernameError = validateUsername(input.username);
   if (usernameError) throw new Error(usernameError);
   const username = input.username.trim();
@@ -267,6 +269,7 @@ export interface ProfilePatch {
 }
 
 export async function updateProfile(db: Firestore, current: Profile, patch: ProfilePatch): Promise<void> {
+  await assertAllowed([patch.displayName, patch.username, patch.bio], "name");
   const batch = writeBatch(db);
   const data: DocumentData = { updatedAt: serverTimestamp() };
   if (patch.displayName !== undefined) {

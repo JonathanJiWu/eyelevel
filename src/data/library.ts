@@ -7,6 +7,7 @@
 import { deleteDoc, doc, getDocs, serverTimestamp, Timestamp, writeBatch } from "@/src/lib/firestore";
 import type { Firestore, WriteBatch } from "firebase/firestore";
 import { isRating } from "@/src/lib/ratings";
+import { assertAllowed } from "@/src/lib/moderation";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { sanitizeMultiline, sanitizeText } from "@/src/lib/validation";
 import type { MovieSummary } from "@/src/types/movies";
@@ -154,6 +155,7 @@ export async function createList(
   input: ListInput,
   addMovie?: { movie: MovieSnapshot; listIds: string[] },
 ): Promise<string> {
+  await assertAllowed([input.name, input.description], "talk");
   if (state.lists.length >= LIMITS.listsPerUser) throw new LibraryError(`You can have up to ${LIMITS.listsPerUser} lists.`);
   const clean = cleanListInput(input);
   if (state.lists.some((l) => l.name.toLowerCase() === clean.name.toLowerCase())) {
@@ -193,6 +195,7 @@ export async function createList(
 }
 
 export async function updateList(db: Firestore, uid: string, state: LibraryState, listId: string, input: ListInput) {
+  await assertAllowed([input.name, input.description], "talk");
   const current = state.lists.find((l) => l.id === listId);
   if (!current) throw new LibraryError("That list no longer exists.");
   const clean = cleanListInput(input);
