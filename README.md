@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="eyelevel's icon: two overlapping rings, and where they overlap, an eye">
+<img src="docs/icon.png" width="96" alt="eyelevel's icon: a medium-format camera seen from above, a portrait on its focusing screen">
 
 # eyelevel
 

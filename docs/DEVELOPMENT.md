@@ -150,7 +150,7 @@ For the iOS or Android app during development, run `npm run ios` or `npm run and
 | `npm run serve` | Serve the production build with `server/index.js` |
 | `npm run verify:deploy -- <url>` | Check a deployed site end to end |
 | `node scripts/readme-screenshots.js [url]` | Retake every screenshot in the README: demo members on the Firebase emulators (never the real project), with films from a deployed site |
-| `node scripts/make-icons.js` | Draw the app icon (two overlapping rings with an eye where they overlap) and write every size: iOS, Android (including its themed icon), the launch screen, the favicon, the home-screen icon for the website and the README's |
+| `node scripts/make-icons.js` | Write every size of the app icon (the artist's camera, from `assets/icon-source`): iOS and the App Store, Android (foreground, background and themed icon), the launch screen, the favicon, the home-screen icon for the website, the README's, and the Google Play listing's icon and banner (`store/google-play`) |
 | `npm run typecheck` / `npm run lint` | TypeScript / ESLint |
 | `npm test` | Unit and API tests |
 | `npm run test:rules` | Firestore security rules and data layer tests (starts the Firestore emulator) |

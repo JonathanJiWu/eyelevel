@@ -428,6 +428,8 @@ The Google Play version is the same app with two differences: it's an app bundle
 
 The bundle is signed with the release key, which then also serves as Play's upload key; Google allows that, and a separate upload key can be registered later. It has arm64 code only, like the GitHub APK, so Play offers it to 64-bit ARM phones.
 
+The store listing's icon (512 × 512) and feature graphic (1024 × 500) are in `store/google-play/`, made from the artist's files by `node scripts/make-icons.js`.
+
 **Build locally:** Android needs JDK 17+ and the Android SDK; iOS needs macOS with Xcode and CocoaPods.
 
 ```bash
