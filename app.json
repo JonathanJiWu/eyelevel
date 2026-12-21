@@ -8,8 +8,11 @@
     "scheme": "eyelevel",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "io.github.jonathanjiwu.eyelevel"
+      "supportsTablet": false,
+      "bundleIdentifier": "io.github.jonathanjiwu.eyelevel",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
