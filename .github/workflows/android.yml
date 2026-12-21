@@ -12,7 +12,9 @@ name: Android build
 # it with "pre-release" ticked to try a version on a phone before it's the
 # latest. The app's configuration comes from the repository's Actions
 # variables and secrets, the release key from the android-release
-# environment: see DEPLOYMENT.md, "Android releases on GitHub".
+# environment: see DEPLOYMENT.md, "Android releases on GitHub". Run it with
+# "Google Play bundle" ticked for the version to upload to Google Play
+# (DEPLOYMENT.md, "Google Play").
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +24,10 @@ on:
         default: false
       prerelease:
         description: Or publish it as a pre-release, to try on a phone first (the app doesn't offer it as an update)
+        type: boolean
+        default: false
+      play:
+        description: Also build the Google Play bundle, signed with the release key (master only)
         type: boolean
         default: false
   push:
@@ -368,3 +374,74 @@ jobs:
           else
             echo "Published: https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # The version for Google Play: an app bundle, from which Play makes each
+  # phone's APK. Built with EXPO_PUBLIC_DISTRIBUTION=play, so it never offers
+  # the GitHub download as an update (Play lets apps update only through
+  # Play), and signed with the release key, so Play and GitHub installs can
+  # update each other. Only on request, and only on master, where the release
+  # key is available. See DEPLOYMENT.md, "Google Play".
+  play:
+    name: Google Play bundle (arm64)
+    if: inputs.play == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: android-release
+    env:
+      RELEASE: false
+      EXPO_PUBLIC_DISTRIBUTION: play
+      # The same configuration as the APK (see the android job).
+      EXPO_PUBLIC_API_BASE_URL: ${{ vars.EXPO_PUBLIC_API_BASE_URL || secrets.EXPO_PUBLIC_API_BASE_URL || 'https://eyelevel-pi.vercel.app' }}
+      EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY || vars.EXPO_PUBLIC_FIREBASE_API_KEY }}
+      EXPO_PUBLIC_FIREBASE_APP_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_APP_ID || secrets.EXPO_PUBLIC_FIREBASE_APP_ID }}
+      EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_PROJECT_ID || secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
+      EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || secrets.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+      EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ vars.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || secrets.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+      EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || secrets.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the app's configuration
+        id: config
+        run: node scripts/android-build-config.js
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - run: npm ci
+      - name: Generate the native project
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+      - name: Compile the app bundle (embeds the JS bundle)
+        working-directory: android
+        run: ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Sign the bundle with the release key
+        id: sign
+        env:
+          VERSION: ${{ steps.config.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash scripts/android-sign.sh android/app/build/outputs/bundle/release/app-release.aab "eyelevel-$VERSION-play.aab"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: eyelevel-play-bundle
+          path: eyelevel-*-play.aab
+          retention-days: 7
+      - name: Say what to do with it
+        env:
+          VERSION: ${{ steps.config.outputs.version }}
+          CERT_SHA256: ${{ steps.sign.outputs.cert_sha256 }}
+        run: |
+          {
+            echo "Google Play bundle: **eyelevel-$VERSION-play.aab** (version $VERSION), under this run's Artifacts."
+            echo "Signed with the release key: certificate SHA-256 \`$CERT_SHA256\`. Upload it in Play Console → Test and release (DEPLOYMENT.md, \"Google Play\")."
+          } >> "$GITHUB_STEP_SUMMARY"

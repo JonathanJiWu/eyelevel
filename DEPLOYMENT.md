@@ -417,6 +417,17 @@ The website's Google sign-in opens a popup, which can't open inside an app. So t
 
 If Google sign-in in the app says it isn't set up for this version, the package name or SHA-1 in step 1 doesn't match the installed app. Test builds from a run's *Artifacts* always say this: they aren't signed with the release key. Don't add their SHA-1 to the OAuth client, since that key is shared and anyone could sign an app with it. (An iOS app would also need an iOS OAuth client and its URL scheme; there isn't one yet.)
 
+### Google Play
+
+The Google Play version is the same app with two differences: it's an app bundle, from which Play makes each phone's APK, and it never offers the GitHub download as an update, because Play lets apps update only through Play. It's built with `EXPO_PUBLIC_DISTRIBUTION=play` and signed with the same release key as the GitHub releases.
+
+1. **Build the bundle:** *Actions → Android build → Run workflow* on `master` with **Also build the Google Play bundle** ticked. About fifteen minutes later, `eyelevel-<version>-play.aab` is under the run's *Artifacts* for 7 days.
+2. **Before the first upload, give Google a copy of the release key:** in Play Console, *Play app signing → Change key*, then provide a copy of your app signing key. Play Console shows the command to run (the PEPK tool) with `eyelevel-release.p12` and its password from your home folder (made by `scripts/setup-android-release.sh`). With the same key, Play and GitHub installs update each other, and Google sign-in keeps working, since the SHA-1 is the same. If Google made its own key instead, add the SHA-1 from Play Console's *App integrity* page to the Android OAuth client.
+3. **Upload it:** *Test and release → Testing → Internal testing* (or Closed testing) *→ Create new release*, then upload the `.aab`. Google makes the first upload of a new app go through Play Console by hand.
+4. **Each new release needs a higher version code:** change `"version"` in `app.json` first. Play refuses a version code it has seen.
+
+The bundle is signed with the release key, which then also serves as Play's upload key; Google allows that, and a separate upload key can be registered later. It has arm64 code only, like the GitHub APK, so Play offers it to 64-bit ARM phones.
+
 **Build locally:** Android needs JDK 17+ and the Android SDK; iOS needs macOS with Xcode and CocoaPods.
 
 ```bash
