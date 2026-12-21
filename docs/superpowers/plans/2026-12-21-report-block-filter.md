@@ -281,7 +281,7 @@ describe("the word filter", () => {
 - Test: `tests/rules/data-layer.test.ts`, `e2e/safety.spec.ts`, `e2e/smoke.spec.ts`
 
 **Interfaces:**
-- Produces: in `src/lib/links.ts`, `SUPPORT_EMAIL = "jonathanwubrave@gmail.com"` and `COMMUNITY_RULES_VERSION = 1`; in `src/data/profile.ts`, `acceptCommunityRules(db: Firestore, uid: string): Promise<void>` and `setupAccount` writing `rulesAccepted: COMMUNITY_RULES_VERSION`; `useRulesAgreement(): { ensureAgreed: () => Promise<boolean> }` (resolves true at once when `users/{uid}.rulesAccepted >= 1`; otherwise opens the agreement sheet, testID `rules-agreement`, button `rules-agree` "Agree and post", and resolves on its answer).
+- Produces: in `src/lib/links.ts`, `SUPPORT_EMAIL = "jonathanwubrave@gmail.com"` and `COMMUNITY_RULES_VERSION = 1`; in `src/data/profile.ts`, `acceptCommunityRules(db: Firestore, uid: string): Promise<void>` and `setupAccount` writing `rulesAccepted: COMMUNITY_RULES_VERSION` in a separate write after the account is created, ignoring a permission-denied refusal (Ruling R15); `useRulesAgreement(): { ensureAgreed: () => Promise<boolean> }` (resolves true at once when `users/{uid}.rulesAccepted >= 1`; otherwise opens the agreement sheet, testID `rules-agreement`, button `rules-agree` "Agree and post", and resolves on its answer; if recording the agreement is refused with permission-denied, it still resolves true and doesn't ask again until the app restarts (Ruling R15)).
 
 - [ ] **Step 1: Write the failing tests:**
   - data-layer: a new account's `users/{uid}` has `rulesAccepted: 1`; `acceptCommunityRules` sets it on an account without it.

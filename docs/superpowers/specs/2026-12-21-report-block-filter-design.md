@@ -237,9 +237,13 @@ use about themselves) and phrases like "a chink in the armour" and "Fagin".
 - Every way to create an account says "By creating an account, you agree to the Community rules
   and the Privacy policy", linked: the email sign-up form (`app/register.tsx`) and the social
   sign-in buttons (`SocialSignIn`), since social sign-up creates the account with no further
-  screen. `setupAccount` records `rulesAccepted: 1`.
+  screen. `setupAccount` records `rulesAccepted: 1`, in a separate write after the account is
+  created, so signing up still works while the database rules that accept the field aren't
+  published yet (the website deploys on merge; the rules publish waits for the owner).
 - Existing accounts without `rulesAccepted` see the rules once, the next time they post a review
-  or comment, with **Agree and post**.
+  or comment, with **Agree and post**. If recording the agreement is refused because those rules
+  aren't published yet, the post still goes ahead (the person agreed), and the sheet isn't shown
+  again until the app restarts; the agreement is recorded at the next post after the publish.
 
 ### Contact
 
