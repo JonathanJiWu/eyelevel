@@ -21,6 +21,9 @@ import {
   type LibraryEntry,
   type Profile,
   type Programme,
+  type Report,
+  type ReportKind,
+  type ReportReason,
   type SharedFeed,
   type SharedIndex,
   type StreamingSettings,
@@ -51,6 +54,10 @@ export const refs = {
   friendRequest: (db: Firestore, id: string) => doc(db, "friendRequests", id),
   friendships: (db: Firestore) => collection(db, "friendships"),
   friendship: (db: Firestore, id: string) => doc(db, "friendships", id),
+  blockedList: (db: Firestore, uid: string) => collection(db, "users", uid, "blocked"),
+  blocked: (db: Firestore, uid: string, other: string) => doc(db, "users", uid, "blocked", other),
+  reports: (db: Firestore) => collection(db, "reports"),
+  report: (db: Firestore, id: string) => doc(db, "reports", id),
   findBy: (db: Firestore) => collection(db, "findBy"),
   findKey: (db: Firestore, key: string) => doc(db, "findBy", key),
   editor: (db: Firestore, uid: string) => doc(db, "editors", uid),
@@ -303,5 +310,27 @@ export function toFriendship(snap: DocumentSnapshot<DocumentData>): Friendship |
     members: [members[0], members[1]],
     requestedBy: str(d.requestedBy),
     createdAt: ts(d.createdAt),
+  };
+}
+
+const REPORT_KINDS: ReportKind[] = ["comment", "review", "person"];
+const REPORT_REASONS: ReportReason[] = ["spam", "harassment", "hate", "sexual", "other"];
+
+export function toReport(snap: DocumentSnapshot<DocumentData>): Report | null {
+  if (!snap.exists()) return null;
+  const d = snap.data({ serverTimestamps: "estimate" });
+  if (!REPORT_KINDS.includes(d.kind) || !REPORT_REASONS.includes(d.reason)) return null;
+  if (typeof d.reporter !== "string" || typeof d.subject !== "string") return null;
+  return {
+    id: snap.id,
+    reporter: d.reporter,
+    kind: d.kind,
+    subject: d.subject,
+    path: strOrNull(d.path),
+    text: str(d.text),
+    reason: d.reason,
+    note: strOrNull(d.note),
+    createdAt: ts(d.createdAt),
+    status: d.status === "handled" ? "handled" : "open",
   };
 }

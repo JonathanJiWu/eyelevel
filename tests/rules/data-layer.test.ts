@@ -26,6 +26,7 @@ import {
 } from "firebase/firestore";
 import { deleteUserData } from "@/src/data/account";
 import { addComment, countDiary, deleteComment, deleteLog, fetchDiaryPage, fetchLogsForMovie, getEntry, logFilm, setEntryLike, updateLog } from "@/src/data/diary";
+import { blockPerson, deleteReportedComment, reportContent, subscribeOpenReports, unblockPerson } from "@/src/data/safety";
 import { writeFeed } from "@/src/data/feed";
 import { placeBeacons } from "@/src/data/nearby";
 import { fetchImportedLogIds, importedListId, planImport, saveImport, type ImportOptions, type Matches } from "@/src/data/imports";
@@ -64,6 +65,7 @@ import {
   type ActivityType,
   type MovieSnapshot,
   type Profile,
+  type Report,
   type SharedIndex,
   type SharedMovie,
 } from "@/src/data/types";
@@ -950,6 +952,119 @@ describe("searchProfiles", () => {
   });
 });
 
+describe("blocking and reporting", () => {
+  /** alice and bob are friends; alice has asked carol; bob and carol are friends and bob has commented on alice's and carol's entries. */
+  async function setUp() {
+    const [alice, bob, carol, eve] = await Promise.all(["alice", "bob", "carol", "eve"].map((u) => signUp(u)));
+    await adminSet("editors/eve", { name: "eve" });
+    await sendFriendRequest(alice.db, "alice", "bob");
+    await acceptFriendRequest(bob.db, "bob", "alice");
+    await sendFriendRequest(carol.db, "carol", "bob");
+    await acceptFriendRequest(bob.db, "bob", "carol");
+    await sendFriendRequest(alice.db, "alice", "carol");
+    const log1 = await withState(alice, (st) => logFilm(alice.db, "alice", st, matrix, { review: "Whoa." }));
+    const log2 = await withState(alice, (st) => logFilm(alice.db, "alice", st, heat, { review: "Cool." }));
+    const carolLog = await withState(carol, (st) => logFilm(carol.db, "carol", st, up, { review: "Lovely." }));
+    await addComment(bob.db, "alice", log1, "bob", "one");
+    await addComment(bob.db, "alice", log2, "bob", "two");
+    await addComment(bob.db, "carol", carolLog, "bob", "three");
+    return { alice, bob, carol, eve, log1, log2, carolLog };
+  }
+
+  const commentTexts = (path: string) => asAdmin(async (db) => (await getDocs(collection(db, path))).docs.map((d) => d.data().text).sort());
+
+  test("blocking ends the friendship and deletes their comments on your entries only", async () => {
+    const { alice, bob, log1, log2, carolLog } = await setUp();
+    await blockPerson(alice.db, "alice", "bob");
+    expect(await adminIds("friendships")).toEqual(["bob_carol"]);
+    expect(await adminGet("users/alice/blocked/bob")).toEqual({ createdAt: expect.any(Timestamp) });
+    expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual([]);
+    expect(await commentTexts(`users/alice/diary/${log2}/comments`)).toEqual([]);
+    expect(await commentTexts(`users/carol/diary/${carolLog}/comments`)).toEqual(["three"]);
+    await expect(sendFriendRequest(bob.db, "bob", "alice")).rejects.toBeDefined();
+  });
+
+  test("blocking someone who has a pending request with you deletes it", async () => {
+    const { alice } = await setUp();
+    await blockPerson(alice.db, "alice", "carol");
+    expect(await adminIds("friendRequests")).toEqual([]);
+    expect(await adminIds("users/alice/blocked")).toEqual(["carol"]);
+  });
+
+  test("blocking a stranger (no friendship, no requests) succeeds", async () => {
+    const { alice } = await setUp();
+    await signUp("dan");
+    await expect(blockPerson(alice.db, "alice", "dan")).resolves.toBeUndefined();
+    expect(await adminIds("users/alice/blocked")).toEqual(["dan"]);
+  });
+
+  test("blocking someone already blocked succeeds and leaves one block", async () => {
+    const { alice } = await setUp();
+    await blockPerson(alice.db, "alice", "bob");
+    const first = await adminGet("users/alice/blocked/bob");
+    await expect(blockPerson(alice.db, "alice", "bob")).resolves.toBeUndefined();
+    expect(await adminIds("users/alice/blocked")).toEqual(["bob"]);
+    expect(await adminGet("users/alice/blocked/bob")).toEqual(first);
+  });
+
+  test("unblocking removes the block and doesn't restore the friendship", async () => {
+    const { alice } = await setUp();
+    await blockPerson(alice.db, "alice", "bob");
+    await unblockPerson(alice.db, "alice", "bob");
+    expect(await adminIds("users/alice/blocked")).toEqual([]);
+    expect(await adminIds("friendships")).toEqual(["bob_carol"]);
+  });
+
+  test("a report of a comment is stored open with its text, and editors see it", async () => {
+    const { bob, eve, carolLog } = await setUp();
+    await reportContent(bob.db, { reporter: "bob", kind: "review", subject: "carol", path: `users/carol/diary/${carolLog}`, text: "Lovely.", reason: "harassment", note: "  rude  " });
+    await reportContent(bob.db, { reporter: "bob", kind: "person", subject: "carol", path: null, text: "", reason: "other" });
+    const stored = await asAdmin(async (db) => (await getDocs(collection(db, "reports"))).docs.map((d) => d.data()));
+    expect(stored).toHaveLength(2);
+    const review = stored.find((r) => r.kind === "review")!;
+    expect(review).toMatchObject({ reporter: "bob", subject: "carol", text: "Lovely.", reason: "harassment", note: "rude", status: "open" });
+    expect(review.createdAt).toBeInstanceOf(Timestamp);
+    expect(stored.find((r) => r.kind === "person")).not.toHaveProperty("note");
+    const seen = await new Promise<Report[]>((resolve, reject) => {
+      const stop = subscribeOpenReports(eve.db, (r) => (r.length === 2 ? (stop(), resolve(r)) : undefined), reject);
+    });
+    expect(seen.map((r) => r.kind).sort()).toEqual(["person", "review"]);
+    expect(seen.every((r) => r.note === null || r.note === "rude")).toBe(true);
+  });
+
+  /** alice reports bob's comment on her entry; eve is the editor. */
+  async function reportBobsComment() {
+    const ctx = await setUp();
+    const [comment] = await asAdmin(async (db) => (await getDocs(collection(db, `users/alice/diary/${ctx.log1}/comments`))).docs);
+    await reportContent(ctx.alice.db, { reporter: "alice", kind: "comment", subject: "bob", path: comment.ref.path, text: "one", reason: "hate" });
+    const report = await new Promise<Report>((resolve, reject) => {
+      const stop = subscribeOpenReports(ctx.eve.db, (r) => (r.length ? (stop(), resolve(r[0])) : undefined), reject);
+    });
+    return { ...ctx, comment, report };
+  }
+
+  test("an editor deleting a reported comment marks the report handled", async () => {
+    const { eve, comment, report, log1 } = await reportBobsComment();
+    expect(report).toMatchObject({ kind: "comment", path: comment.ref.path, text: "one", status: "open" });
+    await deleteReportedComment(eve.db, report, "eve");
+    expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual([]);
+    expect(await adminGet(`reports/${report.id}`)).toMatchObject({ status: "handled", handledBy: "eve", handledAt: expect.any(Timestamp) });
+  });
+
+  test("when the author already deleted the comment, the report is still marked handled", async () => {
+    const { bob, eve, comment, report } = await reportBobsComment();
+    await deleteDoc(doc(bob.db, comment.ref.path));
+    await expect(deleteReportedComment(eve.db, report, "eve")).resolves.toBeUndefined();
+    expect(await adminGet(`reports/${report.id}`)).toMatchObject({ status: "handled", handledBy: "eve" });
+  });
+
+  test("deleteReportedComment refuses a report that isn't about a comment, without writing", async () => {
+    const { eve, report } = await reportBobsComment();
+    await expect(deleteReportedComment(eve.db, { ...report, kind: "person", path: null }, "eve")).rejects.toThrow();
+    expect(await adminGet(`reports/${report.id}`)).toMatchObject({ status: "open" });
+  });
+});
+
 describe("deleteUserData", () => {
   /** alice with lists, library, activity, a friendship and pending requests, plus other users' data that must survive. */
   async function setUpAlice(): Promise<Account> {
@@ -977,6 +1092,12 @@ describe("deleteUserData", () => {
     await sendFriendRequest(carol.db, "carol", "bob");
     await acceptFriendRequest(bob.db, "bob", "carol"); // not alice's: must survive
     await sendFriendRequest(dave.db, "dave", "carol"); // not alice's: must survive
+    // A block and a report of alice's (both go); a report of bob's (stays).
+    await blockPerson(alice.db, "alice", "zed");
+    const [bobComment] = await asAdmin(async (db) => (await getDocs(collection(db, `users/alice/diary/${aliceLog}/comments`))).docs);
+    await reportContent(alice.db, { reporter: "alice", kind: "comment", subject: "bob", path: bobComment.ref.path, text: "Classic.", reason: "spam" });
+    const [aliceComment] = await asAdmin(async (db) => (await getDocs(query(collection(db, `users/bob/diary/${bobLog}/comments`), where("author", "==", "alice")))).docs);
+    await reportContent(bob.db, { reporter: "bob", kind: "comment", subject: "alice", path: aliceComment.ref.path, text: "Agreed.", reason: "other" });
     return alice;
   }
 
@@ -990,6 +1111,9 @@ describe("deleteUserData", () => {
     expect(comments.filter((c) => c.author === "alice" || c.entryOwner === "alice")).toEqual([]);
     const claims = await asAdmin(async (db) => (await getDocs(query(collection(db, "usernames"), where("uid", "==", "alice")))).size);
     expect(claims).toBe(0);
+    expect(await adminIds("users/alice/blocked")).toEqual([]);
+    const reporters = await asAdmin(async (db) => (await getDocs(collection(db, "reports"))).docs.map((d) => d.data().reporter));
+    expect(reporters).not.toContain("alice");
     const involvesAlice = (id: string) => id.split("_").includes("alice");
     expect((await adminIds("friendships")).filter(involvesAlice)).toEqual([]);
     expect((await adminIds("friendRequests")).filter(involvesAlice)).toEqual([]);
@@ -1006,6 +1130,8 @@ describe("deleteUserData", () => {
     expect(bobLog).toBeDefined();
     const left = await asAdmin(async (db) => (await getDocs(collection(db, `users/bob/diary/${bobLog}/comments`))).docs.map((d) => d.data().text));
     expect(left).toEqual(["Thanks!"]);
+    const reporters = await asAdmin(async (db) => (await getDocs(collection(db, "reports"))).docs.map((d) => d.data().reporter));
+    expect(reporters).toEqual(["bob"]);
   }
 
   test("removes all of a user's docs, including username claim, profile, friendships and requests", async () => {

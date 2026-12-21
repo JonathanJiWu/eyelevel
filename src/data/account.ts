@@ -83,7 +83,7 @@ export async function deleteUserData(db: Firestore, uid: string, usernameLower: 
   // published there are no entries, and listing them is refused).
   const findEntries = await docsOrNone(getDocs(query(refs.findBy(db), where("uid", "==", uid))), ["permission-denied"]);
   await deleteAll(db, findEntries);
-  const [library, watchlists, activity, incoming, outgoing, friendships, diary, commentsOnMine, commentsByMe] = await Promise.all([
+  const [library, watchlists, activity, incoming, outgoing, friendships, diary, commentsOnMine, commentsByMe, blocks, reports] = await Promise.all([
     getDocs(refs.library(db, uid)),
     getDocs(refs.watchlists(db, uid)),
     getDocs(refs.activity(db, uid)),
@@ -96,6 +96,9 @@ export async function deleteUserData(db: Firestore, uid: string, usernameLower: 
       "failed-precondition",
     ]),
     docsOrNone(getDocs(query(collectionGroup(db, "comments"), where("author", "==", uid))), ["permission-denied", "failed-precondition"]),
+    // Before the block and report rules are published there are none (and reading them is refused).
+    docsOrNone(getDocs(refs.blockedList(db, uid)), ["permission-denied"]),
+    docsOrNone(getDocs(query(refs.reports(db), where("reporter", "==", uid))), ["permission-denied"]),
   ]);
   await removeLikesOnFriendsLogs(db, uid, friendships);
   // Comments before the entries they're on; others' comments on friends'
@@ -110,6 +113,8 @@ export async function deleteUserData(db: Firestore, uid: string, usernameLower: 
     ...incoming.docs.map((d) => d.ref),
     ...outgoing.docs.map((d) => d.ref),
     ...friendships.docs.map((d) => d.ref),
+    ...blocks,
+    ...reports,
   ]);
   // The profile and its username claim go in one write (the rules release a
   // name only with its profile, so names can't be hoarded). The name comes

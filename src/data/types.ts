@@ -202,6 +202,25 @@ export interface DiaryEntry extends DiaryInput {
   updatedAt: Timestamp | null;
 }
 
+export type ReportKind = "comment" | "review" | "person";
+export type ReportReason = "spam" | "harassment" | "hate" | "sexual" | "other";
+
+/** A report of a comment, a review or a person, with a copy of the reported text. */
+export interface Report {
+  id: string;
+  reporter: string;
+  kind: ReportKind;
+  /** Whose comment, review or profile it is. */
+  subject: string;
+  /** The comment's or entry's path; null for a person. */
+  path: string | null;
+  text: string;
+  reason: ReportReason;
+  note: string | null;
+  createdAt: Timestamp | null;
+  status: "open" | "handled";
+}
+
 export interface DiaryComment {
   id: string;
   author: string;
