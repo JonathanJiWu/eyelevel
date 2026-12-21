@@ -498,7 +498,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (profile && userDoc && userDoc.schemaVersion >= SCHEMA_VERSION) return;
     let cancelled = false;
     ensureAccount(user).catch((error) => {
-      if (!cancelled) setAccountError(friendlyError(error, "We couldn't finish setting up your account."));
+      if (cancelled) return;
+      // People see a general message, and only on pages that need the account,
+      // so log what went wrong: it's the only trace of an unexpected error.
+      console.error("[auth] couldn't set up the account:", error);
+      setAccountError(friendlyError(error, "We couldn't finish setting up your account."));
     });
     return () => {
       cancelled = true;
