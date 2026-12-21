@@ -126,7 +126,11 @@ use `exists()` to check it, so a blocked person can't see that they're blocked.
 - `reports` update (only `status`, `handledBy == uid()`, `handledAt == request.time`): editors.
   Read and delete: editors, or the reporter for their own reports (see "Reports and account
   deletion").
-- `users/{uid}/blocked/{other}`: owner only; `other != uid`.
+- `users/{uid}/blocked/{other}`: owner only; `other != uid`; created only by a write that leaves
+  no friendship and no friend request between the two (the block batch deletes them), so a block
+  always ends the friendship. Otherwise a block written straight to the database could leave the
+  two friends, and the blocked person couldn't take back their likes, which deleting an account
+  does.
 - Friend requests and friendships: can't be created if either person has blocked the other.
 - Comments: can't be created on the entry of someone who has blocked you. Editors may delete any
   comment.

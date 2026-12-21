@@ -141,10 +141,11 @@ describe("the word filter", () => {
   - The owner creates `users/alice/blocked/bob` with `{ createdAt: serverTimestamp() }`, reads it and deletes it; bob can't read or create it; alice can't block herself; extra fields are refused.
   - With `users/alice/blocked/bob`: bob's request to alice fails, alice's request to bob fails; with a seeded request from bob, alice accepting it (the friendship create) fails.
   - With a friendship and a "friends" diary entry of alice's, plus the block: bob's comment create fails; bob's like toggle fails. Without the block, both succeed (existing tests).
+  - (Ruling R8) While alice and bob are friends, alice creating the block alone fails; one batch that creates it and deletes the friendship and both requests succeeds. A pending request either way also stops a lone block create. Blocking a stranger (nothing to delete) succeeds.
   - With `editors/eve` seeded: eve deletes bob's comment on alice's entry; carol (a friend of alice, not the author) can't.
   - `users/alice` update with `rulesAccepted: 1` succeeds; `"yes"` and `0` fail.
 - [ ] **Step 2: Run:** `npm run test:rules -- -t "blocking|rulesAccepted|editor"`. Expected: FAIL.
-- [ ] **Step 3: Implement** in `firestore.rules`: the two functions; a `match /blocked/{otherId}` inside `users/{userId}` (owner reads and deletes; create needs `otherId != userId`, keys only `createdAt`, `createdAt == request.time`; no update); `&& !eitherBlocked(...)` on friend request create and friendship create; `&& !blocked(userId, uid())` on comment create and on the like branch of the diary update; `|| isEditor()` on comment delete; `rulesAccepted` in the `users/{uid}` allowed keys and in `validUserFields`.
+- [ ] **Step 3: Implement** in `firestore.rules`: the two functions; a `match /blocked/{otherId}` inside `users/{userId}` (owner reads and deletes; create needs `otherId != userId`, keys only `createdAt`, `createdAt == request.time`, and `!existsAfter` on the friendship and on the friend requests both ways, so the block's write must end the friendship (Ruling R8); no update); `&& !eitherBlocked(...)` on friend request create and friendship create; `&& !blocked(userId, uid())` on comment create and on the like branch of the diary update; `|| isEditor()` on comment delete; `rulesAccepted` in the `users/{uid}` allowed keys and in `validUserFields`.
 - [ ] **Step 4: Run:** `npm run test:rules`. Expected: PASS.
 - [ ] **Step 5: Commit:** `git commit -m "Rules: blocks, agreeing to the community rules, editors delete comments"`
 
