@@ -1,8 +1,8 @@
 /**
- * The Android app's version and its updates. The app isn't in a store, so it
- * checks for a newer release itself (src/components/UpdateNotice.tsx); the
- * website answers from the repository's latest GitHub release
- * (app/api/app-version+api.ts).
+ * The Android app's version and its updates. The APK on GitHub isn't in a
+ * store, so it checks for a newer release itself (src/components/UpdateNotice.tsx);
+ * the website answers from the repository's latest GitHub release
+ * (app/api/app-version+api.ts). A build for Google Play doesn't ask.
  */
 
 export interface LatestRelease {
@@ -51,4 +51,13 @@ export function parseLatestRelease(body: unknown): LatestRelease | null {
 /** Whether `latest` is newer than the version running now. */
 export function isNewer(latest: LatestRelease | null, current: string | null | undefined): latest is LatestRelease {
   return Boolean(latest && current && parseVersion(current) && compareVersions(latest.version, current) > 0);
+}
+
+/**
+ * Whether this build offers updates from GitHub: the Android app, unless it
+ * was built for a store (EXPO_PUBLIC_DISTRIBUTION=play). Google Play lets an
+ * app update only through Play, so its version never points to the APK.
+ */
+export function updatesOffered(os: string, distribution: string | undefined): boolean {
+  return os === "android" && distribution !== "play";
 }

@@ -6,13 +6,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { apiGet } from "./api";
-import { isNewer, parseVersion, UPDATE_CHECK_EVERY_MS, type LatestRelease } from "./appVersion";
+import { isNewer, parseVersion, UPDATE_CHECK_EVERY_MS, updatesOffered, type LatestRelease } from "./appVersion";
 
 const CHECKED_KEY = "eyelevel.updateCheck";
 const OFFERED_KEY = "eyelevel.updateOffered";
 
-/** Whether this app offers updates: the Android app (installed from GitHub, not a store). */
-export const offersUpdates = Platform.OS === "android";
+/** Whether this app offers updates: the Android app installed from GitHub, not a store's version. */
+export const offersUpdates = updatesOffered(Platform.OS, process.env.EXPO_PUBLIC_DISTRIBUTION);
 
 /** This app's version as built (app.json), e.g. "1.2.1". */
 export const appVersion = (): string | null => parseVersion(Constants.expoConfig?.version);

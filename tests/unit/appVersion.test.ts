@@ -3,7 +3,7 @@
  * /api/app-version.
  */
 import { GET as appVersionRoute } from "@/app/api/app-version+api";
-import { compareVersions, isNewer, parseLatestRelease, parseVersion } from "@/src/lib/appVersion";
+import { compareVersions, isNewer, parseLatestRelease, parseVersion, updatesOffered } from "@/src/lib/appVersion";
 import { __resetLatestRelease, getLatestRelease } from "@/src/server/appVersion";
 import { __resetRateLimits } from "@/src/server/http";
 
@@ -42,6 +42,15 @@ describe("versions", () => {
     expect(isNewer(latest, "1.3.0")).toBe(false);
     expect(isNewer(latest, null)).toBe(false);
     expect(isNewer(null, "1.2.0")).toBe(false);
+  });
+
+  it("only the Android app from GitHub offers updates; a store's version updates through the store", () => {
+    expect(updatesOffered("android", undefined)).toBe(true);
+    expect(updatesOffered("android", "")).toBe(true);
+    expect(updatesOffered("android", "github")).toBe(true);
+    expect(updatesOffered("android", "play")).toBe(false);
+    expect(updatesOffered("ios", undefined)).toBe(false);
+    expect(updatesOffered("web", undefined)).toBe(false);
   });
 });
 
