@@ -4,7 +4,7 @@
 import { doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, where, writeBatch } from "@/src/lib/firestore";
 import type { DocumentData, Firestore } from "firebase/firestore";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
-import { assertAllowed } from "@/src/lib/moderation";
+import { assertAllowed, isAllowed, ModerationError } from "@/src/lib/moderation";
 import { sanitizeMultiline, sanitizeText, usernameFromName, validateUsername } from "@/src/lib/validation";
 import { refs, toProfile } from "./refs";
 import {
@@ -137,7 +137,8 @@ export interface SetupInput {
  * the migration as done.
  */
 export async function setupAccount(db: Firestore, input: SetupInput): Promise<Profile> {
-  await assertAllowed([input.displayName, input.username], "name");
+  await assertAllowed([input.displayName], "talk");
+  await assertAllowed([input.username], "name");
   const usernameError = validateUsername(input.username);
   if (usernameError) throw new Error(usernameError);
   const username = input.username.trim();
@@ -245,15 +246,19 @@ export async function setupAccountWithGeneratedUsername(
   db: Firestore,
   input: Omit<SetupInput, "username"> & { preferredUsername?: string },
 ): Promise<Profile> {
-  const base = usernameFromName(input.preferredUsername || input.displayName || input.email || "user");
-  const candidates = [base, ...Array.from({ length: 5 }, () => `${base.slice(0, 14)}${Math.floor(1000 + Math.random() * 9000)}`)];
+  // A display name the filter refuses is replaced, so sign-up still works.
+  const displayName = input.displayName && !(await isAllowed(input.displayName, "talk")) ? "Film fan" : input.displayName;
+  let base = usernameFromName(input.preferredUsername || displayName || input.email || "user");
   let lastError: unknown;
-  for (const candidate of candidates) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const candidate = attempt === 0 ? base : `${base.slice(0, 14)}${Math.floor(1000 + Math.random() * 9000)}`;
     try {
-      return await setupAccount(db, { ...input, username: candidate });
+      return await setupAccount(db, { ...input, displayName, username: candidate });
     } catch (error) {
       lastError = error;
-      if (!(error instanceof UsernameTakenError)) throw error;
+      // A username the filter refuses (e.g. from "Dick Smith") falls back to "member1234".
+      if (error instanceof ModerationError) base = "member";
+      else if (!(error instanceof UsernameTakenError)) throw error;
     }
   }
   throw lastError;
@@ -269,7 +274,8 @@ export interface ProfilePatch {
 }
 
 export async function updateProfile(db: Firestore, current: Profile, patch: ProfilePatch): Promise<void> {
-  await assertAllowed([patch.displayName, patch.username, patch.bio], "name");
+  await assertAllowed([patch.displayName, patch.bio], "talk");
+  await assertAllowed([patch.username], "name");
   const batch = writeBatch(db);
   const data: DocumentData = { updatedAt: serverTimestamp() };
   if (patch.displayName !== undefined) {

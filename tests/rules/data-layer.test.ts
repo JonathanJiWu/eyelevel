@@ -1322,19 +1322,36 @@ describe("the word filter", () => {
     expect(names).not.toContain("k1ke films");
   });
 
-  test("a bio with profanity is refused; an ordinary bio saves", async () => {
+  test("profile edits: a refused username or bio is rejected; real names and mild language save", async () => {
     const alice = await signUp("alice");
-    await expect(updateProfile(alice.db, alice.profile, { bio: "fuck off" })).rejects.toMatchObject(refused);
-    expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))!.bio).toBe("");
-    await updateProfile(alice.db, alice.profile, { bio: "Charles Dickens fan" });
-    expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))!.bio).toBe("Charles Dickens fan");
+    await expect(updateProfile(alice.db, alice.profile, { username: "dickhead" })).rejects.toMatchObject(refused);
+    await expect(updateProfile(alice.db, alice.profile, { bio: "you n1gger" })).rejects.toMatchObject(refused);
+    expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))).toMatchObject({ username: "alice", bio: "" });
+    await updateProfile(alice.db, alice.profile, { displayName: "Dick Smith", bio: "fuck yeah, films" });
+    expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))).toMatchObject({ displayName: "Dick Smith", bio: "fuck yeah, films" });
   });
 
-  test("a guest name with profanity is refused when joining a round", async () => {
+  test("joining a round: a slur as guest name is refused, an ordinary name like Dick saves", async () => {
     const alice = await signUp("alice");
     const expiresAt = Timestamp.fromMillis(Date.now() + 3600_000);
     await adminSet("swipes/K7P4QX", { createdBy: "bob", hostName: "Bob", films: [], filmIds: [], expiresAt });
-    await expect(joinRound(alice.db, { code: "K7P4QX", expiresAt: expiresAt.toDate() }, "alice", { name: "cunt", color: "#fff", account: false })).rejects.toMatchObject(refused);
+    const round = { code: "K7P4QX", expiresAt: expiresAt.toDate() };
+    await expect(joinRound(alice.db, round, "alice", { name: "n1gger", color: "#00897B", account: false })).rejects.toMatchObject(refused);
     expect(await adminIds("swipes/K7P4QX/swipers")).toEqual([]);
+    await joinRound(alice.db, round, "alice", { name: "Dick", color: "#00897B", account: false });
+    expect(await adminIds("swipes/K7P4QX/swipers")).toEqual(["alice"]);
+  });
+
+  test("social sign-up: a real name the filter dislikes still gets an account with a member username", async () => {
+    const db = dbFor("dick");
+    const profile = await setupAccountWithGeneratedUsername(db, { uid: "dick", email: "dick@example.com", displayName: "Dick Smith", existing: null, hasLists: false });
+    expect(profile.displayName).toBe("Dick Smith");
+    expect(profile.username).toMatch(/^member\d{4}$/);
+  });
+
+  test("social sign-up: a display name with a slur becomes Film fan", async () => {
+    const db = dbFor("rude");
+    const profile = await setupAccountWithGeneratedUsername(db, { uid: "rude", email: "rude@example.com", displayName: "you n1gger", existing: null, hasLists: false });
+    expect(profile.displayName).toBe("Film fan");
   });
 });

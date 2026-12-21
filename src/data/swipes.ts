@@ -139,7 +139,7 @@ export interface NewRound {
 
 /** Starts a round with a code no other round has, and returns the code. */
 export async function createRound(db: Firestore, uid: string, input: NewRound, makeCode: () => string = newRoundCode): Promise<string> {
-  await assertAllowed([input.hostName], "name");
+  await assertAllowed([input.hostName], "talk");
   if (input.films.length !== ROUND_SIZE) throw new Error(`A round needs ${ROUND_SIZE} films.`);
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = makeCode();
@@ -180,7 +180,7 @@ export interface SwiperInput {
 
 /** Joins a round, or comes back to it: your swipes so far are kept. */
 export async function joinRound(db: Firestore, round: Pick<Round, "code" | "expiresAt">, uid: string, input: SwiperInput): Promise<void> {
-  await assertAllowed([input.name], "name");
+  await assertAllowed([input.name], "talk");
   const ref = roundRefs.swiper(db, round.code, uid);
   try {
     const existing = await getDoc(ref);
