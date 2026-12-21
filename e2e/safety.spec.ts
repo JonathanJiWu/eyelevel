@@ -1,10 +1,12 @@
-import type { Page } from "@playwright/test";
-import { expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, PROJECT, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import type { Locator, Page } from "@playwright/test";
+import { SUPPORT_EMAIL } from "../src/lib/links";
+import { expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 
 const THANKS = "Thanks for telling us. We'll take a look.";
 const REFUSED = "We couldn't send this: it may have been changed or deleted.";
+const SIGN_UP_LINE = "By creating an account, you agree to the Community rules and the Privacy policy.";
 
 type Person = { page: Page; user: TestUser };
 
@@ -46,6 +48,17 @@ async function postComment(page: Page, text: string) {
   await page.getByTestId("comment-input").fill(text);
   await page.getByTestId("comment-post").click();
   return findComment(page, text);
+}
+
+/** Takes away an account's agreement to the community rules, as for an account from before them (as an admin). */
+async function forgetRulesAgreement(uid: string) {
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}?updateMask.fieldPaths=rulesAccepted`, {
+    method: "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: {} }),
+  });
+  expect(res.ok, await res.text()).toBe(true);
+  expect(await rulesAccepted(uid)).toBeNull();
 }
 
 /** What someone has reported (kind, reason and note), read from the emulator as an admin. */
@@ -299,4 +312,112 @@ test("safety: editors see open reports, delete a reported comment or mark a repo
 
   expect(errors).toEqual([]);
   await Promise.all([alice.context.close(), bob.context.close(), carol.context.close(), eve.context.close()]);
+});
+
+test("community rules: every way to create an account links to them and the privacy policy; /rules says what isn't allowed, how to report, what happens and who to contact", async ({ page }) => {
+  const errors = trackErrors(page);
+  const expectLine = async (line: Locator) => {
+    await expect(line).toHaveText(SIGN_UP_LINE);
+    await expect(line.getByRole("link", { name: "Community rules" })).toHaveAttribute("href", "/rules");
+    await expect(line.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
+  };
+
+  await test.step("the sign-in page's Google, GitHub and Facebook buttons, which create an account on first use", async () => {
+    await page.goto("/login");
+    await expectLine(page.getByTestId("social-sign-in").getByTestId("sign-up-agreement"));
+  });
+
+  await test.step("the sign-up page, once for its form and its buttons", async () => {
+    await page.goto("/register");
+    await expect(page.getByTestId("sign-up-agreement")).toHaveCount(1);
+    await expectLine(page.getByTestId("sign-up-agreement"));
+    await page.getByTestId("sign-up-agreement").getByRole("link", { name: "Community rules" }).click();
+    await expect(page).toHaveURL(/\/rules$/);
+  });
+
+  await test.step("the rules page", async () => {
+    await expect(page.getByRole("heading", { name: "Community rules", exact: true })).toBeVisible();
+    const notAllowed = page.getByTestId("rules-not-allowed");
+    for (const rule of [
+      "Harassment and threats",
+      "Hate speech",
+      "Sexual content involving minors",
+      "Sexual or violent content meant to shock",
+      "Spam and scams",
+      "Impersonation",
+      "Illegal content",
+      "Sharing someone’s private information",
+    ]) {
+      await expect(notAllowed).toContainText(rule);
+    }
+    await expect(page.getByTestId("rules-reporting")).toContainText("Report");
+    await expect(page.getByTestId("rules-reporting")).toContainText("Block");
+    await expect(page.getByTestId("rules-enforcement")).toContainText("removed");
+    await expect(page.getByTestId("rules-enforcement")).toContainText("closed");
+    // eyelevel's support address (src/lib/links.ts); the section is left out while there's none.
+    if (SUPPORT_EMAIL) await expect(page.getByTestId("rules-contact").getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
+    else await expect(page.getByTestId("rules-contact")).toHaveCount(0);
+    const response = await page.request.get("/rules");
+    expect(response.status()).toBe(200);
+  });
+  expect(errors).toEqual([]);
+});
+
+test("community rules: an account from before them agrees once, before its first review or comment", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const alice = await newUserPage(browser, "alice");
+  const bob = await newUserPage(browser, "bob");
+  const errors = trackErrors(bob.page);
+  await befriend(alice, bob);
+  const [aliceUid, bobUid] = await Promise.all([lookupAccount(alice.user.email), lookupAccount(bob.user.email)]).then((a) => a.map((x) => x.localId));
+  // New accounts agree as they sign up (the sign-up page says so).
+  expect(await rulesAccepted(aliceUid)).toBe(1);
+  await forgetRulesAgreement(aliceUid);
+  await forgetRulesAgreement(bobUid);
+
+  let log = "";
+  await test.step("alice is asked when she saves a log with a review, over the log sheet", async () => {
+    await alice.page.goto(`/movie/${INCEPTION}`);
+    await alice.page.getByTestId("log-film").click();
+    const sheet = alice.page.getByTestId("log-sheet");
+    await sheet.getByTestId("log-review").fill("A heist inside a dream.");
+    await sheet.getByTestId("log-save").click();
+    const rules = alice.page.getByTestId("rules-agreement");
+    await expect(rules).toBeVisible();
+    await expect(rules).toContainText("Hate speech");
+    await rules.getByTestId("rules-agree").click();
+    await expect(toast(alice.page)).toContainText("Logged");
+    await expect(rules).toHaveCount(0);
+    await expect.poll(() => rulesAccepted(aliceUid)).toBe(1);
+    await alice.page.getByTestId("my-film-logs").getByRole("link").first().click();
+    await expect(alice.page).toHaveURL(/\/log\/[^/]+\/[^/]+$/);
+    log = new URL(alice.page.url()).pathname;
+  });
+
+  await test.step("bob is asked before his first comment; Cancel leaves it unposted", async () => {
+    await bob.page.goto(log);
+    await bob.page.getByTestId("comment-input").fill("The hallway fight!");
+    await bob.page.getByTestId("comment-post").click();
+    const rules = bob.page.getByTestId("rules-agreement");
+    await expect(rules).toBeVisible();
+    await expect(rules.getByTestId("rules-agree")).toHaveText("Agree and post");
+    await rules.getByRole("button", { name: "Cancel" }).click();
+    await expect(rules).toHaveCount(0);
+    await expect(bob.page.getByTestId("comment-input")).toHaveValue("The hallway fight!");
+    await expect(bob.page.getByTestId(/^comment-[A-Za-z0-9]{20}$/)).toHaveCount(0);
+    expect(await rulesAccepted(bobUid)).toBeNull();
+  });
+
+  await test.step("after Agree and post the comment posts, and the next one posts without asking", async () => {
+    await bob.page.getByTestId("comment-post").click();
+    await bob.page.getByTestId("rules-agreement").getByTestId("rules-agree").click();
+    await findComment(bob.page, "The hallway fight!");
+    await expect.poll(() => rulesAccepted(bobUid)).toBe(1);
+    await postComment(bob.page, "And the spinning top.");
+    await expect(bob.page.getByTestId("rules-agreement")).toHaveCount(0);
+    await expect(bob.page.getByTestId("entry-comments")).toContainText("2 comments");
+  });
+
+  expect(errors).toEqual([]);
+  await Promise.all([alice.context.close(), bob.context.close()]);
 });

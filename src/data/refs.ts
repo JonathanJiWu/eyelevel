@@ -123,6 +123,7 @@ export function toUserDoc(snap: DocumentSnapshot<DocumentData>): UserDoc | null 
       preferredLanguage: strOrNull(preferences.preferredLanguage) ?? DEFAULT_PREFERENCES.preferredLanguage,
     },
     streaming: toStreamingSettings(d.streaming),
+    rulesAccepted: typeof d.rulesAccepted === "number" ? d.rulesAccepted : null,
     schemaVersion: typeof d.schemaVersion === "number" ? d.schemaVersion : 1,
     migratedAt: ts(d.migratedAt),
     createdAt: ts(d.createdAt),

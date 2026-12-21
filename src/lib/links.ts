@@ -15,3 +15,17 @@ export const DEVELOPER_LINKS = {
  * this is empty, and in the iPhone app, where tips must go through Apple.
  */
 export const TIP_URL = "https://ko-fi.com/jonathanwubrave";
+
+/**
+ * eyelevel's support address: the Contact sections of the privacy page and the
+ * community rules, and Profile → About (the app stores ask for published
+ * contact details). Each shows nothing while this is empty.
+ */
+export const SUPPORT_EMAIL: string = "jonathanwubrave@gmail.com";
+
+/**
+ * The version of the community rules (app/rules.tsx) that people agree to,
+ * stored as users/{uid}.rulesAccepted. Raising it asks everyone to agree
+ * again, the next time they post a review or comment.
+ */
+export const COMMUNITY_RULES_VERSION = 1;

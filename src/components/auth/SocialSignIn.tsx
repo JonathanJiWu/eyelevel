@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
+import { SignUpAgreement } from "@/src/components/safety/RulesAgreement";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { googleWebClientId, signInProviders, type SignInProvider } from "@/src/config/env";
@@ -15,7 +16,8 @@ import { spacing } from "@/src/theme/colors";
  * "Continue with Google / GitHub / Facebook" for the sign-in and sign-up pages
  * (on the web, which ones comes from EXPO_PUBLIC_SIGN_IN_PROVIDERS; in the
  * apps, Google once EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is set). Signing in
- * creates the eyelevel account on first use, then returns to `redirect`. The
+ * creates the eyelevel account on first use, then returns to `redirect`, so the
+ * buttons say that creating an account agrees to the community rules. The
  * page keeps its own form in step through `onBusyChange` and shows errors from
  * `onError`.
  */
@@ -23,6 +25,7 @@ export function SocialSignIn({
   redirect,
   disabled,
   findable,
+  showAgreement = true,
   onBusyChange,
   onError,
 }: {
@@ -30,6 +33,8 @@ export function SocialSignIn({
   disabled?: boolean;
   /** The sign-up page's "Let friends find me", for an account the sign-in creates. */
   findable?: boolean;
+  /** False where the page says it already, once for its own form and these buttons (sign-up). */
+  showAgreement?: boolean;
   onBusyChange: (busy: boolean) => void;
   onError: (message: string | null) => void;
 }) {
@@ -59,7 +64,7 @@ export function SocialSignIn({
   };
 
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View style={{ gap: spacing.sm }} testID="social-sign-in">
       <View style={styles.divider} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={[styles.rule, { backgroundColor: colors.border }]} />
         <AppText variant="caption">or</AppText>
@@ -77,6 +82,7 @@ export function SocialSignIn({
           testID={`${provider}-sign-in`}
         />
       ))}
+      {showAgreement ? <SignUpAgreement /> : null}
     </View>
   );
 }

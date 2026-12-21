@@ -1,6 +1,7 @@
 import React from "react";
-import { type GestureResponderEvent, Platform, Pressable, type PressableProps, type StyleProp, Text, type TextStyle } from "react-native";
+import { type GestureResponderEvent, Linking, Platform, Pressable, type PressableProps, type StyleProp, Text, type TextStyle } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
+import { fonts } from "@/src/theme/fonts";
 
 type PressEvent = GestureResponderEvent | React.MouseEvent<HTMLAnchorElement, MouseEvent>;
 
@@ -85,6 +86,28 @@ export function TextLink({
       style={[{ textDecorationLine: "underline", textDecorationColor: colors.textMuted }, web ? ({ cursor: "pointer" } as TextStyle) : null, style]}
     >
       {children}
+    </Text>
+  );
+}
+
+/**
+ * An email address inside a line of text (nest it in an AppText), shown in
+ * full and linked with mailto: to start an email to it. On the web a real
+ * <a href> the browser opens itself; in the apps, the phone's email app.
+ */
+export function EmailLink({ address, testID }: { address: string; testID?: string }) {
+  const { colors } = useTheme();
+  const url = `mailto:${address}`;
+  const web = Platform.OS === "web";
+  return (
+    <Text
+      role="link"
+      {...(web ? ({ href: url } as object) : null)}
+      onPress={web ? undefined : () => void Linking.openURL(url)}
+      testID={testID}
+      style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }}
+    >
+      {address}
     </Text>
   );
 }

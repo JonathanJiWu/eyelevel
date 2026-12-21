@@ -13,7 +13,7 @@ import { Button, ExternalLinkButton } from "@/src/components/ui/Button";
 import MaterialIcons from "@/src/components/ui/icons";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { Card, Divider, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
-import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
+import { EmailLink, LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -36,7 +36,7 @@ import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
-import { DEVELOPER_LINKS, TIP_URL } from "@/src/lib/links";
+import { DEVELOPER_LINKS, SUPPORT_EMAIL, TIP_URL } from "@/src/lib/links";
 import { appVersion, findUpdate, offersUpdates } from "@/src/lib/updateCheck";
 import { offerUpdate } from "@/src/components/UpdateNotice";
 import { TMDB_NOTICE, TmdbLogoLink } from "@/src/components/TmdbCredit";
@@ -698,6 +698,11 @@ function AboutCard() {
           favorite kinds of film, so finding one we both want to watch is hard. Sometimes it takes longer than the movie itself.
         </AppText>
         <AppText>eyelevel is my engineering answer to that: less time picking, more time with my wife.</AppText>
+        {SUPPORT_EMAIL ? (
+          <AppText>
+            Questions or problems? Email me at <EmailLink address={SUPPORT_EMAIL} testID="about-contact" />.
+          </AppText>
+        ) : null}
       </View>
       <View style={[styles.buttons, { marginTop: spacing.md }]}>
         {tips ? <ExternalLinkButton url={TIP_URL} title="Buy me a coffee" icon="local-cafe" size="sm" testID="about-coffee" /> : null}

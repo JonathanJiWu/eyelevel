@@ -1,0 +1,44 @@
+/**
+ * Agreeing to the community rules before posting a review or comment, for
+ * accounts from before the rules (new accounts agree as they sign up). The
+ * sheet that asks is src/components/safety/RulesAgreement.tsx.
+ */
+import { errorCode } from "./errors";
+import { COMMUNITY_RULES_VERSION } from "./links";
+
+export interface RulesGateOptions {
+  /** Shows the rules; resolves true on "Agree and post", false if they're closed. */
+  ask: () => Promise<boolean>;
+  /** Records the agreement on the account (acceptCommunityRules). */
+  record: (uid: string) => Promise<void>;
+}
+
+/**
+ * Returns `ensureAgreed(uid, rulesAccepted)`, which resolves whether the post
+ * can go ahead: at once for someone who agreed to the current rules
+ * (`rulesAccepted`, from their account), otherwise once they agree and it's
+ * recorded. If recording fails, it rejects with the error for the caller to
+ * show where the person is (a toast would be hidden under an open sheet); the
+ * post waits, and they're asked again next time.
+ *
+ * Where the database rules that accept the agreement aren't published yet (the
+ * website goes live first), recording it is refused with permission-denied:
+ * they did agree, so the post goes ahead, and they aren't asked again until
+ * the app starts again. Their agreement is recorded the next time they agree
+ * after the publish.
+ */
+export function createRulesGate({ ask, record }: RulesGateOptions) {
+  // Who agreed since the app started, recorded or not.
+  const agreed = new Set<string>();
+  return async function ensureAgreed(uid: string, rulesAccepted: number | null | undefined): Promise<boolean> {
+    if (agreed.has(uid) || (rulesAccepted ?? 0) >= COMMUNITY_RULES_VERSION) return true;
+    if (!(await ask())) return false;
+    try {
+      await record(uid);
+    } catch (error) {
+      if (errorCode(error) !== "permission-denied") throw error;
+    }
+    agreed.add(uid);
+    return true;
+  };
+}

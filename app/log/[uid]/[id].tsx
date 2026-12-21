@@ -7,6 +7,7 @@ import { EntryMarks, ReviewText, userHref, movieHref } from "@/src/components/di
 import { LikeHeart, StarText } from "@/src/components/diary/Stars";
 import { Poster } from "@/src/components/movies/Poster";
 import { commentTarget, ReportSheet, reviewTarget, type ReportTarget } from "@/src/components/safety/ReportSheet";
+import { useRulesAgreement } from "@/src/components/safety/RulesAgreement";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button, IconButton } from "@/src/components/ui/Button";
@@ -67,6 +68,7 @@ function EntryContent() {
   const diary = useDiary();
   const router = useRouter();
   const { toast, confirm } = useFeedback();
+  const { ensureAgreed } = useRulesAgreement();
   const { colors } = useTheme();
   const { isPhone } = useResponsive();
   const [entry, setEntry] = useState<DiaryEntry | null | undefined>(undefined);
@@ -148,6 +150,8 @@ function EntryContent() {
     if (!me || !draft.trim()) return;
     setPosting(true);
     try {
+      // An account from before the community rules agrees to them first, once.
+      if (!(await ensureAgreed())) return;
       await addComment(getFirebase().db, uid, entry.id, me, draft);
       setDraft("");
     } catch (e) {

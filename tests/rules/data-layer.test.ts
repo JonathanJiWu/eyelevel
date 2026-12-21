@@ -13,12 +13,15 @@ import {
   collection,
   collectionGroup,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
   query,
   setDoc,
+  setLogLevel,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
   type DocumentData,
@@ -45,6 +48,7 @@ import {
   type LibraryState,
 } from "@/src/data/library";
 import {
+  acceptCommunityRules,
   clearProfileCache,
   searchProfiles,
   setupAccount,
@@ -70,13 +74,17 @@ import {
   type SharedMovie,
 } from "@/src/data/types";
 import { joinRound } from "@/src/data/swipes";
+import { errorCode } from "@/src/lib/errors";
 import { watchedEvent } from "@/src/lib/feed";
 import { geohashNeighborhood } from "@/src/lib/geohash";
 import { filmsToMatch, parseLetterboxd, type ParsedImport } from "@/src/lib/imports";
+import { COMMUNITY_RULES_VERSION } from "@/src/lib/links";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import type { MatchedFilm } from "@/src/types/movies";
 
 jest.setTimeout(60_000);
+// The writes these tests expect the rules to refuse would each log a warning.
+setLogLevel("error");
 
 let testEnv: RulesTestEnvironment;
 let clients = new Map<string, Firestore>();
@@ -314,6 +322,48 @@ describe("account setup", () => {
     expect(carol.username).toBe("Carol_Danvers");
   });
 
+  test("a new account records that it agreed to the community rules (the sign-up pages say so), however its username was chosen", async () => {
+    await signUp("alice");
+    expect((await adminGet("users/alice"))?.rulesAccepted).toBe(1);
+    await setupAccountWithGeneratedUsername(dbFor("bob"), { uid: "bob", email: "bob@example.com", displayName: "Bob", existing: null, hasLists: false });
+    expect((await adminGet("users/bob"))?.rulesAccepted).toBe(1);
+    expect(toUserDoc(await getDoc(refs.user(dbFor("bob"), "bob")))?.rulesAccepted).toBe(COMMUNITY_RULES_VERSION);
+  });
+
+  test("acceptCommunityRules records the agreement on an account without it", async () => {
+    const alice = await signUp("alice");
+    // An account from before the community rules.
+    await asAdmin((db) => updateDoc(doc(db, "users/alice"), { rulesAccepted: deleteField() }));
+    expect(toUserDoc(await getDoc(refs.user(alice.db, "alice")))?.rulesAccepted).toBeNull();
+    await acceptCommunityRules(alice.db, "alice");
+    expect((await adminGet("users/alice"))?.rulesAccepted).toBe(1);
+  });
+
+  test("where the published database rules don't accept rulesAccepted yet, sign-up still sets the account up, without it", async () => {
+    // The website deploys before the owner publishes the rules: until then,
+    // production has these rules without rulesAccepted among the user doc's keys.
+    const rules = readFileSync(resolve(__dirname, "../../firestore.rules"), "utf8");
+    expect(rules.match(/'rulesAccepted',\s*/g)).toHaveLength(2);
+    const published = await initializeTestEnvironment({
+      projectId: "demo-eyelevel-published",
+      firestore: { rules: rules.replace(/'rulesAccepted',\s*/g, ""), host: "127.0.0.1", port: 8080 },
+    });
+    try {
+      const db = published.authenticatedContext("alice", { email: "alice@example.com" }).firestore({ ignoreUndefinedProperties: true, merge: true }) as unknown as Firestore;
+      const profile = await setupAccount(db, { uid: "alice", email: "alice@example.com", displayName: "Alice", username: "alice", existing: null, hasLists: false });
+      expect(profile.username).toBe("alice");
+      expect((await getDoc(refs.profile(db, "alice"))).exists()).toBe(true);
+      const user = (await getDoc(refs.user(db, "alice"))).data();
+      expect(user).toMatchObject({ email: "alice@example.com", schemaVersion: SCHEMA_VERSION });
+      expect(user).not.toHaveProperty("rulesAccepted");
+      // Agreeing later, before a first post, is refused there too (the app lets the post go ahead: src/lib/rulesGate.ts).
+      expect(errorCode(await caught(acceptCommunityRules(db, "alice")))).toBe("permission-denied");
+    } finally {
+      await published.clearFirestore();
+      await published.cleanup();
+    }
+  });
+
   test("legacy v1 migration imports the watchlist privately and leaves legacy fields untouched", async () => {
     const legacyWatchlist = [
       { id: 603, title: "The Matrix", poster_path: "/x.jpg", release_date: "1999-03-30", genre_ids: [28, 878], vote_average: 8.2 },
@@ -345,6 +395,8 @@ describe("account setup", () => {
     expect(raw.schemaVersion).toBe(2);
     expect(raw.migratedAt).toBeInstanceOf(Timestamp);
     expect(raw.privacy).toEqual(DEFAULT_PRIVACY);
+    // An account from before the community rules: it hasn't seen them, so it's asked before its first post.
+    expect(raw).not.toHaveProperty("rulesAccepted");
 
     const state = await loadState(db, "alice");
     expect(state.lists).toHaveLength(1);

@@ -3,11 +3,13 @@ import React from "react";
 import { View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { ScrollScreen } from "@/src/components/ui/Layout";
+import { EmailLink } from "@/src/components/ui/LinkPressable";
 import { useTheme } from "@/src/context/ThemeContext";
+import { SUPPORT_EMAIL } from "@/src/lib/links";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 20, 2026";
+const UPDATED = "December 21, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -58,6 +60,16 @@ export default function PrivacyScreen() {
           <B>If you swipe together:</B> the round’s ten films, and for each person in it a first name, a colour and which films they said yes or no
           to. See “Swipe together” below.
         </Item>
+        <Item>
+          <B>Reports and blocks:</B> what you report and the people you block. See “Reports and blocks” below.
+        </Item>
+        <Item>
+          <B>The community rules:</B> which version of the{" "}
+          <Link href="/rules" style={link}>
+            Community rules
+          </Link>{" "}
+          you agreed to, when you created your account or, if it’s older than them, before your first review or comment since.
+        </Item>
       </Section>
 
       <Section title="Who can see it">
@@ -74,6 +86,7 @@ export default function PrivacyScreen() {
           Your friends can also see which films you’ve watched and how you rated them, unless you turn that off in your privacy settings. Your activity
           history is visible only to you.
         </Item>
+        <Item>If someone reports your comment or review, eyelevel’s editors see a copy of it with the report. See “Reports and blocks” below.</Item>
       </Section>
 
       <Section title="Swipe together" testID="privacy-swipe">
@@ -130,6 +143,22 @@ export default function PrivacyScreen() {
         </Item>
       </Section>
 
+      <Section title="Reports and blocks" testID="privacy-reports">
+        <Item>
+          When you report a comment, a review or a person, eyelevel keeps the report: who sent it and who it’s about, your reason and note, when you
+          sent it, and a copy of the comment or review as it was then. Only eyelevel’s editors see reports. The person you report isn’t told who
+          reported them.
+        </Item>
+        <Item>
+          Reports you made are deleted with your account. Reports about you are deleted 90 days after an editor has handled them (until then they’re
+          kept), even if you delete your account in the meantime, so that deleting an account doesn’t erase evidence of abuse.
+        </Item>
+        <Item>
+          When you block someone, eyelevel keeps that you blocked them until you unblock them or delete your account. Only you can see who you’ve
+          blocked; they aren’t told.
+        </Item>
+      </Section>
+
       <Section title="Services eyelevel uses">
         <Item>
           <B>Google Firebase</B> (Authentication and Cloud Firestore) stores your account and everything above.
@@ -166,9 +195,10 @@ export default function PrivacyScreen() {
             Profile
           </Link>{" "}
           → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, diary, friendships, activity, your likes and
-          comments on friends’ logs, the codes friends find you by and your sign-in account, straight away, along with your swipes in rounds you
-          joined on that device and your People nearby entries. Swipes in rounds joined on another device go when the round is deleted, within two
-          days.
+          comments on friends’ logs, the reports you made, the people you blocked, the codes friends find you by and your sign-in account, straight
+          away, along with your swipes in rounds you joined on that device and your People nearby entries. Swipes in rounds joined on another device
+          go when the round is deleted, within two days. Reports about you stay until 90 days after an editor has handled them (see “Reports and
+          blocks”).
         </Item>
         <Item>
           If you can’t sign in,{" "}
@@ -182,6 +212,14 @@ export default function PrivacyScreen() {
           account here first.
         </Item>
       </Section>
+
+      {SUPPORT_EMAIL ? (
+        <Section title="Contact" testID="privacy-contact">
+          <Item>
+            Questions about your data or this page, or something you’d like eyelevel to do with your data? Email <EmailLink address={SUPPORT_EMAIL} />.
+          </Item>
+        </Section>
+      ) : null}
 
       <AppText variant="caption">If this page changes, the date at the top changes too.</AppText>
     </ScrollScreen>

@@ -9,6 +9,7 @@ import { Platform } from "react-native";
 import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
 import { AutoHideStackHeader, HeaderActions, Wordmark } from "@/src/components/AppChrome";
 import { AutoHideBarsProvider } from "@/src/components/AutoHideBars";
+import { RulesAgreementProvider } from "@/src/components/safety/RulesAgreement";
 import { AuthProvider } from "@/src/context/AuthContext";
 import { DiaryProvider } from "@/src/context/DiaryContext";
 import { FeedbackProvider } from "@/src/context/FeedbackContext";
@@ -83,6 +84,7 @@ function ThemedStack() {
           <Stack.Screen name="register" options={{ title: "Create account" }} />
           <Stack.Screen name="forgot-password" options={{ title: "Reset password" }} />
           <Stack.Screen name="privacy" options={{ title: "Privacy" }} />
+          <Stack.Screen name="rules" options={{ title: "Community rules" }} />
           <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
         </Stack>
       </AutoHideBarsProvider>
@@ -116,11 +118,13 @@ export default function RootLayout() {
                 <LibraryProvider>
                   <SocialProvider>
                     <SaveMovieProvider>
-                      <DiaryProvider>
-                        <ThemedStack />
-                        <AccountChecks />
-                        <UpdateNotice />
-                      </DiaryProvider>
+                      <RulesAgreementProvider>
+                        <DiaryProvider>
+                          <ThemedStack />
+                          <AccountChecks />
+                          <UpdateNotice />
+                        </DiaryProvider>
+                      </RulesAgreementProvider>
                     </SaveMovieProvider>
                   </SocialProvider>
                 </LibraryProvider>

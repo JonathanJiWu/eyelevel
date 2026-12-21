@@ -90,6 +90,8 @@ export interface UserDoc {
   preferences: Preferences;
   /** Null until chosen. Private, like the rest of this document. */
   streaming: StreamingSettings | null;
+  /** The version of the community rules agreed to (COMMUNITY_RULES_VERSION); null for accounts from before them. */
+  rulesAccepted: number | null;
   schemaVersion: number;
   migratedAt?: Timestamp | null;
   createdAt?: Timestamp | null;

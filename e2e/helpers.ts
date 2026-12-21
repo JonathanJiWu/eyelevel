@@ -120,12 +120,34 @@ export async function register(page: Page, user: TestUser, { redirect }: { redir
 
 /**
  * Waits until the account is set up after its address is confirmed: its
- * username is claimed (in the same write as its profile). The header shows the
- * avatar as soon as someone signs in, before then.
+ * username is claimed (in the same write as its profile), and its agreement to
+ * the community rules is recorded (in a write right after, which a page load
+ * straight away could drop: the account would then be asked to agree before
+ * its first post). The header shows the avatar as soon as someone signs in,
+ * before then.
  */
 export async function waitForSetup(username: string) {
   const claim = `${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/usernames/${username.toLowerCase()}`;
-  await expect.poll(async () => (await fetch(claim, { headers: { Authorization: "Bearer owner" } })).ok, { timeout: 15_000 }).toBe(true);
+  let uid = "";
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(claim, { headers: { Authorization: "Bearer owner" } });
+        if (res.ok) uid = ((await res.json()) as { fields: { uid: { stringValue: string } } }).fields.uid.stringValue;
+        return res.ok;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  await expect.poll(() => rulesAccepted(uid), { timeout: 15_000 }).toBe(1);
+}
+
+/** The version of the community rules an account agreed to (users/{uid}.rulesAccepted), read as an admin; null if none. */
+export async function rulesAccepted(uid: string): Promise<number | null> {
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}`, { headers: { Authorization: "Bearer owner" } });
+  if (!res.ok) return null;
+  const value = ((await res.json()) as { fields?: { rulesAccepted?: { integerValue?: string } } }).fields?.rulesAccepted?.integerValue;
+  return value === undefined ? null : Number(value);
 }
 
 /** Applies the latest confirmation link sent to `email`, as opening it would. */

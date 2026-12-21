@@ -2,6 +2,7 @@ import { Link, Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { AuthLayout, safeRedirect } from "@/src/components/auth/AuthLayout";
 import { SocialSignIn } from "@/src/components/auth/SocialSignIn";
+import { SignUpAgreement } from "@/src/components/safety/RulesAgreement";
 import { FINDABLE_BY } from "@/src/components/social/FindFriends";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
@@ -148,9 +149,12 @@ export default function RegisterScreen() {
         redirect={redirect}
         disabled={busy}
         findable={findable}
+        showAgreement={false}
         onBusyChange={setProviderBusy}
         onError={(form) => setErrors(form ? { form } : {})}
       />
+      {/* Once, for the form and the Google, GitHub and Facebook buttons above. */}
+      <SignUpAgreement />
       <AppText center variant="muted">
         Already have an account?{" "}
         <Link href={{ pathname: "/login", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="login-link">

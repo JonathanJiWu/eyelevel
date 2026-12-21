@@ -1,8 +1,10 @@
 /**
  * Profiles, unique usernames and first-run setup / legacy migration.
  */
-import { doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, where, writeBatch } from "@/src/lib/firestore";
+import { doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, updateDoc, where, writeBatch } from "@/src/lib/firestore";
 import type { DocumentData, Firestore } from "firebase/firestore";
+import { errorCode } from "@/src/lib/errors";
+import { COMMUNITY_RULES_VERSION } from "@/src/lib/links";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { assertAllowed, isAllowed, ModerationError } from "@/src/lib/moderation";
 import { sanitizeMultiline, sanitizeText, usernameFromName, validateUsername } from "@/src/lib/validation";
@@ -128,13 +130,23 @@ export interface SetupInput {
 }
 
 /**
+ * Records that `uid` agreed to the community rules (the current version,
+ * COMMUNITY_RULES_VERSION): at sign-up, and before the first review or comment
+ * of an account from before the rules (src/components/safety/RulesAgreement.tsx).
+ */
+export async function acceptCommunityRules(db: Firestore, uid: string): Promise<void> {
+  await updateDoc(refs.user(db, uid), { rulesAccepted: COMMUNITY_RULES_VERSION, updatedAt: serverTimestamp() });
+}
+
+/**
  * Only call this when the profile is known NOT to exist (a confirmed server
  * read): re-running it for an existing account is rejected by the rules.
  *
  * Create profile + username claim + private user doc + a default list, and
  * migrate legacy v1 data (users/{uid}.watchlist) into the new structure.
  * Legacy fields are left untouched (non-destructive); schemaVersion marks
- * the migration as done.
+ * the migration as done. A new account also records that it agreed to the
+ * community rules.
  */
 export async function setupAccount(db: Firestore, input: SetupInput): Promise<Profile> {
   await assertAllowed([input.displayName], "talk");
@@ -208,6 +220,16 @@ export async function setupAccount(db: Firestore, input: SetupInput): Promise<Pr
     });
   }
   await batch.commit();
+  // Creating an account agrees to the community rules (every way to sign up
+  // says so). A separate write, so signing up still works where the database
+  // rules that accept it aren't published yet (the website goes live first):
+  // the rules are then asked about before the first post instead. So is a
+  // migrated legacy account, which never saw a sign-up page.
+  if (!isLegacy) {
+    await acceptCommunityRules(db, input.uid).catch((error: unknown) => {
+      if (errorCode(error) !== "permission-denied") throw error;
+    });
+  }
   // Very large legacy watchlists: import the remainder in further batches.
   // The imported list is private, so the shared index is unaffected.
   for (let i = 0; i < overflow.length; i += 450) {
