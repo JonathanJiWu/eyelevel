@@ -1,7 +1,8 @@
 /**
  * Agreeing to the community rules (app/rules.tsx): the line under every way to
- * create an account, and, for accounts from before the rules, a sheet that asks
- * once, before their first review or comment (src/lib/rulesGate.ts).
+ * create an account, and, for accounts from before the rules, asking once,
+ * before their first review or comment (src/lib/rulesGate.ts): in a sheet of
+ * its own, or in place of the form of a sheet that's open already.
  */
 import { Link } from "expo-router";
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
@@ -13,7 +14,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { acceptCommunityRules } from "@/src/data/profile";
 import { getFirebase } from "@/src/lib/firebase";
-import { createRulesGate } from "@/src/lib/rulesGate";
+import { createRulesGate, type AskToAgree } from "@/src/lib/rulesGate";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
@@ -56,38 +57,38 @@ interface RulesAgreementValue {
   /**
    * Call before posting a review or comment. Resolves true when the post can go
    * ahead: at once if the signed-in person agreed to the community rules,
-   * otherwise once they agree in the sheet (false if they close it, or if
-   * nobody is signed in). Rejects if their agreement can't be recorded; show
-   * the error as for the post.
+   * otherwise once they agree when asked (false if they cancel, or if nobody
+   * is signed in). Rejects if their agreement can't be recorded; show the
+   * error as for the post.
+   *
+   * The rules open in a sheet of their own. From a sheet that's open already,
+   * pass the `ask` of useRulesAgreementStep to show them in that sheet instead:
+   * iOS can't show a second sheet over it.
    */
-  ensureAgreed: () => Promise<boolean>;
+  ensureAgreed: (ask?: AskToAgree) => Promise<boolean>;
 }
 
 const RulesAgreementContext = createContext<RulesAgreementValue | null>(null);
 
 export function RulesAgreementProvider({ children }: { children: React.ReactNode }) {
   const { user, userDoc } = useAuth();
-  // While the rules are shown: how to answer the post that waits for them.
-  const [answer, setAnswer] = useState<((agreed: boolean) => void) | null>(null);
-  const [gate] = useState(() =>
-    createRulesGate({
-      ask: () => new Promise<boolean>((resolve) => setAnswer(() => resolve)),
-      record: (uid) => acceptCommunityRules(getFirebase().db, uid),
-    }),
-  );
+  const { ask: askInOwnSheet, step } = useRulesAgreementStep();
+  const [gate] = useState(() => createRulesGate({ record: (uid) => acceptCommunityRules(getFirebase().db, uid) }));
   const uid = user?.uid;
   const rulesAccepted = userDoc?.rulesAccepted;
-  const ensureAgreed = useCallback(() => (uid ? gate(uid, rulesAccepted) : Promise.resolve(false)), [gate, uid, rulesAccepted]);
+  const ensureAgreed = useCallback(
+    (ask: AskToAgree = askInOwnSheet) => (uid ? gate(uid, rulesAccepted, ask) : Promise.resolve(false)),
+    [gate, uid, rulesAccepted, askInOwnSheet],
+  );
   const value = useMemo(() => ({ ensureAgreed }), [ensureAgreed]);
-  const respond = (agreed: boolean) => {
-    answer?.(agreed);
-    setAnswer(null);
-  };
   return (
     <RulesAgreementContext.Provider value={value}>
       {children}
-      {/* Mounted only while asking, so it opens over a sheet that's already open (Log a film). */}
-      {answer ? <AgreementSheet onAnswer={respond} /> : null}
+      {step ? (
+        <Sheet visible onClose={step.onClose} title={step.title} maxWidth={480} testID="rules-agreement" footer={step.footer}>
+          <RulesAgreementText />
+        </Sheet>
+      ) : null}
     </RulesAgreementContext.Provider>
   );
 }
@@ -98,21 +99,39 @@ export function useRulesAgreement(): RulesAgreementValue {
   return value;
 }
 
-function AgreementSheet({ onAnswer }: { onAnswer: (agreed: boolean) => void }) {
-  return (
-    <Sheet
-      visible
-      onClose={() => onAnswer(false)}
-      title="Community rules"
-      maxWidth={480}
-      testID="rules-agreement"
-      footer={
-        <>
-          <Button title="Cancel" variant="outline" onPress={() => onAnswer(false)} />
-          <Button title="Agree and post" onPress={() => onAnswer(true)} testID="rules-agree" />
-        </>
+/**
+ * Asking to agree to the community rules in a sheet. While `ask` waits for the
+ * answer, `step` is what the sheet shows instead of its own: its title, its
+ * footer (Cancel, "Agree and post") and what closing it does (cancel), with
+ * RulesAgreementText as its body.
+ */
+export function useRulesAgreementStep() {
+  // While the rules are shown: how to answer the post that waits for them.
+  const [answer, setAnswer] = useState<((agreed: boolean) => void) | null>(null);
+  const ask = useCallback<AskToAgree>(() => new Promise<boolean>((resolve) => setAnswer(() => resolve)), []);
+  const respond = (agreed: boolean) => {
+    answer?.(agreed);
+    setAnswer(null);
+  };
+  const step = answer
+    ? {
+        title: "Community rules",
+        onClose: () => respond(false),
+        footer: (
+          <>
+            <Button title="Cancel" variant="outline" onPress={() => respond(false)} />
+            <Button title="Agree and post" onPress={() => respond(true)} testID="rules-agree" />
+          </>
+        ),
       }
-    >
+    : null;
+  return { ask, step };
+}
+
+/** The community rules in brief, as asked about before a first post. */
+export function RulesAgreementText({ testID }: { testID?: string }) {
+  return (
+    <View style={{ gap: spacing.md }} testID={testID}>
       <AppText>Before you post, please agree to eyelevel’s community rules.</AppText>
       <View style={{ gap: spacing.xs }}>
         <AppText variant="label">Not allowed</AppText>
@@ -124,6 +143,6 @@ function AgreementSheet({ onAnswer }: { onAnswer: (agreed: boolean) => void }) {
         Posts that break the rules are removed, and accounts that break them are closed. If you see something that does, report it, or block the
         person.
       </AppText>
-    </Sheet>
+    </View>
   );
 }

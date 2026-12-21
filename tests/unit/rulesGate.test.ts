@@ -4,23 +4,24 @@ import { createRulesGate } from "@/src/lib/rulesGate";
 const permissionDenied = () => Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
 
 /**
- * A gate whose rules sheet answers with `answers` in turn, and whose recording
- * fails with `recordErrors` in turn (then succeeds).
+ * A gate whose rules, when shown, are answered with `answers` in turn, and
+ * whose recording fails with `recordErrors` in turn (then succeeds).
  */
 function setup({ answers = [] as boolean[], recordErrors = [] as Error[] } = {}) {
   const calls = { asked: 0, recorded: [] as string[] };
-  const ensureAgreed = createRulesGate({
-    ask: async () => {
-      calls.asked++;
-      return answers.shift() ?? false;
-    },
+  const gate = createRulesGate({
     record: async (uid) => {
       const error = recordErrors.shift();
       if (error) throw error;
       calls.recorded.push(uid);
     },
   });
-  return { ensureAgreed, calls };
+  const ask = async () => {
+    calls.asked++;
+    return answers.shift() ?? false;
+  };
+  const ensureAgreed = (uid: string, rulesAccepted: number | null) => gate(uid, rulesAccepted, ask);
+  return { gate, ensureAgreed, calls };
 }
 
 describe("agreeing to the community rules before posting", () => {
@@ -63,6 +64,16 @@ describe("agreeing to the community rules before posting", () => {
     expect(calls).toEqual({ asked: 1, recorded: [] });
     expect(await ensureAgreed("alice", null)).toBe(true);
     expect(calls).toEqual({ asked: 2, recorded: ["alice"] });
+  });
+
+  test("each post asks where it is (the log sheet in place of its form, a comment in a sheet of its own)", async () => {
+    const { gate, calls } = setup();
+    const inLogSheet = jest.fn(async () => false);
+    const inOwnSheet = jest.fn(async () => true);
+    expect(await gate("alice", null, inLogSheet)).toBe(false);
+    expect(await gate("alice", null, inOwnSheet)).toBe(true);
+    expect([inLogSheet.mock.calls.length, inOwnSheet.mock.calls.length]).toEqual([1, 1]);
+    expect(calls.recorded).toEqual(["alice"]);
   });
 
   test("agreeing on a device doesn't count for someone else who signs in on it", async () => {

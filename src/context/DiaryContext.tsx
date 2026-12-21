@@ -9,7 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { DateField } from "@/src/components/diary/DateField";
 import { HalfStarRating, LikeHeart } from "@/src/components/diary/Stars";
 import { Poster } from "@/src/components/movies/Poster";
-import { useRulesAgreement } from "@/src/components/safety/RulesAgreement";
+import { RulesAgreementText, useRulesAgreement, useRulesAgreementStep } from "@/src/components/safety/RulesAgreement";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
@@ -139,6 +139,8 @@ function LogSheet({
 }) {
   const library = useLibrary();
   const { ensureAgreed } = useRulesAgreement();
+  // The community rules are asked about in this sheet: iOS can't open a second one over it.
+  const rules = useRulesAgreementStep();
   const film: Film = target.mode === "new" ? target.movie : target.entry;
   const current = library.entryFor(film.movieId);
   // A new log starts from what's known about the film: its rating and heart,
@@ -181,7 +183,7 @@ function LogSheet({
     setError(null);
     try {
       // A review is a post: an account from before the community rules agrees to them first, once.
-      if (input.review.trim() && !(await ensureAgreed())) return;
+      if (input.review.trim() && !(await ensureAgreed(rules.ask))) return;
       if (target.mode === "new") onSaved(await library.logFilm(target.movie, input), film);
       else {
         await library.updateLog(target.entry, input);
@@ -193,6 +195,16 @@ function LogSheet({
       setSaving(false);
     }
   };
+
+  // While they're asked about, the rules take the form's place in this same
+  // sheet (updated, not opened again); what's been entered stays for Cancel.
+  if (rules.step) {
+    return (
+      <Sheet visible onClose={rules.step.onClose} title={rules.step.title} testID="log-sheet" footer={rules.step.footer}>
+        <RulesAgreementText testID="rules-agreement" />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet

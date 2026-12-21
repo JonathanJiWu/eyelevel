@@ -1,5 +1,4 @@
 import type { Locator, Page } from "@playwright/test";
-import { SUPPORT_EMAIL } from "../src/lib/links";
 import { expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
@@ -354,9 +353,8 @@ test("community rules: every way to create an account links to them and the priv
     await expect(page.getByTestId("rules-reporting")).toContainText("Block");
     await expect(page.getByTestId("rules-enforcement")).toContainText("removed");
     await expect(page.getByTestId("rules-enforcement")).toContainText("closed");
-    // eyelevel's support address (src/lib/links.ts); the section is left out while there's none.
-    if (SUPPORT_EMAIL) await expect(page.getByTestId("rules-contact").getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
-    else await expect(page.getByTestId("rules-contact")).toHaveCount(0);
+    // eyelevel's published support address, written out (not read from src/lib/links.ts).
+    await expect(page.getByTestId("rules-contact").getByRole("link", { name: "jonathanwubrave@gmail.com" })).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
     const response = await page.request.get("/rules");
     expect(response.status()).toBe(200);
   });
@@ -376,21 +374,32 @@ test("community rules: an account from before them agrees once, before its first
   await forgetRulesAgreement(bobUid);
 
   let log = "";
-  await test.step("alice is asked when she saves a log with a review, over the log sheet", async () => {
+  await test.step("alice is asked in the log sheet when she saves a log with a review; Cancel takes her back to it, review and all", async () => {
+    const review = "A heist inside a dream.";
     await alice.page.goto(`/movie/${INCEPTION}`);
     await alice.page.getByTestId("log-film").click();
     const sheet = alice.page.getByTestId("log-sheet");
-    await sheet.getByTestId("log-review").fill("A heist inside a dream.");
+    await sheet.getByTestId("log-review").fill(review);
     await sheet.getByTestId("log-save").click();
-    const rules = alice.page.getByTestId("rules-agreement");
+    // The rules take the form's place in the open sheet: no second sheet over it (iOS can't show one).
+    const rules = sheet.getByTestId("rules-agreement");
     await expect(rules).toBeVisible();
     await expect(rules).toContainText("Hate speech");
-    await rules.getByTestId("rules-agree").click();
-    await expect(toast(alice.page)).toContainText("Logged");
+    await expect(sheet.getByTestId("log-save")).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Cancel" }).click();
     await expect(rules).toHaveCount(0);
+    await expect(sheet.getByTestId("log-review")).toHaveValue(review);
+    expect(await rulesAccepted(aliceUid)).toBeNull();
+
+    await sheet.getByTestId("log-save").click();
+    await expect(rules).toBeVisible();
+    await sheet.getByTestId("rules-agree").click();
+    await expect(toast(alice.page)).toContainText("Logged");
+    await expect(sheet).toHaveCount(0);
     await expect.poll(() => rulesAccepted(aliceUid)).toBe(1);
     await alice.page.getByTestId("my-film-logs").getByRole("link").first().click();
     await expect(alice.page).toHaveURL(/\/log\/[^/]+\/[^/]+$/);
+    await expect(alice.page.getByTestId("entry-review")).toContainText(review);
     log = new URL(alice.page.url()).pathname;
   });
 

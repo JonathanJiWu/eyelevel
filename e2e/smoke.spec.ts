@@ -1,5 +1,12 @@
-import { DEVELOPER_LINKS, SUPPORT_EMAIL, TIP_URL } from "../src/lib/links";
+import { DEVELOPER_LINKS, TIP_URL } from "../src/lib/links";
 import { expect, patchPage, phoneOptions, test, trackCspViolations, trackErrors, visible } from "./helpers";
+
+/**
+ * eyelevel's published support address, as the app stores were given it:
+ * written out here rather than read from SUPPORT_EMAIL (src/lib/links.ts), so
+ * that emptying or mistyping it there fails these tests.
+ */
+const SUPPORT_ADDRESS = "jonathanwubrave@gmail.com";
 
 test("home page opens on popular films to swipe, with the grid a tap away, without console errors", async ({ page }) => {
   const errors = trackErrors(page);
@@ -34,9 +41,10 @@ test("the Profile tab says who made eyelevel and why, with links to the develope
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
   }
-  // Contact: eyelevel's support address (an email, not a page), once there is one.
-  if (SUPPORT_EMAIL) await expect(about.getByTestId("about-contact")).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
-  else await expect(about.getByTestId("about-contact")).toHaveCount(0);
+  // Contact: eyelevel's support address, shown in full (an email, not a page).
+  const contact = about.getByTestId("about-contact");
+  await expect(contact).toHaveText(SUPPORT_ADDRESS);
+  await expect(contact).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
   expect(errors).toEqual([]);
 });
 
@@ -52,9 +60,8 @@ test("the privacy page says who sees reports, what they copy and how long they'r
   const privacy = page.getByTestId("privacy-screen");
   await expect(privacy).toContainText("which version of the Community rules you agreed to");
   await expect(privacy.getByRole("link", { name: "Community rules" })).toHaveAttribute("href", "/rules");
-  // eyelevel's support address (src/lib/links.ts); the section is left out while there's none.
-  if (SUPPORT_EMAIL) await expect(page.getByTestId("privacy-contact").getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
-  else await expect(page.getByTestId("privacy-contact")).toHaveCount(0);
+  // How to get in touch: eyelevel's support address.
+  await expect(page.getByTestId("privacy-contact").getByRole("link", { name: SUPPORT_ADDRESS })).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
   expect(errors).toEqual([]);
 });
 
