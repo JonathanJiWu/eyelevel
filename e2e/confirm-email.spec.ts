@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   addProviderAccount,
   AUTH_EMULATOR,
@@ -13,6 +14,7 @@ import {
   trackErrors,
   uniqueUser,
   visible,
+  type TestUser,
 } from "./helpers";
 
 /** A call to the Auth emulator's REST API, as an app (not an admin) would make it. */
@@ -102,6 +104,42 @@ test.describe("confirming your email address", () => {
     await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with your password.");
     await signOut(page);
     await signIn(page, { ...user, password: "brandnew2025" });
+    expect(errors).toEqual([]);
+  });
+
+  /**
+   * An account made on the website before the form checked names: the names it
+   * chose wait on this device until the address is confirmed. Confirms it, signs
+   * in and opens the profile.
+   */
+  async function registeredBeforeTheCheck(page: Page, user: TestUser, chosen: { displayName: string; username: string }) {
+    const { idToken } = await auth<{ idToken: string }>("accounts:signUp", { email: user.email, password: user.password, returnSecureToken: true });
+    await auth("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken });
+    await page.goto("/login");
+    const registration = JSON.stringify({ email: user.email, ...chosen });
+    await page.evaluate((value) => localStorage.setItem("eyelevel.pendingRegistration", value), registration);
+    await confirmEmail(user.email);
+    await signIn(page, user);
+    await visible(page.getByTestId("header-profile")).click();
+  }
+
+  test("an account that chose a username the word filter refuses is still set up, with one that's allowed", async ({ page }) => {
+    const errors = trackErrors(page);
+    const user = uniqueUser("early");
+    await registeredBeforeTheCheck(page, user, { displayName: user.displayName, username: "dickhead" });
+    await expect(page.getByText(/^@dickhead isn't allowed, so you're @member\d{4}\. You can change it in your profile\.$/)).toBeVisible();
+    await expect(page.getByTestId("profile-username")).toHaveText(/^@member\d{4}$/);
+    await expect(page.getByTestId("profile-name")).toHaveText(user.displayName);
+    expect(errors).toEqual([]);
+  });
+
+  test("an account whose display name the word filter refuses is still set up, as Film fan", async ({ page }) => {
+    const errors = trackErrors(page);
+    const user = uniqueUser("early");
+    await registeredBeforeTheCheck(page, user, { displayName: "you n1gger", username: user.username });
+    await expect(page.getByTestId("profile-name")).toHaveText("Film fan");
+    const username = await page.getByTestId("profile-username").innerText();
+    await expect(page.getByText(`Your display name isn't allowed, so you're Film fan (${username}). You can change it in your profile.`)).toBeVisible();
     expect(errors).toEqual([]);
   });
 

@@ -15,7 +15,8 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, loadFirebase } from "@/src/lib/firebase";
-import { usernameFromName, validateDisplayName, validateEmail, validatePassword, validateUsername } from "@/src/lib/validation";
+import { isAllowed, MODERATION_MESSAGE } from "@/src/lib/moderation";
+import { sanitizeText, usernameFromName, validateDisplayName, validateEmail, validatePassword, validateUsername } from "@/src/lib/validation";
 import { fonts } from "@/src/theme/fonts";
 
 type Field = "displayName" | "username" | "email" | "password" | "confirm" | "form";
@@ -77,6 +78,18 @@ export default function RegisterScreen() {
     try {
       if (!(await isUsernameAvailable((await loadFirebase()).db, username))) {
         setErrors({ username: `@${username.trim()} is already taken.` });
+        setBusy(false);
+        return;
+      }
+      // The values account set-up checks once the address is confirmed
+      // (ensureAccount, src/context/AuthContext.tsx): a name it would refuse
+      // would leave an account that never finishes setting up.
+      const [nameAllowed, usernameAllowed] = await Promise.all([
+        isAllowed(sanitizeText(displayName, LIMITS.displayName), "talk"),
+        isAllowed(username.trim(), "name"),
+      ]);
+      if (!nameAllowed || !usernameAllowed) {
+        setErrors({ displayName: nameAllowed ? null : MODERATION_MESSAGE, username: usernameAllowed ? null : MODERATION_MESSAGE });
         setBusy(false);
         return;
       }

@@ -24,4 +24,25 @@ describe("the word filter", () => {
     expect(await isAllowed("A slow, beautiful film. ".repeat(250), "talk")).toBe(true);
     expect(Date.now() - started).toBeLessThan(500);
   });
+
+  it("loads the word list again after a load fails (offline, or a chunk gone after a deploy)", async () => {
+    let fail = true;
+    jest.doMock("obscenity", () => {
+      if (fail) throw new Error("Loading chunk failed");
+      return jest.requireActual("obscenity");
+    });
+    try {
+      let fresh!: typeof import("@/src/lib/moderation");
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        fresh = require("@/src/lib/moderation");
+      });
+      await expect(fresh.isAllowed("hello", "name")).rejects.toThrow("Loading chunk failed");
+      fail = false;
+      expect(await fresh.isAllowed("hello", "name")).toBe(true);
+      expect(await fresh.isAllowed("dickhead", "name")).toBe(false);
+    } finally {
+      jest.dontMock("obscenity");
+    }
+  });
 });

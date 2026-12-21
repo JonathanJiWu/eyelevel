@@ -264,6 +264,31 @@ export async function setupAccountWithGeneratedUsername(
   throw lastError;
 }
 
+/** Why sign-up set an account up with other names than the ones chosen on the form. */
+export interface SetupFallback {
+  /** Someone else claimed the username first. */
+  taken?: boolean;
+  /** The word filter refuses the username. */
+  usernameRefused?: boolean;
+  /** The word filter refuses the display name. */
+  displayNameRefused?: boolean;
+}
+
+/** What sign-up tells someone whose chosen names it couldn't all use, and what they are instead. */
+export function setupFallbackNotice(requestedUsername: string, created: Pick<Profile, "username" | "displayName">, why: SetupFallback): string {
+  const reason = why.taken
+    ? `@${requestedUsername} was just taken`
+    : why.usernameRefused && why.displayNameRefused
+      ? `@${requestedUsername} and your display name aren't allowed`
+      : why.usernameRefused
+        ? `@${requestedUsername} isn't allowed`
+        : why.displayNameRefused
+          ? "Your display name isn't allowed"
+          : `We couldn't use @${requestedUsername}`;
+  const now = why.displayNameRefused ? `${created.displayName} (@${created.username})` : `@${created.username}`;
+  return `${reason}, so you're ${now}. You can change ${why.usernameRefused && why.displayNameRefused ? "them" : "it"} in your profile.`;
+}
+
 export interface ProfilePatch {
   displayName?: string;
   username?: string;

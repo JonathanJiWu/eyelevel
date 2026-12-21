@@ -2,6 +2,7 @@ import {
   addProviderAccount,
   confirmOnPanel,
   expect,
+  lookupAccount,
   newPage,
   oobCodes,
   providerWindow,
@@ -63,6 +64,38 @@ test.describe("authentication", () => {
     await page.getByTestId("login-submit").click();
     await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test("the sign-up form refuses names the word filter refuses, before any account is made", async ({ page }) => {
+    const user = uniqueUser("reword");
+    const message = "Please reword this: it includes words eyelevel doesn't allow.";
+    await page.goto("/register");
+    await page.getByTestId("register-email").fill(user.email);
+    await page.getByTestId("register-password").fill(user.password);
+    await page.getByTestId("register-confirm").fill(user.password);
+
+    // Usernames get the whole word list; display names, people's real names, only slurs.
+    await page.getByTestId("register-name").fill("Dick Smith");
+    await page.getByTestId("register-username").fill("dickhead");
+    await expect(page.getByText("@dickhead is available")).toBeVisible();
+    await page.getByTestId("register-submit").click();
+    await expect(page.getByText(message)).toHaveCount(1);
+    await expect(page.getByTestId("register-username")).toHaveValue("dickhead");
+    await expect(page).toHaveURL(/\/register/);
+    await expect(lookupAccount(user.email)).rejects.toThrow(`No account for ${user.email}`);
+
+    await page.getByTestId("register-name").fill("you n1gger");
+    await page.getByTestId("register-username").fill(user.username);
+    await page.getByTestId("register-submit").click();
+    await expect(page.getByText(message)).toHaveCount(1);
+    await expect(page.getByText(`@${user.username} is available`)).toBeVisible();
+    await expect(lookupAccount(user.email)).rejects.toThrow(`No account for ${user.email}`);
+
+    // Reworded, the account is made.
+    await page.getByTestId("register-name").fill("Dick Smith");
+    await page.getByTestId("register-submit").click();
+    await expect(page.getByTestId("confirm-email")).toBeVisible();
+    expect((await lookupAccount(user.email)).localId).toBeTruthy();
   });
 
   test("duplicate emails and taken usernames are rejected", async ({ browser }) => {

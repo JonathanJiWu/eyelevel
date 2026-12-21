@@ -51,6 +51,7 @@ import {
   clearProfileCache,
   setupAccount,
   setupAccountWithGeneratedUsername,
+  setupFallbackNotice,
   updatePreferences as savePreferences,
   updatePrivacy as savePrivacy,
   updateProfile as saveProfile,
@@ -61,6 +62,7 @@ import { refs, toProfile, toUserDoc } from "@/src/data/refs";
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_PRIVACY,
+  LIMITS,
   SCHEMA_VERSION,
   type Preferences,
   type PrivacySettings,
@@ -72,6 +74,7 @@ import { errorCode, friendlyError } from "@/src/lib/errors";
 import { ownFindKeys, type FindKey } from "@/src/lib/findKeys";
 import { googleIdToken, googleSignOut } from "@/src/lib/googleSignIn";
 import { canUseFirebase, firebaseLoaded, getFirebase, loadFirebase, withFirebase } from "@/src/lib/firebase";
+import { isAllowed, ModerationError } from "@/src/lib/moderation";
 import { parseRecentRounds, RECENT_ROUNDS_KEY } from "@/src/lib/swipe";
 import { sanitizeText } from "@/src/lib/validation";
 
@@ -208,7 +211,7 @@ interface AuthValue {
   /** Signed in AND profile + private doc are loaded. */
   accountReady: boolean;
   accountError: string | null;
-  /** Set when sign-up had to pick a different username than requested. */
+  /** Set when sign-up couldn't use the names chosen (a username just taken, or a name the word filter refuses). */
   usernameNotice: string | null;
   clearUsernameNotice: () => void;
   signIn: (email: string, password: string) => Promise<SignInResult>;
@@ -452,15 +455,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         existing?.name ||
         current.displayName ||
         (current.email ? current.email.split("@")[0] : "Movie fan");
-      const base = { uid: current.uid, email: current.email, displayName: sanitizeText(fallbackName, 40), existing, hasLists: !listsSnap.empty };
+      // The sign-up form checks these same values with the word filter (app/register.tsx).
+      const base = { uid: current.uid, email: current.email, displayName: sanitizeText(fallbackName, LIMITS.displayName), existing, hasLists: !listsSnap.empty };
       const findable = registration ? registration.findable : providerFindable.current;
       if (registration) {
         try {
           await setupAccount(db, { ...base, username: registration.username });
         } catch (error) {
-          if (!(error instanceof UsernameTakenError)) throw error;
+          // The username was taken meanwhile, or the word filter refuses a name
+          // (chosen before the form checked names, or the word list changed
+          // since): set up with names that work rather than never finishing.
+          if (!(error instanceof UsernameTakenError || error instanceof ModerationError)) throw error;
+          const refused = error instanceof ModerationError;
+          const why = {
+            taken: !refused,
+            usernameRefused: refused && !(await isAllowed(registration.username, "name")),
+            displayNameRefused: refused && !(await isAllowed(base.displayName, "talk")),
+          };
           const created = await setupAccountWithGeneratedUsername(db, { ...base, preferredUsername: registration.username });
-          setUsernameNotice(`@${registration.username} was just taken, so you're @${created.username}. You can change it in your profile.`);
+          setUsernameNotice(setupFallbackNotice(registration.username, created, why));
         }
       } else {
         await setupAccountWithGeneratedUsername(db, base);

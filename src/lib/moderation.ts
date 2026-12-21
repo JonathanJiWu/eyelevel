@@ -24,20 +24,25 @@ type Matcher = { hasMatch(input: string): boolean };
 let matchers: Promise<Record<TextKind, Matcher>> | null = null;
 
 function loadMatchers() {
-  matchers ??= import("obscenity").then(({ RegExpMatcher, DataSet, englishDataset, englishRecommendedTransformers }) => {
-    const build = (dataset: { build(): { blacklistedTerms: BlacklistedTerm[]; whitelistedTerms?: string[] } }): Matcher => {
-      const built = dataset.build();
-      return new RegExpMatcher({
-        blacklistedTerms: built.blacklistedTerms,
-        whitelistedTerms: [...(built.whitelistedTerms ?? []), ...WHITELIST],
-        ...englishRecommendedTransformers,
-      });
-    };
-    const slursOnly = new DataSet<{ originalWord: string }>()
-      .addAll(englishDataset)
-      .removePhrasesIf((phrase) => !SLURS.includes(phrase.metadata?.originalWord ?? ""));
-    return { name: build(englishDataset), talk: build(slursOnly) };
-  });
+  matchers ??= import("obscenity")
+    .then(({ RegExpMatcher, DataSet, englishDataset, englishRecommendedTransformers }) => {
+      const build = (dataset: { build(): { blacklistedTerms: BlacklistedTerm[]; whitelistedTerms?: string[] } }): Matcher => {
+        const built = dataset.build();
+        return new RegExpMatcher({
+          blacklistedTerms: built.blacklistedTerms,
+          whitelistedTerms: [...(built.whitelistedTerms ?? []), ...WHITELIST],
+          ...englishRecommendedTransformers,
+        });
+      };
+      const slursOnly = new DataSet<{ originalWord: string }>()
+        .addAll(englishDataset)
+        .removePhrasesIf((phrase) => !SLURS.includes(phrase.metadata?.originalWord ?? ""));
+      return { name: build(englishDataset), talk: build(slursOnly) };
+    })
+    .catch((error: unknown) => {
+      matchers = null; // Try again next time (e.g. after a network error).
+      throw error;
+    });
   return matchers;
 }
 
