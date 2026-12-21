@@ -207,13 +207,18 @@ data layer checks before writing and throws an error the screens already show as
 | Reviews and tags | `logFilm`, `updateLog` (`src/data/diary.ts`) | friends | slurs only |
 | Comments | `addComment` (`src/data/diary.ts`) | friends | slurs only |
 | List names and descriptions | `createList`, `updateList` (`src/data/library.ts`) | friends | slurs only |
-| Display name, username, bio | `setupAccount`, `updateProfile` (`src/data/profile.ts`) | every member | the library's whole English list |
-| A guest's first name in a swipe round | `createRound`, `joinRound` (`src/data/swipes.ts`) | the round | the whole list |
+| Display name and bio | `setupAccount`, `updateProfile` (`src/data/profile.ts`) | every member | slurs only (people's real names) |
+| Username | `setupAccount`, `updateProfile` (`src/data/profile.ts`) | every member | the library's whole English list |
+| A guest's first name in a swipe round | `createRound`, `joinRound` (`src/data/swipes.ts`) | the round | slurs only |
 
 Change from the proposal, which said slurs and strong profanity everywhere: trying the library
 on film talk showed that blocking profanity and sexual words would block titles (Moby Dick, Dick
 Tracy, Bad Ass Mama, Pussycat Dolls) and plot talk (sex, rape, incest, porn). "Slurs only" is the
-library's list narrowed to racial, ethnic, homophobic, transphobic and ableist slurs, leaving out
+library's list narrowed to racial, ethnic, homophobic, transphobic and ableist slurs. Real names
+use it too: the whole list refused 13 of 40 ordinary names in a check (Dick, Dickinson, Hooker,
+Cummings, Slutsky...), so only usernames, which people choose, get the whole list. Social sign-up
+treats a refused generated username like a taken one and falls back to "member" plus four
+digits, and a refused display name to "Film fan". It leaves out
 words with legitimate film uses ("negro", as in I Am Not Your Negro; "dyke", which LGBTQ people
 use about themselves) and phrases like "a chink in the armour" and "Fagin".
 

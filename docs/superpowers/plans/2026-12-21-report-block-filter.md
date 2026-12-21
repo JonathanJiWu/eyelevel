@@ -120,10 +120,11 @@ describe("the word filter", () => {
   - `logFilm` with review "Moby Dick is a slog" saves; with review "f4gg0t" rejects and writes no diary entry.
   - `updateLog` changing the review to "you n1gger" rejects; `getEntry` still has the old review.
   - `createList` named "k1ke films" rejects; "Sex comedies" saves.
-  - `updateProfile` with bio "fuck off" rejects; bio "Charles Dickens fan" saves.
-  - `joinRound` with guest name "cunt" rejects.
+  - `updateProfile` with username "dickhead" rejects; display name "Dick Smith" saves; bio "you n1gger" rejects; bio "fuck yeah, films" saves (Ruling R7).
+  - `joinRound` with guest name "n1gger" rejects; "Dick" saves.
+  - `setupAccountWithGeneratedUsername` with display name "Dick Smith" creates the profile with that display name and a username matching `/^member\d{4}$/`; with display name "you n1gger" it creates the profile with display name "Film fan".
 - [ ] **Step 2: Run:** `npm run test:rules -- -t "the word filter"`. Expected: FAIL.
-- [ ] **Step 3: Implement:** first line of each function, before any read or write: `await assertAllowed([...], "talk" | "name")` with review and tags (talk), comment text (talk), list name and description (talk), display name, username and bio (name), `hostName` / guest `name` (name). Imports are left out (spec: non-goal).
+- [ ] **Step 3: Implement:** first line of each function, before any read or write: `await assertAllowed([...], "talk" | "name")` with review and tags (talk), comment text (talk), list name and description (talk), display name and bio (talk), username (name), `hostName` / guest `name` (talk). `setupAccountWithGeneratedUsername` treats a `ModerationError` on a candidate like `UsernameTakenError`, switches the remaining candidates to the base `member` once the derived base is refused, and uses the display name "Film fan" when the display name itself is refused (Ruling R7). Imports are left out (spec: non-goal).
 - [ ] **Step 4: Run:** `npm run test:rules`. Expected: PASS (the whole suite).
 - [ ] **Step 5: Commit:** `git commit -m "Check text with the word filter before saving it"` (the four data files and the test).
 
