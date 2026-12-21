@@ -695,7 +695,10 @@ service cloud.firestore {
         && request.resource.data.status == 'handled'
         && request.resource.data.handledBy == uid()
         && request.resource.data.handledAt == request.time;
-      allow delete: if signedIn() && (resource.data.reporter == uid() || isEditor());
+      // Deleting an already-removed report is a harmless no-op (the nightly
+      // clean-up may have just deleted it while its reporter deletes their
+      // account).
+      allow delete: if signedIn() && (resource == null || resource.data.reporter == uid() || isEditor());
     }
 
     // ----------------------------------------------------------- swipe together

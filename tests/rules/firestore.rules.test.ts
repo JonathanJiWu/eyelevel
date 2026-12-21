@@ -1768,6 +1768,11 @@ describe("reports", () => {
       await assertSucceeds(deleteDoc(doc(bob, "reports/r1")));
     });
 
+    test("deleting a report that's already gone passes (the nightly clean-up may get there first)", async () => {
+      await seed((db) => deleteDoc(doc(db, "reports/r1")));
+      await assertSucceeds(deleteDoc(doc(userDb("bob"), "reports/r1")));
+    });
+
     test("nobody else reads or deletes a report, its subject included", async () => {
       const carol = userDb("carol");
       await assertFails(getDoc(doc(carol, "reports/r1")));
