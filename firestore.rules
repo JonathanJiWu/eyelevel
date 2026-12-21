@@ -17,6 +17,10 @@ rules_version = '2';
 //    write. While either has blocked the other, two people can't send each
 //    other friend requests or become friends, and a blocked person can't
 //    comment on or like the blocker's diary entries.
+//  * Members can report a comment or a review they can see, or a person. A
+//    report holds a copy of the text, checked against the real content, so
+//    editors read reports without reading anyone's diary. Only editors and
+//    the reporter can read a report.
 //  * Only members who opted in can be found by email address or GitHub
 //    account, and only by someone who already knows it (findBy).
 //  * Editor's Choice lists and the Discover programme are public once
@@ -622,6 +626,76 @@ service cloud.firestore {
         && request.resource.data.publishedAt is timestamp
         && existsAfter(/databases/$(database)/documents/programmeDrafts/$(page));
       allow delete: if isEditor();
+    }
+
+    // ------------------------------------------------------------------ reports
+    // A report of a comment, a review or a person. It holds a full copy of the
+    // reported text, checked here against the real content, so editors can
+    // read what was reported without reading anyone's diary.
+    function reported(d) {
+      return get(path('/databases/' + database + '/documents/' + d.path)).data;
+    }
+
+    // users/{owner}/diary/{entry}/comments/{id}: the subject's comment, with
+    // this text, that the reporter can read (the entry's owner, or a friend
+    // of the owner on an entry shared with friends).
+    function validCommentReport(d) {
+      let parts = d.path.split('/');
+      let comment = reported(d);
+      return str(d.text, 1, 1000)
+        && parts.size() == 6 && parts[0] == 'users' && parts[2] == 'diary' && parts[4] == 'comments'
+        && comment.author == d.subject
+        && comment.text == d.text
+        && (isOwner(parts[1])
+            || (isFriend(parts[1]) && get(diaryEntry(parts[1], parts[3])).data.visibility == 'friends'));
+    }
+
+    // users/{subject}/diary/{entry}: a friend's review, not empty, with this
+    // text, on an entry shared with friends.
+    function validReviewReport(d) {
+      let parts = d.path.split('/');
+      let entry = reported(d);
+      return str(d.text, 1, 6000)
+        && parts.size() == 4 && parts[0] == 'users' && parts[1] == d.subject && parts[2] == 'diary'
+        && isFriend(d.subject)
+        && entry.visibility == 'friends'
+        && entry.review == d.text;
+    }
+
+    // Anyone with a profile (every member can see profiles).
+    function validPersonReport(d) {
+      return d.path == null
+        && d.text == ''
+        && exists(/databases/$(database)/documents/profiles/$(d.subject));
+    }
+
+    // Written once, by the reporter, about someone else.
+    function validReport(d) {
+      return d.keys().hasOnly(['reporter', 'kind', 'subject', 'path', 'text', 'reason', 'note', 'createdAt', 'status'])
+        && d.keys().hasAll(['reporter', 'kind', 'subject', 'path', 'text', 'reason', 'createdAt', 'status'])
+        && d.reporter == uid()
+        && d.subject is string && d.subject != uid()
+        && d.reason in ['spam', 'harassment', 'hate', 'sexual', 'other']
+        && (!('note' in d) || str(d.note, 0, 500))
+        && d.createdAt == request.time
+        && d.status == 'open'
+        && ((d.kind == 'comment' && validCommentReport(d))
+            || (d.kind == 'review' && validReviewReport(d))
+            || (d.kind == 'person' && validPersonReport(d)));
+    }
+
+    // Editors see and delete any report, and mark it handled; reporters see
+    // and delete their own (they go with their account). The nightly clean-up
+    // deletes reports 90 days after they're handled (scripts/cleanup-rounds.js).
+    match /reports/{reportId} {
+      allow read: if signedIn() && (resource.data.reporter == uid() || isEditor());
+      allow create: if signedIn() && validReport(request.resource.data);
+      allow update: if isEditor()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledBy', 'handledAt'])
+        && request.resource.data.status == 'handled'
+        && request.resource.data.handledBy == uid()
+        && request.resource.data.handledAt == request.time;
+      allow delete: if signedIn() && (resource.data.reporter == uid() || isEditor());
     }
 
     // ----------------------------------------------------------- swipe together

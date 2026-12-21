@@ -1575,3 +1575,205 @@ describe("blocking", () => {
     });
   });
 });
+
+describe("reports", () => {
+  const ENTRY = "users/alice/diary/e1";
+  const COMMENT = `${ENTRY}/comments/c1`;
+  const COMMENT_TEXT = "Nobody asked you.";
+  const REVIEW = "Still holds up."; // diaryData's review
+
+  /** A report as reportContent writes it: bob reports carol's comment on alice's entry. */
+  const report = (overrides: DocumentData = {}): DocumentData => ({
+    reporter: "bob",
+    kind: "comment",
+    subject: "carol",
+    path: COMMENT,
+    text: COMMENT_TEXT,
+    reason: "harassment",
+    createdAt: serverTimestamp(),
+    status: "open",
+    ...overrides,
+  });
+  /** bob reports alice's review on that entry. */
+  const reviewReport = (overrides: DocumentData = {}) => report({ kind: "review", subject: "alice", path: ENTRY, text: REVIEW, ...overrides });
+  /** bob reports carol herself. */
+  const personReport = (overrides: DocumentData = {}) => report({ kind: "person", path: null, text: "", ...overrides });
+
+  const send = (who: string, data: DocumentData) => setDoc(doc(collection(userDb(who), "reports")), data);
+  const seedEntry = (overrides: DocumentData = {}) => seedDoc(ENTRY, diaryData({ createdAt: PAST, updatedAt: PAST, ...overrides }));
+
+  beforeEach(async () => {
+    for (const uid of ["alice", "bob", "carol", "dave"]) await seedAccount(uid);
+    // alice, bob and carol are friends of each other; dave knows only carol.
+    await seedFriendship("alice", "bob");
+    await seedFriendship("alice", "carol");
+    await seedFriendship("bob", "carol");
+    await seedFriendship("carol", "dave");
+    await seedEntry();
+    await seedDoc(COMMENT, commentData("carol", "alice", { text: COMMENT_TEXT, createdAt: PAST }));
+  });
+
+  describe("of a comment", () => {
+    test("a friend of the entry's owner reports someone's comment, copying its text", async () => {
+      await assertSucceeds(send("bob", report()));
+    });
+
+    test.each<[string, string, () => DocumentData]>([
+      ["text that differs by one character", "bob", () => report({ text: "Nobody asked you!" })],
+      ["a subject who isn't its author", "bob", () => report({ subject: "alice" })],
+      ["a reporter who isn't a friend of the entry's owner", "dave", () => report({ reporter: "dave" })],
+      ["its own author as the reporter", "carol", () => report({ reporter: "carol" })],
+    ])("rejects %s", async (_label, who, data) => {
+      await assertFails(send(who, data()));
+    });
+
+    test("a deleted comment can't be reported", async () => {
+      await seed((db) => deleteDoc(doc(db, COMMENT)));
+      await assertFails(send("bob", report()));
+    });
+
+    test("once the entry is private, only its owner can report the comments on it", async () => {
+      await seedEntry({ visibility: "private" });
+      await assertFails(send("bob", report()));
+      await assertSucceeds(send("alice", report({ reporter: "alice" })));
+    });
+  });
+
+  describe("of a review", () => {
+    test("a friend reports a review shared with friends, copying its text", async () => {
+      await assertSucceeds(send("bob", reviewReport()));
+    });
+
+    test.each<[string, string, () => DocumentData]>([
+      ["text that differs by one character", "bob", () => reviewReport({ text: "Still holds up!" })],
+      ["a subject who didn't write it", "bob", () => reviewReport({ subject: "carol" })],
+      ["a reporter who isn't the writer's friend", "dave", () => reviewReport({ reporter: "dave" })],
+      ["its own writer as the reporter", "alice", () => reviewReport({ reporter: "alice" })],
+    ])("rejects %s", async (_label, who, data) => {
+      await assertFails(send(who, data()));
+    });
+
+    test("a review on a private entry can't be reported", async () => {
+      await seedEntry({ visibility: "private" });
+      await assertFails(send("bob", reviewReport()));
+    });
+
+    test("an empty review can't be reported", async () => {
+      await seedEntry({ review: "" });
+      await assertFails(send("bob", reviewReport({ text: "" })));
+    });
+  });
+
+  describe("of a person", () => {
+    test("any member reports anyone with a profile, friend or not", async () => {
+      await assertSucceeds(send("bob", personReport()));
+      await assertSucceeds(send("dave", personReport({ reporter: "dave", subject: "alice" })));
+    });
+
+    test.each<[string, () => DocumentData]>([
+      ["about themselves", () => personReport({ subject: "bob" })],
+      ["about someone with no profile", () => personReport({ subject: "nobody" })],
+      ["with a path", () => personReport({ path: "profiles/carol" })],
+      ["with text", () => personReport({ text: "Rude." })],
+    ])("rejects one %s", async (_label, data) => {
+      await assertFails(send("bob", data()));
+    });
+
+    test("a swipe-round guest, with no account, can't report anyone", async () => {
+      const guest = modular(testEnv.authenticatedContext("ana", { firebase: { sign_in_provider: "anonymous" } }));
+      await assertFails(setDoc(doc(collection(guest, "reports")), personReport({ reporter: "ana" })));
+    });
+  });
+
+  test.each<[string, () => DocumentData]>([
+    ["a status other than open", () => report({ status: "handled" })],
+    ["a reason not in the list", () => report({ reason: "boring" })],
+    ["a note over 500 characters", () => report({ note: "x".repeat(501) })],
+    ["an extra key", () => report({ handledBy: "eve" })],
+    ["someone else as the reporter", () => report({ reporter: "alice" })],
+    ["a client-side createdAt", () => report({ createdAt: Timestamp.now() })],
+    ["an unknown kind, on a comment's fields", () => report({ kind: "post" })],
+    ["an unknown kind, on a review's fields", () => reviewReport({ kind: "post" })],
+    ["an unknown kind, on a person's fields", () => personReport({ kind: "post" })],
+  ])("rejects a report with %s", async (_label, data) => {
+    await assertFails(send("bob", data()));
+  });
+
+  test.each(["spam", "harassment", "hate", "sexual", "other"])("accepts the reason %s", async (reason) => {
+    await assertSucceeds(send("bob", report({ reason })));
+  });
+
+  test("accepts a note of up to 500 characters", async () => {
+    await assertSucceeds(send("bob", report({ note: "x".repeat(500) })));
+  });
+
+  describe("reading and handling", () => {
+    const handled = (by: string): DocumentData => ({ status: "handled", handledBy: by, handledAt: serverTimestamp() });
+
+    /** deleteReportedComment: the editor deletes the comment and marks the report handled, in one write. */
+    function deleteReportedComment() {
+      const eve = userDb("eve");
+      const batch = writeBatch(eve);
+      batch.delete(doc(eve, COMMENT));
+      batch.update(doc(eve, "reports/r1"), handled("eve"));
+      return batch.commit();
+    }
+
+    beforeEach(async () => {
+      await seedDoc("editors/eve", { name: "eve" });
+      await seedDoc("reports/r1", report({ createdAt: PAST }));
+    });
+
+    test("an editor lists the open reports, newest first, marks one handled and deletes it", async () => {
+      await seedDoc("reports/r2", report({ createdAt: Timestamp.fromMillis(PAST.toMillis() + 60_000) }));
+      await seedDoc("reports/r0", report({ status: "handled", handledBy: "eve", handledAt: PAST, createdAt: PAST }));
+      const eve = userDb("eve");
+      const open = await assertSucceeds(getDocs(query(collection(eve, "reports"), where("status", "==", "open"), orderBy("createdAt", "desc"), limit(50))));
+      expect(open.docs.map((d) => d.id)).toEqual(["r2", "r1"]);
+      await assertSucceeds(updateDoc(doc(eve, "reports/r1"), handled("eve")));
+      expect(await readAsAdmin("reports/r1")).toMatchObject({ status: "handled", handledBy: "eve", text: COMMENT_TEXT });
+      await assertSucceeds(deleteDoc(doc(eve, "reports/r1")));
+      expect(await readAsAdmin("reports/r1")).toBeUndefined();
+    });
+
+    test.each<[string, () => DocumentData]>([
+      ["someone else as the editor", () => handled("alice")],
+      ["a client-side handledAt", () => ({ ...handled("eve"), handledAt: PAST })],
+      ["the report left open", () => ({ ...handled("eve"), status: "open" })],
+      ["another field changed", () => ({ ...handled("eve"), text: "Edited" })],
+    ])("an editor can't mark a report handled with %s", async (_label, data) => {
+      await assertFails(updateDoc(doc(userDb("eve"), "reports/r1"), data()));
+    });
+
+    test("an editor deletes a reported comment and marks the report handled in one write", async () => {
+      await assertSucceeds(deleteReportedComment());
+      expect(await readAsAdmin(COMMENT)).toBeUndefined();
+      expect(await readAsAdmin("reports/r1")).toMatchObject({ status: "handled", handledBy: "eve" });
+    });
+
+    test("that write still works when the comment's author deleted it first", async () => {
+      await assertSucceeds(deleteDoc(doc(userDb("carol"), COMMENT)));
+      await assertSucceeds(deleteReportedComment());
+      expect(await readAsAdmin("reports/r1")).toMatchObject({ status: "handled", handledBy: "eve" });
+    });
+
+    test("the reporter reads, lists and deletes their own reports, but can't handle them", async () => {
+      const bob = userDb("bob");
+      await assertSucceeds(getDoc(doc(bob, "reports/r1")));
+      const mine = await assertSucceeds(getDocs(query(collection(bob, "reports"), where("reporter", "==", "bob"))));
+      expect(mine.docs.map((d) => d.id)).toEqual(["r1"]);
+      // Not everyone's.
+      await assertFails(getDocs(query(collection(bob, "reports"), where("status", "==", "open"))));
+      await assertFails(updateDoc(doc(bob, "reports/r1"), handled("bob")));
+      await assertSucceeds(deleteDoc(doc(bob, "reports/r1")));
+    });
+
+    test("nobody else reads or deletes a report, its subject included", async () => {
+      const carol = userDb("carol");
+      await assertFails(getDoc(doc(carol, "reports/r1")));
+      await assertFails(getDocs(query(collection(carol, "reports"), where("subject", "==", "carol"))));
+      await assertFails(getDocs(query(collection(carol, "reports"), where("reporter", "==", "bob"))));
+      await assertFails(deleteDoc(doc(carol, "reports/r1")));
+    });
+  });
+});
