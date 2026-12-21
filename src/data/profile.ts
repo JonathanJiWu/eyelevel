@@ -241,13 +241,16 @@ function importedEntryData(entry: LibraryEntry) {
   };
 }
 
+/** The display name a new account gets in place of one the word filter refuses. */
+export const FALLBACK_DISPLAY_NAME = "Film fan";
+
 /** Setup with an auto-generated username, retrying on collisions. */
 export async function setupAccountWithGeneratedUsername(
   db: Firestore,
   input: Omit<SetupInput, "username"> & { preferredUsername?: string },
 ): Promise<Profile> {
   // A display name the filter refuses is replaced, so sign-up still works.
-  const displayName = input.displayName && !(await isAllowed(input.displayName, "talk")) ? "Film fan" : input.displayName;
+  const displayName = input.displayName && !(await isAllowed(input.displayName, "talk")) ? FALLBACK_DISPLAY_NAME : input.displayName;
   let base = usernameFromName(input.preferredUsername || displayName || input.email || "user");
   let lastError: unknown;
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -274,19 +277,17 @@ export interface SetupFallback {
   displayNameRefused?: boolean;
 }
 
-/** What sign-up tells someone whose chosen names it couldn't all use, and what they are instead. */
-export function setupFallbackNotice(requestedUsername: string, created: Pick<Profile, "username" | "displayName">, why: SetupFallback): string {
-  const reason = why.taken
-    ? `@${requestedUsername} was just taken`
-    : why.usernameRefused && why.displayNameRefused
-      ? `@${requestedUsername} and your display name aren't allowed`
-      : why.usernameRefused
-        ? `@${requestedUsername} isn't allowed`
-        : why.displayNameRefused
-          ? "Your display name isn't allowed"
-          : `We couldn't use @${requestedUsername}`;
-  const now = why.displayNameRefused ? `${created.displayName} (@${created.username})` : `@${created.username}`;
-  return `${reason}, so you're ${now}. You can change ${why.usernameRefused && why.displayNameRefused ? "them" : "it"} in your profile.`;
+/**
+ * What sign-up tells someone whose chosen names it couldn't all use: which
+ * changed, why, and what they are now. Null when both were used.
+ */
+export function setupFallbackNotice(requestedUsername: string, created: Pick<Profile, "username" | "displayName">, why: SetupFallback): string | null {
+  const usernameChanged = Boolean(why.usernameRefused || why.taken);
+  const username = why.usernameRefused ? `@${requestedUsername} isn't allowed` : `@${requestedUsername} was just taken`;
+  if (!why.displayNameRefused) return usernameChanged ? `${username}, so you're @${created.username}. You can change it in your profile.` : null;
+  if (!usernameChanged) return `Your display name isn't allowed, so it's ${created.displayName}. You can change it in your profile.`;
+  const reason = why.usernameRefused ? `@${requestedUsername} and your display name aren't allowed` : `Your display name isn't allowed and ${username}`;
+  return `${reason}, so you're ${created.displayName} (@${created.username}). You can change them in your profile.`;
 }
 
 export interface ProfilePatch {

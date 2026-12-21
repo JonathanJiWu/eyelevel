@@ -133,13 +133,15 @@ test.describe("confirming your email address", () => {
     expect(errors).toEqual([]);
   });
 
-  test("an account whose display name the word filter refuses is still set up, as Film fan", async ({ page }) => {
+  test("an account whose display name the word filter refuses keeps its username, and is set up as Film fan", async ({ page }) => {
     const errors = trackErrors(page);
     const user = uniqueUser("early");
+    // Longer than the 14 characters a generated username is cut to.
+    expect(user.username.length).toBeGreaterThanOrEqual(15);
     await registeredBeforeTheCheck(page, user, { displayName: "you n1gger", username: user.username });
+    await expect(page.getByText("Your display name isn't allowed, so it's Film fan. You can change it in your profile.")).toBeVisible();
+    await expect(page.getByTestId("profile-username")).toHaveText(`@${user.username}`);
     await expect(page.getByTestId("profile-name")).toHaveText("Film fan");
-    const username = await page.getByTestId("profile-username").innerText();
-    await expect(page.getByText(`Your display name isn't allowed, so you're Film fan (${username}). You can change it in your profile.`)).toBeVisible();
     expect(errors).toEqual([]);
   });
 

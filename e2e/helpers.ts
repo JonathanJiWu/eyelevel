@@ -1,5 +1,5 @@
 import { test as base, devices, expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { englishDataset, englishRecommendedTransformers, RegExpMatcher } from "obscenity";
+import { uniqueUser, type TestUser } from "./testUsers";
 
 export { expect };
 
@@ -74,30 +74,7 @@ export async function wheel(page: Page, scroller: Locator, dy: number) {
 export const AUTH_EMULATOR = process.env.E2E_AUTH_EMULATOR ?? "http://127.0.0.1:9199";
 export const TMDB = process.env.E2E_TMDB ?? "http://127.0.0.1:4010";
 export const PROJECT = process.env.E2E_PROJECT ?? "demo-eyelevel";
-export const PASSWORD = "movies2024";
-
-/**
- * Usernames are checked against the word filter's whole English list
- * (src/lib/moderation.ts), and the random part sometimes spells a word on it
- * ("ivan_mxxnfckd13331"): that account would never finish setting up. Test
- * users are made from names the whole list allows (display names too, though
- * the app checks those for slurs only).
- */
-let wordList: RegExpMatcher | undefined;
-const onWordList = (text: string) => (wordList ??= new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers })).hasMatch(text);
-
-let counter = 0;
-export function uniqueUser(prefix: string) {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    counter += 1;
-    const stamp = `${Date.now().toString(36)}${counter}${Math.floor(Math.random() * 1000)}`;
-    const username = `${prefix}_${stamp}`.slice(0, 20);
-    const displayName = `${prefix[0].toUpperCase()}${prefix.slice(1)} ${stamp.slice(-4)}`;
-    if (!onWordList(username) && !onWordList(displayName)) return { username, displayName, email: `${username}@example.com`, password: PASSWORD };
-  }
-  throw new Error(`No test username starting "${prefix}_" gets past the word filter.`);
-}
-export type TestUser = ReturnType<typeof uniqueUser>;
+export { PASSWORD, uniqueUser, type TestUser } from "./testUsers";
 
 /** Collect console errors / page errors so tests can assert a clean console. */
 export function trackErrors(page: Page) {

@@ -49,6 +49,7 @@ import { setFindable as saveFindable, syncFindKeys } from "@/src/data/findFriend
 import { sendFriendRequest } from "@/src/data/friends";
 import {
   clearProfileCache,
+  FALLBACK_DISPLAY_NAME,
   setupAccount,
   setupAccountWithGeneratedUsername,
   setupFallbackNotice,
@@ -74,7 +75,7 @@ import { errorCode, friendlyError } from "@/src/lib/errors";
 import { ownFindKeys, type FindKey } from "@/src/lib/findKeys";
 import { googleIdToken, googleSignOut } from "@/src/lib/googleSignIn";
 import { canUseFirebase, firebaseLoaded, getFirebase, loadFirebase, withFirebase } from "@/src/lib/firebase";
-import { isAllowed, ModerationError } from "@/src/lib/moderation";
+import { isAllowed } from "@/src/lib/moderation";
 import { parseRecentRounds, RECENT_ROUNDS_KEY } from "@/src/lib/swipe";
 import { sanitizeText } from "@/src/lib/validation";
 
@@ -459,22 +460,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const base = { uid: current.uid, email: current.email, displayName: sanitizeText(fallbackName, LIMITS.displayName), existing, hasLists: !listsSnap.empty };
       const findable = registration ? registration.findable : providerFindable.current;
       if (registration) {
-        try {
-          await setupAccount(db, { ...base, username: registration.username });
-        } catch (error) {
-          // The username was taken meanwhile, or the word filter refuses a name
-          // (chosen before the form checked names, or the word list changed
-          // since): set up with names that work rather than never finishing.
-          if (!(error instanceof UsernameTakenError || error instanceof ModerationError)) throw error;
-          const refused = error instanceof ModerationError;
-          const why = {
-            taken: !refused,
-            usernameRefused: refused && !(await isAllowed(registration.username, "name")),
-            displayNameRefused: refused && !(await isAllowed(base.displayName, "talk")),
-          };
-          const created = await setupAccountWithGeneratedUsername(db, { ...base, preferredUsername: registration.username });
-          setUsernameNotice(setupFallbackNotice(registration.username, created, why));
+        // A name the word filter refuses (chosen before the form checked names,
+        // or the word list changed since) is replaced, and only that one, so the
+        // account is set up rather than never finishing.
+        const usernameRefused = !(await isAllowed(registration.username, "name"));
+        const displayNameRefused = !(await isAllowed(base.displayName, "talk"));
+        const named = displayNameRefused ? { ...base, displayName: FALLBACK_DISPLAY_NAME } : base;
+        let created: Profile;
+        let taken = false;
+        if (usernameRefused) {
+          created = await setupAccountWithGeneratedUsername(db, { ...named, preferredUsername: registration.username });
+        } else {
+          try {
+            created = await setupAccount(db, { ...named, username: registration.username });
+          } catch (error) {
+            if (!(error instanceof UsernameTakenError)) throw error;
+            taken = true;
+            created = await setupAccountWithGeneratedUsername(db, { ...named, preferredUsername: registration.username });
+          }
         }
+        const notice = setupFallbackNotice(registration.username, created, { taken, usernameRefused, displayNameRefused });
+        if (notice) setUsernameNotice(notice);
       } else {
         await setupAccountWithGeneratedUsername(db, base);
       }
