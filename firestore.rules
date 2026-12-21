@@ -13,9 +13,10 @@ rules_version = '2';
 //    be listed/searched.
 //  * Friend requests / friendships have strict invariants (no self requests,
 //    no duplicates, no unsolicited friendships).
-//  * Two people can't send each other friend requests or become friends
-//    while either has blocked the other (users/{uid}/blocked/{other}), and a
-//    blocked person can't comment on or like the blocker's diary entries.
+//  * A block (users/{uid}/blocked/{other}) ends the friendship in the same
+//    write. While either has blocked the other, two people can't send each
+//    other friend requests or become friends, and a blocked person can't
+//    comment on or like the blocker's diary entries.
 //  * Only members who opted in can be found by email address or GitHub
 //    account, and only by someone who already knows it (findBy).
 //  * Editor's Choice lists and the Discover programme are public once
@@ -325,14 +326,20 @@ service cloud.firestore {
         allow update: if false;
       }
 
-      // The people the owner has blocked (see blocked()). A block is never
-      // changed, only removed.
+      // The people the owner has blocked (see blocked()). The write that
+      // blocks someone also ends the friendship and deletes any friend request
+      // between the two, so a blocked person is never still a friend (deleting
+      // an account takes back its likes on friends' entries, which a block
+      // would refuse). A block is never changed, only removed.
       match /blocked/{otherId} {
         allow read, delete: if isOwner(userId);
         allow create: if isOwner(userId)
           && otherId != userId
           && request.resource.data.keys().hasOnly(['createdAt'])
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          && !existsAfter(/databases/$(database)/documents/friendships/$(pairKey(userId, otherId)))
+          && !existsAfter(/databases/$(database)/documents/friendRequests/$(userId + '_' + otherId))
+          && !existsAfter(/databases/$(database)/documents/friendRequests/$(otherId + '_' + userId));
         allow update: if false;
       }
 

@@ -1451,10 +1451,23 @@ describe("diary comments", () => {
 describe("blocking", () => {
   const BLOCK = "users/alice/blocked/bob"; // alice blocked bob
   const ENTRY = "users/alice/diary/e1";
+  // With rules disabled, so tests can also put it beside a friendship or a request.
   const block = () => seedDoc(BLOCK, { createdAt: PAST });
   const unblock = () => seed((db) => deleteDoc(doc(db, BLOCK)));
+  const blockAlone = () => setDoc(doc(userDb("alice"), BLOCK), { createdAt: serverTimestamp() });
   const sendRequest = (from: string, to: string) =>
     setDoc(doc(userDb(from), "friendRequests", `${from}_${to}`), { from, to, createdAt: serverTimestamp() });
+
+  /** alice's block batch: the block, and the friendship and requests both ways deleted, existing or not. */
+  function blockBatch() {
+    const db = userDb("alice");
+    const batch = writeBatch(db);
+    batch.set(doc(db, BLOCK), { createdAt: serverTimestamp() });
+    batch.delete(doc(db, "friendships/alice_bob"));
+    batch.delete(doc(db, "friendRequests/alice_bob"));
+    batch.delete(doc(db, "friendRequests/bob_alice"));
+    return batch.commit();
+  }
 
   /** The accept batch: `me` creates the friendship and deletes the request `from` sent them. */
   function accept(me: string, from: string) {
@@ -1494,6 +1507,29 @@ describe("blocking", () => {
     await assertFails(setDoc(doc(userDb("alice"), path), data));
   });
 
+  test("while they're friends, a block on its own fails; the block batch ends the friendship", async () => {
+    await seedFriendship("alice", "bob");
+    await assertFails(blockAlone());
+    // Whichever of the two blocks (a friendship's id puts the uids in order).
+    await assertFails(setDoc(doc(userDb("bob"), "users/bob/blocked/alice"), { createdAt: serverTimestamp() }));
+    await assertSucceeds(blockBatch());
+  });
+
+  test.each([
+    ["alice", "bob"],
+    ["bob", "alice"],
+  ])("a pending request from %s to %s stops a block on its own; the block batch deletes it", async (from, to) => {
+    await seedRequest(from, to);
+    await assertFails(blockAlone());
+    await assertSucceeds(blockBatch());
+  });
+
+  test("blocking a stranger succeeds, in the block batch (nothing to delete) or on its own", async () => {
+    await assertSucceeds(blockBatch());
+    await unblock();
+    await assertSucceeds(blockAlone());
+  });
+
   test("neither can send the other a friend request until it's lifted", async () => {
     await block();
     await assertFails(sendRequest("bob", "alice"));
@@ -1502,7 +1538,9 @@ describe("blocking", () => {
     await assertSucceeds(sendRequest("bob", "alice"));
   });
 
-  test("neither can accept a friend request sent before the block", async () => {
+  test("neither can accept a pending friend request", async () => {
+    // A block's own write deletes pending requests, so only the console can
+    // leave one beside a block now; this check stays as a second line.
     await block();
     await seedRequest("bob", "alice");
     await assertFails(accept("alice", "bob"));
@@ -1514,6 +1552,8 @@ describe("blocking", () => {
   });
 
   describe("on the blocker's entries, even while still friends", () => {
+    // A block's own write ends the friendship, so only the console can make
+    // this state now; these checks stay as a second line.
     beforeEach(async () => {
       await seedFriendship("alice", "bob");
       await seedDoc(ENTRY, diaryData({ createdAt: PAST, updatedAt: PAST }));
