@@ -19,7 +19,7 @@ const shared = {
     "\\.woff2$": require.resolve("jest-expo/src/preset/assetFileTransformer.js"),
     "\\.[jt]sx?$": [
       "babel-jest",
-      { caller: { name: "metro", bundler: "metro", platform: "web", isServer: true }, presets: ["babel-preset-expo"] },
+      { caller: { name: "metro", bundler: "metro", platform: "web", isServer: true }, presets: ["babel-preset-expo"], plugins: [require.resolve("./tests/babelDynamicImport.js")] },
     ],
   },
 };

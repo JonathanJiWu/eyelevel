@@ -45,6 +45,7 @@
     "express": "^4.22.3",
     "fflate": "0.8.3",
     "firebase": "^11.10.0",
+    "obscenity": "0.4.6",
     "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
