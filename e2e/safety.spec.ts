@@ -194,6 +194,21 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
     await expect(profile.getByTestId("not-friends-notice")).toBeVisible();
   });
 
+  await test.step("Profile lists blocked people, and Unblock empties the list", async () => {
+    await profile.getByTestId("user-block").click();
+    await bob.page.getByTestId("confirm-dialog-confirm").click();
+    await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
+    await bob.page.goto("/profile");
+    await expect(bob.page.getByTestId("blocked-people")).toContainText("Blocked people · 1");
+    await bob.page.getByTestId("blocked-people").click();
+    const sheet = bob.page.getByTestId("blocked-sheet");
+    await expect(sheet).toContainText(carol.user.displayName);
+    await sheet.getByTestId(`unblock-${carol.user.username}`).click();
+    await expect(toast(bob.page)).toContainText(`Unblocked ${carol.user.displayName}`);
+    await expect(sheet).toHaveCount(0);
+    await expect(bob.page.getByTestId("blocked-people")).toHaveCount(0);
+  });
+
   expect(await reportsBy(bob.user.email)).toEqual([{ kind: "person", reason: "other", note: "Keeps sending me links to a betting site." }]);
   expect(errors).toEqual([]);
   await Promise.all([bob.context.close(), carol.context.close()]);

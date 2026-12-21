@@ -10,6 +10,7 @@ import { FINDABLE_BY, findableNote, findFriendsError } from "@/src/components/so
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button, ExternalLinkButton } from "@/src/components/ui/Button";
+import MaterialIcons from "@/src/components/ui/icons";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
 import { Card, Divider, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
 import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
@@ -26,6 +27,7 @@ import { useLibrary } from "@/src/context/LibraryContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { useTheme, type ThemeMode } from "@/src/context/ThemeContext";
+import { useProfiles } from "@/src/hooks/useProfiles";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { useEditorStatus } from "@/src/hooks/useEditorial";
 import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
@@ -225,6 +227,9 @@ function EditorDeskCard() {
 function PrivacyCard() {
   const { profile, user, userDoc, updateProfile, updatePrivacy, setFindable } = useAuth();
   const { toast } = useFeedback();
+  const { blocked } = useSocial();
+  const { colors } = useTheme();
+  const [listingBlocked, setListingBlocked] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   if (!profile || !user || !userDoc) return null;
   const findable = userDoc.privacy.findable === true;
@@ -303,7 +308,79 @@ function PrivacyCard() {
         onValueChange={(v) => save("ratings", () => updatePrivacy({ ...userDoc.privacy, shareRatings: v }))}
         testID="toggle-share-ratings"
       />
+      {blocked.size > 0 ? (
+        <>
+          <Divider />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setListingBlocked(true)}
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: spacing.sm }}
+            testID="blocked-people"
+          >
+            <AppText variant="label">Blocked people · {blocked.size}</AppText>
+            <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </Pressable>
+        </>
+      ) : null}
+      <BlockedPeopleSheet visible={listingBlocked && blocked.size > 0} onClose={() => setListingBlocked(false)} />
     </Card>
+  );
+}
+
+/** Everyone you've blocked, by name, each with Unblock (which doesn't make you friends again). */
+function BlockedPeopleSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { blocked, unblock } = useSocial();
+  const { toast } = useFeedback();
+  const { colors } = useTheme();
+  const people = useProfiles([...blocked]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const rows = [...blocked]
+    .map((uid) => ({ uid, profile: people[uid] ?? null, loaded: uid in people }))
+    .sort((a, b) => (a.profile?.displayName ?? "~").localeCompare(b.profile?.displayName ?? "~") || a.uid.localeCompare(b.uid));
+
+  const remove = async (uid: string, name: string) => {
+    setBusy(uid);
+    try {
+      await unblock(uid);
+      toast(`Unblocked ${name}`);
+    } catch (e) {
+      toast(friendlyError(e, `We couldn't unblock ${name}. Please try again.`), { type: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Blocked people" testID="blocked-sheet">
+      {rows.map(({ uid, profile, loaded }, i) => {
+        const name = profile?.displayName ?? (loaded ? "Deleted account" : "…");
+        return (
+          <View key={uid}>
+            {i ? <Divider /> : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm }}>
+              <Avatar name={profile?.displayName ?? "?"} color={profile?.avatarColor} size={40} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="label">{name}</AppText>
+                {profile ? (
+                  <AppText variant="caption" color={colors.textMuted}>
+                    @{profile.username}
+                  </AppText>
+                ) : null}
+              </View>
+              <Button
+                title="Unblock"
+                variant="outline"
+                size="sm"
+                loading={busy === uid}
+                disabled={busy !== null}
+                onPress={() => remove(uid, name)}
+                testID={`unblock-${profile?.username ?? uid}`}
+              />
+            </View>
+          </View>
+        );
+      })}
+    </Sheet>
   );
 }
 
