@@ -232,9 +232,10 @@ use about themselves) and phrases like "a chink in the armour" and "Fagin".
 
 ### Contact
 
-`SUPPORT_EMAIL` in `src/lib/links.ts`, empty until the owner chooses an address. When set: a
-Contact section on `/privacy` and `/rules`, and a Contact link in Profile → About. The stores
-need it before submission.
+`SUPPORT_EMAIL` in `src/lib/links.ts`: `jonathanwubrave@gmail.com`, the owner's chosen support
+address. It appears as a Contact section on `/privacy` and `/rules`, and a Contact link in
+Profile → About. The stores need it before submission (Apple's support URL must lead to contact
+details).
 
 ### Privacy page
 

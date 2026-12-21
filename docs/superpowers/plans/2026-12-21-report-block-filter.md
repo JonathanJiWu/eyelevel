@@ -22,7 +22,7 @@
 - Community rules version: `1` (`users/{uid}.rulesAccepted`).
 - Handled reports are deleted 90 days after `handledAt`; open reports are never deleted by the clean-up.
 - New icons only through `npm run fonts` (the icon font is trimmed to icons in use).
-- `SUPPORT_EMAIL` stays `""` until the owner chooses an address; anything that shows it renders nothing while it's empty.
+- `SUPPORT_EMAIL` is `"jonathanwubrave@gmail.com"` (the owner's chosen support address). Anything that shows it still renders nothing if it's ever set to `""`.
 
 ## Review Focus
 
@@ -76,7 +76,8 @@ describe("the word filter", () => {
     expect(await isAllowed(t, "talk")).toBe(false);
   });
   it.each(["Moby Dick", "Dick Tracy", "Bad Ass Mama", "Shithouse", "this film is fucking great", "a harrowing film about rape and incest",
-    "Boogie Nights is about porn", "I Am Not Your Negro", "the Dyke March", "a chink in the armour", "Fagin in Oliver Twist", "Scunthorpe", ""])(
+    "Boogie Nights is about porn", "I Am Not Your Negro", "the Dyke March", "a chink in the armour", "Fagin in Oliver Twist", "Scunthorpe",
+    "what is this film about", ""])(
     "talk: lets film talk through (%s)", async (t) => expect(await isAllowed(t, "talk")).toBe(true));
   it.each(["fuck", "sh1thead", "cunt", "dickhead", "n1gger"])("name: refuses profanity and slurs (%s)", async (t) => {
     expect(await isAllowed(t, "name")).toBe(false);
@@ -229,7 +230,7 @@ describe("the word filter", () => {
   - carol comments on alice's log; bob opens it, taps `comment-report-…`, picks Harassment or bullying, ticks `report-block`, sends: the toast says "Thanks for telling us. We'll take a look."; carol's comment is no longer shown to bob; carol is gone from bob's friends list.
   - bob reports alice's review (`report-review`) as Spam.
   - On carol's profile, bob taps `user-block`, confirms: `user-unblock` shows; tapping it brings back `user-block`, without restoring the friendship.
-  - Reporting a comment carol deleted after bob opened the page shows "We couldn't send this: it may have been deleted." (Review Focus).
+  - With bob's report sheet already open on carol's comment, carol deletes the comment; bob's Send then shows "We couldn't send this: it may have been deleted." (Review Focus; the sheet is opened first because comments update live and the button would otherwise disappear).
   - bob sees no report button on his own comments.
 - [ ] **Step 2: Run:** `npm run test:e2e -- e2e/safety.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Add the `outlined-flag` icon with `npm run fonts`. The sheet uses `Sheet`, `Chip`, `TextField` (500), `ToggleRow` and `Button`. A permission-denied error from `reportContent` shows the Review Focus message. The block confirmation (`useFeedback().confirm`, destructive): title "Block {name}?", message "You'll stop being friends, and they won't be able to send you a request, comment on your logs or like them. You won't see their comments or likes anywhere. They aren't told.", confirm label "Block". Buttons go on other people's comments, on a friend's non-empty review, and in the profile's action row next to `RelationshipActions`.
@@ -278,7 +279,7 @@ describe("the word filter", () => {
 - Test: `tests/rules/data-layer.test.ts`, `e2e/safety.spec.ts`, `e2e/smoke.spec.ts`
 
 **Interfaces:**
-- Produces: in `src/lib/links.ts`, `SUPPORT_EMAIL = ""` and `COMMUNITY_RULES_VERSION = 1`; in `src/data/profile.ts`, `acceptCommunityRules(db: Firestore, uid: string): Promise<void>` and `setupAccount` writing `rulesAccepted: COMMUNITY_RULES_VERSION`; `useRulesAgreement(): { ensureAgreed: () => Promise<boolean> }` (resolves true at once when `users/{uid}.rulesAccepted >= 1`; otherwise opens the agreement sheet, testID `rules-agreement`, button `rules-agree` "Agree and post", and resolves on its answer).
+- Produces: in `src/lib/links.ts`, `SUPPORT_EMAIL = "jonathanwubrave@gmail.com"` and `COMMUNITY_RULES_VERSION = 1`; in `src/data/profile.ts`, `acceptCommunityRules(db: Firestore, uid: string): Promise<void>` and `setupAccount` writing `rulesAccepted: COMMUNITY_RULES_VERSION`; `useRulesAgreement(): { ensureAgreed: () => Promise<boolean> }` (resolves true at once when `users/{uid}.rulesAccepted >= 1`; otherwise opens the agreement sheet, testID `rules-agreement`, button `rules-agree` "Agree and post", and resolves on its answer).
 
 - [ ] **Step 1: Write the failing tests:**
   - data-layer: a new account's `users/{uid}` has `rulesAccepted: 1`; `acceptCommunityRules` sets it on an account without it.
@@ -286,7 +287,7 @@ describe("the word filter", () => {
   - e2e: an account whose `rulesAccepted` was removed (emulator REST PATCH with an `updateMask` and no field) sees `rules-agreement` when posting its first comment; after "Agree and post" the comment posts, and the next comment posts without it.
   - smoke: `/privacy` describes reports (who sees them, the copied text, 90 days after handling) and blocks.
 - [ ] **Step 2: Run:** `npm run test:rules -- -t "account setup" && npm run test:e2e -- e2e/safety.spec.ts e2e/smoke.spec.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** the page (built like `app/privacy.tsx`), the line, the sheet, the gate before posting comments and reviews, and the privacy text. The Contact section and the About link render only when `SUPPORT_EMAIL` isn't empty.
+- [ ] **Step 3: Implement** the page (built like `app/privacy.tsx`), the line, the sheet, the gate before posting comments and reviews, and the privacy text. The Contact section (on `/privacy` and `/rules`) and the About link are `mailto:` links to `SUPPORT_EMAIL`, rendered only when it isn't empty; the e2e smoke test checks `/privacy` links to `mailto:jonathanwubrave@gmail.com`.
 - [ ] **Step 4: Run** the same commands. Expected: PASS.
 - [ ] **Step 5: Commit:** `git commit -m "Community rules: the page, agreeing at sign-up or before posting, privacy text"`
 
