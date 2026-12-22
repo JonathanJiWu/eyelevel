@@ -143,13 +143,13 @@ use `exists()` to check it, so a blocked person can't read it (they aren't told)
 ### Blocking
 
 Block someone (from their profile, or with the report sheet's "Block them too") after a
-confirmation that says what happens. One batch:
+confirmation that says what happens (the report sheet's tick is the confirmation there):
 
-1. creates `users/{me}/blocked/{them}`,
-2. deletes the friendship, if any,
-3. deletes friend requests in both directions,
-4. deletes their comments on my diary entries (the entry owner may delete comments on their
-   entries).
+1. deletes their comments on my diary entries (the entry owner may delete comments on their
+   entries), so a failure here leaves nothing blocked and Block can be tried again;
+2. one batch creates `users/{me}/blocked/{them}`, deletes the friendship, if any, and deletes
+   friend requests in both directions (the rules require all three in the block's write);
+3. deletes any comments of theirs posted in between.
 
 Without the friendship, neither can see the other's diary or lists. My app then hides the
 blocked person everywhere: their comments on any entry (including mutual friends'), their likes
