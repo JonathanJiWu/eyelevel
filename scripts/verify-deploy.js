@@ -4,7 +4,7 @@
  *
  *   npm run verify:deploy -- https://your-domain.example
  *
- * Health and TMDB configuration, pages (Watch together and Editor's Choice included), movie data,
+ * Health and TMDB configuration, pages (Watch together, Editor's Choice and the community rules included), movie data,
  * cinephile filters, where-to-watch availability, Watch together's lookups, security headers, static
  * asset and font caching (and font format), the 404 page, and whether the client bundle carries the
  * Firebase configuration.
@@ -128,8 +128,8 @@ function expect(condition, message) {
     return "CSP, nosniff, referrer policy" + (base.startsWith("https://") ? ", HSTS" : "");
   });
 
-  await check("Pages and routing (movie page, Watch together, Editor's Choice, sign-in, privacy, 404)", async () => {
-    for (const path of ["/movie/27205", "/together", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register", "/privacy"]) {
+  await check("Pages and routing (movie page, Watch together, Editor's Choice, sign-in, privacy, community rules, 404)", async () => {
+    for (const path of ["/movie/27205", "/together", "/editors-choice", "/editors-choice/world-war-ii-in-cinema", "/editor", "/login", "/register", "/privacy", "/rules"]) {
       const response = await get(path);
       expect(response.status === 200, `${path} returned HTTP ${response.status}`);
     }

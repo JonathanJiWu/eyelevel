@@ -143,7 +143,7 @@ describe("the nightly cleanup", () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as unknown as Firestore;
       const batch = writeBatch(db);
-      const report = { kind: "comment", reason: "spam", reporterUid: "ben", reportedUid: "ana", createdAt: Timestamp.fromMillis(now.getTime() - 365 * DAY) };
+      const report = { kind: "comment", reason: "spam", reporter: "ben", subject: "ana", createdAt: Timestamp.fromMillis(now.getTime() - 365 * DAY) };
       const handled = (daysAgo: number) => ({ ...report, status: "handled", handledBy: "ed", handledAt: Timestamp.fromMillis(now.getTime() - daysAgo * DAY) });
       batch.set(doc(db, "reports/old"), handled(91));
       batch.set(doc(db, "reports/recent"), handled(89));

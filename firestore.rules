@@ -65,7 +65,7 @@ service cloud.firestore {
     }
 
     // Whether owner has blocked other. Only the owner can read their blocks;
-    // the rules check them with exists(), so nobody sees that they're blocked.
+    // the rules check them with exists().
     function blocked(owner, other) {
       return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(other));
     }

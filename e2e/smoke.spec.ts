@@ -45,6 +45,12 @@ test("the Profile tab says who made eyelevel and why, with links to the develope
   const contact = about.getByTestId("about-contact");
   await expect(contact).toHaveText(SUPPORT_ADDRESS);
   await expect(contact).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
+  // And the community rules, which app reviewers look for in the app.
+  const rules = about.getByRole("link", { name: "Community rules" });
+  await expect(rules).toHaveAttribute("href", "/rules");
+  await rules.click();
+  await expect(page).toHaveURL(/\/rules$/);
+  await expect(page.getByRole("heading", { name: "Community rules", exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

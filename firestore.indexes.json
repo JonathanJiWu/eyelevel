@@ -93,6 +93,16 @@
       "indexes": []
     },
     {
+      "collectionGroup": "reports",
+      "fieldPath": "text",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "reports",
+      "fieldPath": "note",
+      "indexes": []
+    },
+    {
       "collectionGroup": "users",
       "fieldPath": "watchlist",
       "indexes": []

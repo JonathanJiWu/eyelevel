@@ -695,8 +695,10 @@ function ThemeCard() {
   );
 }
 
-/** Who made eyelevel, and why. */
+/** Who made eyelevel, and why; how to get in touch, and the community rules. */
 function AboutCard() {
+  const router = useRouter();
+  const { colors } = useTheme();
   // Not in the iPhone app: Apple requires tips there to go through its own in-app purchase.
   const tips = Boolean(TIP_URL) && Platform.OS !== "ios";
   return (
@@ -716,6 +718,13 @@ function AboutCard() {
             Questions or problems? Email me at <EmailLink address={SUPPORT_EMAIL} testID="about-contact" />.
           </AppText>
         ) : null}
+        <AppText>
+          The{" "}
+          <TextLink href="/rules" onPress={() => router.push("/rules")} testID="about-rules" style={{ color: colors.primary }}>
+            Community rules
+          </TextLink>{" "}
+          say what isn&apos;t allowed and how to report it.
+        </AppText>
       </View>
       <View style={[styles.buttons, { marginTop: spacing.md }]}>
         {tips ? <ExternalLinkButton url={TIP_URL} title="Buy me a coffee" icon="local-cafe" size="sm" testID="about-coffee" /> : null}
