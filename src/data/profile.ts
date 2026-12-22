@@ -266,6 +266,11 @@ function importedEntryData(entry: LibraryEntry) {
 /** The display name a new account gets in place of one the word filter refuses. */
 export const FALLBACK_DISPLAY_NAME = "Film fan";
 
+/** The username a generated set-up tries first: the preferred one, else one made from the display name or email address. */
+export function generatedUsername(input: { preferredUsername?: string; displayName: string; email: string | null }): string {
+  return usernameFromName(input.preferredUsername || input.displayName || input.email || "user");
+}
+
 /** Setup with an auto-generated username, retrying on collisions. */
 export async function setupAccountWithGeneratedUsername(
   db: Firestore,
@@ -273,7 +278,7 @@ export async function setupAccountWithGeneratedUsername(
 ): Promise<Profile> {
   // A display name the filter refuses is replaced, so sign-up still works.
   const displayName = input.displayName && !(await isAllowed(input.displayName, "talk")) ? FALLBACK_DISPLAY_NAME : input.displayName;
-  let base = usernameFromName(input.preferredUsername || displayName || input.email || "user");
+  let base = generatedUsername({ ...input, displayName });
   let lastError: unknown;
   for (let attempt = 0; attempt < 6; attempt++) {
     const candidate = attempt === 0 ? base : `${base.slice(0, 14)}${Math.floor(1000 + Math.random() * 9000)}`;

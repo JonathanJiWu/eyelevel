@@ -50,6 +50,7 @@ import { sendFriendRequest } from "@/src/data/friends";
 import {
   clearProfileCache,
   FALLBACK_DISPLAY_NAME,
+  generatedUsername,
   setupAccount,
   setupAccountWithGeneratedUsername,
   setupFallbackNotice,
@@ -459,13 +460,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // The sign-up form checks these same values with the word filter (app/register.tsx).
       const base = { uid: current.uid, email: current.email, displayName: sanitizeText(fallbackName, LIMITS.displayName), existing, hasLists: !listsSnap.empty };
       const findable = registration ? registration.findable : providerFindable.current;
+      // A name the word filter refuses (chosen before the form checked names, a
+      // social sign-in's own, or the word list changed since) is replaced, and
+      // only that one, so the account is set up rather than never finishing;
+      // the notice says what changed.
+      const displayNameRefused = !(await isAllowed(base.displayName, "talk"));
+      const named = displayNameRefused ? { ...base, displayName: FALLBACK_DISPLAY_NAME } : base;
       if (registration) {
-        // A name the word filter refuses (chosen before the form checked names,
-        // or the word list changed since) is replaced, and only that one, so the
-        // account is set up rather than never finishing.
         const usernameRefused = !(await isAllowed(registration.username, "name"));
-        const displayNameRefused = !(await isAllowed(base.displayName, "talk"));
-        const named = displayNameRefused ? { ...base, displayName: FALLBACK_DISPLAY_NAME } : base;
         let created: Profile;
         let taken = false;
         if (usernameRefused) {
@@ -482,7 +484,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const notice = setupFallbackNotice(registration.username, created, { taken, usernameRefused, displayNameRefused });
         if (notice) setUsernameNotice(notice);
       } else {
-        await setupAccountWithGeneratedUsername(db, base);
+        // No names chosen on this device (a social sign-in, say): the username
+        // is made from the display name or the email address.
+        const username = generatedUsername(named);
+        const usernameRefused = !(await isAllowed(username, "name"));
+        const created = await setupAccountWithGeneratedUsername(db, named);
+        const notice = setupFallbackNotice(username, created, { usernameRefused, displayNameRefused });
+        if (notice) setUsernameNotice(notice);
       }
       pending.current = null;
       providerFindable.current = undefined;

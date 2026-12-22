@@ -1,8 +1,9 @@
 /**
  * What sign-up says when it sets an account up with other names than the
- * ones chosen on the form (ensureAccount in src/context/AuthContext.tsx).
+ * ones chosen on the form, or than a social sign-in's own (ensureAccount in
+ * src/context/AuthContext.tsx).
  */
-import { setupFallbackNotice } from "@/src/data/profile";
+import { generatedUsername, setupFallbackNotice } from "@/src/data/profile";
 
 describe("the notice after sign-up couldn't use the names chosen", () => {
   it("both names used: no notice", () => {
@@ -31,6 +32,16 @@ describe("the notice after sign-up couldn't use the names chosen", () => {
     expect(setupFallbackNotice("ana", { username: "ana4821", displayName: "Film fan" }, { displayNameRefused: true, taken: true })).toBe(
       "Your display name isn't allowed and @ana was just taken, so you're Film fan (@ana4821). You can change them in your profile.",
     );
+  });
+
+  it("a social sign-in: the username made from its name, which the word filter refuses", () => {
+    const made = generatedUsername({ displayName: "Dick Smith", email: "dick@example.com" });
+    expect(made).toBe("Dick_Smith");
+    expect(setupFallbackNotice(made, { username: "member1234", displayName: "Dick Smith" }, { usernameRefused: true })).toBe(
+      "@Dick_Smith isn't allowed, so you're @member1234. You can change it in your profile.",
+    );
+    // Without a name, it's made from the email address.
+    expect(generatedUsername({ displayName: "", email: "dickhead@example.com" })).toBe("dickhead");
   });
 
   it("both names refused", () => {

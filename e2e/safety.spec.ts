@@ -347,6 +347,10 @@ test("community rules: every way to create an account links to them and the priv
     await page.goto("/register");
     await expect(page.getByTestId("sign-up-agreement")).toHaveCount(1);
     await expectLine(page.getByTestId("sign-up-agreement"));
+    // Right under "Create account", above the other ways in, so it's on screen when the button is tapped.
+    const top = async (testId: string) => (await page.getByTestId(testId).boundingBox())?.y ?? NaN;
+    expect(await top("sign-up-agreement")).toBeGreaterThan(await top("register-submit"));
+    expect(await top("sign-up-agreement")).toBeLessThan(await top("social-sign-in"));
     await page.getByTestId("sign-up-agreement").getByRole("link", { name: "Community rules" }).click();
     await expect(page).toHaveURL(/\/rules$/);
   });

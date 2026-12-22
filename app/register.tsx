@@ -145,6 +145,8 @@ export default function RegisterScreen() {
       />
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
       <Button title="Create account" onPress={submit} loading={busy} disabled={!configured || providerBusy} fullWidth size="lg" testID="register-submit" />
+      {/* Once, for the form and the Google, GitHub and Facebook buttons below; right under the button, so it's on screen when it's tapped. */}
+      <SignUpAgreement />
       <SocialSignIn
         redirect={redirect}
         disabled={busy}
@@ -153,8 +155,6 @@ export default function RegisterScreen() {
         onBusyChange={setProviderBusy}
         onError={(form) => setErrors(form ? { form } : {})}
       />
-      {/* Once, for the form and the Google, GitHub and Facebook buttons above. */}
-      <SignUpAgreement />
       <AppText center variant="muted">
         Already have an account?{" "}
         <Link href={{ pathname: "/login", params: redirect !== "/" ? { redirect } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="login-link">

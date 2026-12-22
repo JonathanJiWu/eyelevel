@@ -323,6 +323,34 @@ test.describe("authentication", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Google sign-in with a name the word filter refuses still makes the account, and says what changed", async ({ browser }) => {
+    const stamp = Date.now().toString(36);
+    /** A first Google sign-in, then Profile (opened in the app: the notice isn't kept over a reload). */
+    const firstSignIn = async (email: string, name: string) => {
+      const { context, page } = await newPage(browser);
+      const errors = trackErrors(page);
+      await page.goto("/login");
+      const popup = await providerWindow(page, "google");
+      await addProviderAccount(popup, email, name);
+      await visible(page.getByTestId("header-profile")).click();
+      return { context, page, errors };
+    };
+
+    // A real name is fine as a display name, but the username made from it isn't allowed.
+    const dick = await firstSignIn(`dick_${stamp}@example.com`, "Dick Smith");
+    await expect(dick.page.getByText(/^@Dick_Smith isn't allowed, so you're @member\d{4}\. You can change it in your profile\.$/)).toBeVisible();
+    await expect(dick.page.getByTestId("profile-username")).toHaveText(/^@member\d{4}$/);
+    await expect(dick.page.getByTestId("profile-name")).toHaveText("Dick Smith");
+    expect(dick.errors).toEqual([]);
+
+    // A display name with a slur becomes Film fan.
+    const rude = await firstSignIn(`rude_${stamp}@example.com`, "you n1gger");
+    await expect(rude.page.getByText("Your display name isn't allowed, so it's Film fan. You can change it in your profile.")).toBeVisible();
+    await expect(rude.page.getByTestId("profile-name")).toHaveText("Film fan");
+    expect(rude.errors).toEqual([]);
+    await Promise.all([dick.context.close(), rude.context.close()]);
+  });
+
   test("GitHub and Facebook sign in too; one whose email already has an account is connected after the usual sign-in", async ({ page }) => {
     const errors = trackErrors(page);
     await useRealProviderRules(page);
