@@ -26,7 +26,7 @@ test("the logo opens Discover from any page and starts it over", async ({ page }
   await expect(visible(page.getByTestId("explore-card"))).toBeVisible();
 
   // From a movie opened from Discover's cards, and from its grid.
-  await visible(page.getByTestId("explore-details")).click();
+  await visible(page.getByTestId("explore-card")).click();
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(visible(page.getByTestId("movie-title"))).toBeVisible();
   await visible(page.getByTestId("header-home")).click();

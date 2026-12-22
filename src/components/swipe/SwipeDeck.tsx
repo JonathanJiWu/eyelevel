@@ -14,7 +14,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { useTheme } from "@/src/context/ThemeContext";
 import { tmdbImage } from "@/src/lib/images";
 import type { RoundFilm } from "@/src/lib/swipe";
-import { addSample, releaseVelocity, swipeOutcome, type DragSample } from "@/src/lib/swipeGesture";
+import { addSample, isTap, releaseVelocity, swipeOutcome, type DragSample } from "@/src/lib/swipeGesture";
 import { formatRuntime } from "@/src/lib/text";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -90,13 +90,15 @@ interface Props {
   /** Whether there's a swipe to take back. */
   canUndo?: boolean;
   labels?: DeckLabels;
-  /** Opens the top film's page (a Details button beside like and pass). */
-  onOpen?: (film: RoundFilm) => void;
+  /** A tap on the card (it becomes a button; not during or after a drag, nor while it flies off). */
+  onTap?: (film: RoundFilm) => void;
+  /** Plays the top film's trailer (a Trailer button beside like and pass). */
+  onTrailer?: (film: RoundFilm) => void;
   /** Starts the deck's test ids ("swipe-card", "swipe-like"…): Discover's deck stays mounted under a round's. */
   testIDPrefix?: string;
 }
 
-type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width" | "onUndo" | "canUndo">;
+type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width" | "onUndo" | "canUndo" | "onTap">;
 
 /** When a touch or mouse event happened, in milliseconds. */
 const stamp = (event: GestureResponderEvent) => event.nativeEvent.timestamp || Date.now();
@@ -110,6 +112,10 @@ class Deck {
   private busy = false;
   /** Whether the finger on the card is dragging it (not while it flies off: a touch then only holds the page still). */
   private dragging = false;
+  /** When the finger or mouse went down on the card, to tell a tap from a press and hold. */
+  private grantedAt = 0;
+  /** The furthest the touch went from where it started, each way: dragged out and back is a drag, not a tap. */
+  private reach = { x: 0, y: 0 };
   /** The drag's latest positions, for how fast it was moving when let go. */
   private samples: DragSample[] = [];
   /** The side the last card left by (1 right, -1 left), so an undo brings it back from there. */
@@ -129,11 +135,14 @@ class Deck {
     onMoveShouldSetPanResponderCapture: (_, g) => this.wants(g),
     onPanResponderGrant: (event, g) => {
       this.dragging = !this.busy;
+      this.grantedAt = stamp(event);
+      this.reach = { x: 0, y: 0 };
       this.samples = addSample([], stamp(event), g.dx);
     },
     onPanResponderMove: (event, g) => {
       if (!this.dragging) return;
       this.samples = addSample(this.samples, stamp(event), g.dx);
+      this.reach = { x: Math.max(this.reach.x, Math.abs(g.dx)), y: Math.max(this.reach.y, Math.abs(g.dy)) };
       this.position.setValue({ x: g.dx, y: g.dy * 0.25 });
     },
     onPanResponderRelease: (event, g) => {
@@ -145,6 +154,7 @@ class Deck {
       const vx = this.samples.length >= 2 ? releaseVelocity(this.samples, stamp(event)) : g.vx;
       const outcome = swipeOutcome(g.dx, vx, this.latest.width);
       if (outcome) this.fling(outcome === "like");
+      else if (isTap(this.reach.x, this.reach.y, stamp(event) - this.grantedAt)) this.tap();
       else this.settle();
     },
     // The card keeps the touch until it's lifted, and the page underneath
@@ -188,6 +198,13 @@ class Deck {
     );
   }
 
+  /** The top card was tapped (or activated with a screen reader or the keyboard): opens its film. */
+  tap() {
+    const { films, index, onTap } = this.latest;
+    const film = films[index];
+    if (film && onTap && !this.busy) onTap(film);
+  }
+
   /** Takes back the last swipe: the card that comes back flies in from the side it left by. */
   undo() {
     const { onUndo, canUndo } = this.latest;
@@ -218,7 +235,8 @@ export function SwipeDeck({
   onUndo,
   canUndo = false,
   labels = ROUND_LABELS,
-  onOpen,
+  onTap,
+  onTrailer,
   testIDPrefix: id = "swipe",
 }: Props) {
   const fine = useFinePointer();
@@ -227,7 +245,7 @@ export function SwipeDeck({
   const current = films[index] ?? null;
 
   useLayoutEffect(() => {
-    deck.update({ films, index, onSwipe, width, onUndo, canUndo });
+    deck.update({ films, index, onSwipe, width, onUndo, canUndo, onTap });
   });
   useLayoutEffect(() => {
     deck.reset();
@@ -264,6 +282,27 @@ export function SwipeDeck({
   const no = position.x.interpolate({ inputRange: [-width * 0.25, 0], outputRange: [1, 0], extrapolate: "clamp" });
   const nextScale = position.x.interpolate({ inputRange: [-width, 0, width], outputRange: [1, 0.95, 1], extrapolate: "clamp" });
 
+  // With a tap handler the card is a button: TalkBack's double-tap ("activate") and, on the web, Enter or Space open the film.
+  const tapProps: object | null = onTap
+    ? {
+        accessible: true,
+        accessibilityRole: "button",
+        accessibilityActions: [{ name: "activate" }],
+        onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
+          if (event.nativeEvent.actionName === "activate") deck.tap();
+        },
+        ...(WEB
+          ? {
+              onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  deck.tap();
+                }
+              },
+            }
+          : null),
+      }
+    : null;
   const behind = films.slice(index + 1, index + 3);
   return (
     <View style={{ alignItems: "center", gap: spacing.lg }} testID={`${id}-deck`}>
@@ -286,7 +325,8 @@ export function SwipeDeck({
               key={current.id}
               {...deck.responder.panHandlers}
               testID={`${id}-card`}
-              accessibilityLabel={cardLabel(current)}
+              accessibilityLabel={onTap ? `${[current.title, current.year ? String(current.year) : null].filter(Boolean).join(", ")}, opens the film` : cardLabel(current)}
+              {...tapProps}
               style={[
                 StyleSheet.absoluteFill,
                 { transform: [{ translateX: position.x }, { translateY: position.y }, { rotate }] },
@@ -316,15 +356,15 @@ export function SwipeDeck({
         ) : null}
         <SwipeButton icon="close" label={labels.pass} tint={colors.danger} onPress={() => deck.fling(false)} disabled={!current} testID={`${id}-pass`} />
         <SwipeButton icon={labels.likeIcon} label={labels.like} tint={colors.success} onPress={() => deck.fling(true)} disabled={!current} testID={`${id}-like`} />
-        {onOpen ? (
+        {onTrailer ? (
           <SwipeButton
-            icon="info-outline"
-            label="Details"
+            icon="play-circle-outline"
+            label="Trailer"
             tint={colors.textMuted}
-            onPress={() => current && onOpen(current)}
+            onPress={() => current && onTrailer(current)}
             disabled={!current}
             small
-            testID={`${id}-details`}
+            testID={`${id}-trailer`}
           />
         ) : onUndo ? (
           // Keeps the like and pass buttons centred under the card.

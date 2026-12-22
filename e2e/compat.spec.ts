@@ -34,7 +34,7 @@ test("works in browsers without the newest built-ins (iPhones on iOS 15, older F
   const first = await top.innerText();
   await visible(ana.page.getByTestId("explore-pass")).click();
   await expect(top).not.toHaveText(first);
-  await visible(ana.page.getByTestId("explore-details")).click();
+  await visible(ana.page.getByTestId("explore-card")).click();
   await expect(ana.page).toHaveURL(/\/movie\/\d+/);
   await ana.page.goBack();
   await expect(ana.page).toHaveURL(/\/$/);
@@ -370,4 +370,45 @@ test("a round between a computer in Japanese and a phone in Arabic, in other tim
   expect(guestErrors).toEqual([]);
   await hostContext.close();
   await guestContext.close();
+});
+
+test("on a phone a tap on the card opens the film, but not one right after a swipe", async ({ browser }) => {
+  test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  const card = onScreen(page, "explore-card");
+  const title = card.getByTestId("explore-card-title");
+  await expect(title).toBeVisible();
+  const cdp = await context.newCDPSession(page);
+  type Point = { x: number; y: number };
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+  const middle = async () => {
+    const box = (await card.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  // A left swipe, then a tap 100 ms after it lifts: the card is flying off, so the tap is nothing.
+  const first = await title.innerText();
+  const { x, y } = await middle();
+  await touch("touchStart", { x, y });
+  for (const dx of [20, 60, 120, 200]) await touch("touchMove", { x: x - dx, y });
+  await touch("touchEnd");
+  await page.waitForTimeout(100);
+  await touch("touchStart", { x, y });
+  await touch("touchEnd");
+  await expect(title.filter({ hasText: new RegExp(`^${escapeRegExp(first)}$`) })).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/$/);
+
+  // A plain tap opens the film.
+  const second = await title.innerText();
+  const at = await middle();
+  await touch("touchStart", at);
+  await touch("touchEnd");
+  await expect(page).toHaveURL(/\/movie\/\d+$/);
+  await expect(onScreen(page, "movie-title")).toHaveText(second);
+  expect(errors).toEqual([]);
+  await context.close();
 });

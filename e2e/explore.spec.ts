@@ -71,11 +71,56 @@ test("Discover opens on swipe cards: right saves to your watchlist, left skips f
   await expect(topTitle(page)).toHaveText(fourth);
   await expect(await watchlistCount(page)).toContainText("2 movies");
 
-  // The Details button opens the film's page.
+  // A tap on the card opens the film's page.
   await visible(page.getByTestId("tab-discover")).click();
-  await visible(page.getByTestId("explore-details")).click();
+  await card(page).click();
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(visible(page.getByTestId("movie-title"))).toHaveText(fourth);
+  expect(errors).toEqual([]);
+});
+
+test("a click on the card opens the film, a short drag and back doesn't, Enter does, and the Trailer button plays its trailer", async ({ page, context }) => {
+  await context.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Player</title>" }));
+  await context.route("https://www.youtube.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>YouTube</title>" }));
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await expect(topTitle(page)).toBeVisible();
+  const title = await topTitle(page).innerText();
+
+  // A drag of 60 px and back is not a tap.
+  const box = (await card(page).boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 6 });
+  await page.mouse.move(x, y, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(HOME);
+  await expect(topTitle(page)).toHaveText(title);
+
+  // The Trailer button opens the layer for the top film, which Close dismisses.
+  await visible(page.getByTestId("explore-trailer")).click();
+  await expect(page.getByTestId("trailer-layer")).toBeVisible();
+  await expect(page.getByTestId("trailer-layer")).toContainText(title);
+  await page.getByTestId("trailer-close").click();
+  await expect(page.getByTestId("trailer-layer")).toHaveCount(0);
+  await expect(page).toHaveURL(HOME);
+
+  // A click on the middle of the card opens the film's page (the top film's id).
+  await card(page).click();
+  await expect(page).toHaveURL(/\/movie\/\d+$/);
+  await expect(visible(page.getByTestId("movie-title"))).toHaveText(title);
+  await page.goBack();
+  await expect(page).toHaveURL(HOME);
+
+  // Enter on the focused card does the same.
+  await expect(topTitle(page)).toHaveText(title);
+  await card(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/movie\/\d+$/);
+  await expect(visible(page.getByTestId("movie-title"))).toHaveText(title);
   expect(errors).toEqual([]);
 });
 

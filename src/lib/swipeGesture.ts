@@ -75,3 +75,13 @@ export function swipeOutcome(dx: number, vx: number, width: number): SwipeOutcom
   const carriedFar = Math.sign(carried) === side && Math.abs(carried) >= width * CARRY_DISTANCE;
   return far || flick || carriedFar ? outcome : null;
 }
+
+/** A tap moves less than this many pixels each way... */
+const TAP_SLOP = 10;
+/** ...and lifts within this many milliseconds. */
+const TAP_MS = 400;
+
+/** Whether a touch that moved `dx`, `dy` pixels and lasted `ms` milliseconds was a tap (not a drag, not a long press). */
+export function isTap(dx: number, dy: number, ms: number): boolean {
+  return Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP && ms < TAP_MS;
+}

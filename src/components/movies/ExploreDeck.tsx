@@ -7,6 +7,7 @@
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { TrailerPlayer, type TrailerFilm } from "@/src/components/trailers/TrailerPlayer";
 import { SwipeDeck, swipeArrowRoom, useFinePointer, type DeckLabels } from "@/src/components/swipe/SwipeDeck";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
@@ -75,6 +76,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
   const { defaultList } = useLibrary();
   const { genreName } = useReferenceData();
   const fine = useFinePointer();
+  const [trailer, setTrailer] = useState<TrailerFilm | null>(null);
   const size = exploreCardSize(width, maxHeight, fine);
 
   const { loaded, isDecided, like, pass } = explore;
@@ -189,7 +191,8 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
         onUndo={onUndo}
         canUndo={explore.canUndo}
         labels={LABELS}
-        onOpen={(film) => onOpen(film.id)}
+        onTap={(film) => onOpen(film.id)}
+        onTrailer={(film) => setTrailer({ id: film.id, title: film.title, year: film.year })}
         testIDPrefix="explore"
       />
     );
@@ -220,6 +223,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
           )
         ) : null}
       </View>
+      <TrailerPlayer film={trailer} onClose={() => setTrailer(null)} />
     </View>
   );
 }

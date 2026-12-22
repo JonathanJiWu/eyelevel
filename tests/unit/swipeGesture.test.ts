@@ -1,4 +1,4 @@
-import { addSample, releaseVelocity, swipeOutcome, type DragSample } from "@/src/lib/swipeGesture";
+import { addSample, isTap, releaseVelocity, swipeOutcome, type DragSample } from "@/src/lib/swipeGesture";
 
 /** A drag from 0 to `to` pixels over `ms` milliseconds, sampled every 16 ms (a 60 Hz screen). */
 function drag(to: number, ms: number): DragSample[] {
@@ -76,5 +76,18 @@ describe("when a let-go card is thrown", () => {
   it("is in proportion to the card: the same drag counts on a small card sooner", () => {
     expect(swipeOutcome(50, 0, 200)).toBe("like");
     expect(swipeOutcome(50, 0, 400)).toBeNull();
+  });
+});
+
+describe("what counts as a tap", () => {
+  it("is a touch that barely moved and lifted quickly", () => {
+    expect(isTap(0, 0, 120)).toBe(true);
+    expect(isTap(9, -9, 399)).toBe(true);
+  });
+
+  it("is not a touch that moved 10 px, or was held 400 ms", () => {
+    expect(isTap(10, 0, 100)).toBe(false);
+    expect(isTap(0, 10, 100)).toBe(false);
+    expect(isTap(3, 3, 400)).toBe(false);
   });
 });
