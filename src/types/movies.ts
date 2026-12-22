@@ -53,6 +53,21 @@ export interface Trailer {
   name: string;
 }
 
+/** One YouTube trailer the server found for a film, best first in a TrailerList. */
+export interface TrailerCandidate {
+  key: string;
+  name: string;
+  type: "Trailer" | "Teaser" | "Clip";
+  official: boolean;
+  language: string | null;
+  publishedAt: string | null;
+  source: "tmdb" | "youtube";
+}
+
+export interface TrailerList {
+  trailers: TrailerCandidate[];
+}
+
 export interface MovieDetails extends MovieSummary {
   tagline: string | null;
   runtime: number | null;

@@ -17,6 +17,8 @@ export const CACHE = {
   list: "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
   details: "public, max-age=600, s-maxage=21600, stale-while-revalidate=86400",
   reference: "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
+  trailersFound: "public, s-maxage=604800, stale-while-revalidate=86400",
+  trailersNone: "public, s-maxage=86400",
   none: "no-store",
 } as const;
 

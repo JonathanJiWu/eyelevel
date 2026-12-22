@@ -770,7 +770,7 @@ function details(m, append) {
     body.keywords = { keywords: m.keyword_ids.map((id) => KEYWORD.get(id)) };
   }
   if (parts.has("videos")) {
-    body.videos = { results: m.id % 2 === 0 ? [{ key: `trailer${m.id}`, site: "YouTube", type: "Trailer", name: "Official Trailer", official: true }] : [] };
+    body.videos = { results: m.id % 2 === 0 ? mockVideos(m) : [] };
   }
   if (parts.has("recommendations")) {
     const recs = recommendationsFor(m, 8);
@@ -804,6 +804,38 @@ function svgImage(file, size) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue},55%,42%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},60%,18%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><text x="50%" y="${kind === "b" ? 55 : 62}%" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="${kind === "b" ? 64 : 40}" font-weight="700" fill="rgba(255,255,255,0.92)">${label.length > 22 ? label.slice(0, 21) + "…" : label}</text><text x="50%" y="${kind === "b" ? 66 : 70}%" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="22" fill="rgba(255,255,255,0.7)">${movie ? movie.year : size}</text></svg>`;
 }
 
+/** TMDB's videos for a film: even ids have an official trailer and a teaser (11-character YouTube keys), odd ids none. */
+function mockVideos(m) {
+  if (m.id % 2 !== 0) return [];
+  const padded = String(m.id).padStart(10, "0");
+  return [
+    { key: `t${padded}`, site: "YouTube", type: "Trailer", name: "Official Trailer", official: true, iso_639_1: "en", published_at: "2024-01-10T00:00:00.000Z" },
+    { key: `s${padded}`, site: "YouTube", type: "Teaser", name: "Teaser", official: false, iso_639_1: "en", published_at: "2023-12-01T00:00:00.000Z" },
+  ];
+}
+
+/** Stand-in for YouTube's search.list: needs key=test-youtube-key (key=quota-exceeded answers 403 like an exhausted quota). */
+function youtubeSearch(url, res) {
+  const key = url.searchParams.get("key");
+  if (key === "quota-exceeded") {
+    return send(res, 403, { error: { code: 403, message: "The request cannot be completed because you have exceeded your quota.", errors: [{ reason: "quotaExceeded", domain: "youtube.quota" }] } });
+  }
+  if (key !== "test-youtube-key") return send(res, 400, { error: { code: 400, message: "API key not valid.", errors: [{ reason: "keyInvalid" }] } });
+  const q = (url.searchParams.get("q") || "").replace(/\s+official trailer$/i, "");
+  const match = /^(.*?)\s+(\d{4})$/.exec(q);
+  const title = match ? match[1] : q;
+  const year = match ? match[2] : "";
+  let hash = 0;
+  for (const ch of q) hash = (hash * 31 + ch.charCodeAt(0)) % 1000000007;
+  const id = (prefix) => `${prefix}${String(hash).padStart(10, "0")}`;
+  return send(res, 200, {
+    items: [
+      { id: { kind: "youtube#video", videoId: id("y") }, snippet: { title: `${title} (${year}) Official Trailer`, channelTitle: "Mock Pictures", publishedAt: `${year || "2024"}-03-01T00:00:00Z` } },
+      { id: { kind: "youtube#video", videoId: id("r") }, snippet: { title: `${title} REACTION`, channelTitle: "Some Fan", publishedAt: `${year || "2024"}-03-02T00:00:00Z` } },
+    ],
+  });
+}
+
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "Content-Type": "application/json;charset=utf-8", ...headers });
   res.end(JSON.stringify(body));
@@ -829,6 +861,7 @@ function handler(req, res) {
     res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" });
     return res.end(svgImage(img[2], img[1]));
   }
+  if (path === "/youtube/v3/search") return youtubeSearch(url, res);
   if (!path.startsWith("/3/")) return send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
 
   stats.total++;
@@ -944,6 +977,12 @@ function handler(req, res) {
     if (url.searchParams.get("external_source") !== "imdb_id" || !imdb) return send(res, 200, empty);
     const movie = BY_ID.get(Number(imdb[1]));
     return send(res, 200, movie ? { ...empty, movie_results: [summary(movie)] } : empty);
+  }
+  const videos = /^\/3\/movie\/(\d+)\/videos$/.exec(path);
+  if (videos) {
+    const movie = BY_ID.get(Number(videos[1]));
+    if (!movie) return send(res, 404, { success: false, status_code: 34, status_message: "The resource you requested could not be found." });
+    return send(res, 200, { id: movie.id, results: mockVideos(movie) });
   }
   const detail = /^\/3\/movie\/(\d+)$/.exec(path);
   if (detail) {

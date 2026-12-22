@@ -115,6 +115,8 @@ async function main() {
     EXPO_DIST_DIR: "dist-e2e",
     TMDB_API_BASE_URL: `http://127.0.0.1:${PORTS.tmdb}/3`,
     TMDB_API_KEY: "test-key",
+    YOUTUBE_API_BASE: `http://127.0.0.1:${PORTS.tmdb}/youtube/v3`,
+    YOUTUBE_API_KEY: "test-youtube-key",
     // E2E drives many requests from one IP; keep the limiter out of the way.
     API_RATE_LIMIT_BURST: "100000",
     API_RATE_LIMIT_PER_SECOND: "100000",
