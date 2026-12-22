@@ -10,6 +10,7 @@ import { HalfStarRating, LikeHeart } from "@/src/components/diary/Stars";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { Poster } from "@/src/components/movies/Poster";
 import { WhereToWatch } from "@/src/components/movies/WhereToWatch";
+import { TrailerPlayer } from "@/src/components/trailers/TrailerPlayer";
 import { AppText } from "@/src/components/ui/AppText";
 import { AvatarStack } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
@@ -78,6 +79,7 @@ export default function MovieScreen() {
   const [error, setError] = useState<{ message: string; notFound: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<"watched" | "rating" | "like" | null>(null);
+  const [trailerOpen, setTrailerOpen] = useState(false);
   const hideBarsOnScroll = useHideBarsOnScroll();
 
   useEffect(() => {
@@ -483,18 +485,8 @@ export default function MovieScreen() {
             </View>
 
             <View style={styles.actions}>
-              {movie.trailer ? (
-                <Button
-                  title="Watch trailer"
-                  icon="play-circle-outline"
-                  variant="secondary"
-                  onPress={() =>
-                    Linking.openURL(
-                      movie.trailer!.site === "YouTube" ? `https://www.youtube.com/watch?v=${movie.trailer!.key}` : `https://vimeo.com/${movie.trailer!.key}`,
-                    )
-                  }
-                />
-              ) : null}
+              {/* Every film: the layer looks the trailer up when pressed (TMDB, then a YouTube search). */}
+              <Button title="Watch trailer" icon="play-circle-outline" variant="secondary" onPress={() => setTrailerOpen(true)} />
               {movie.imdbId ? (
                 <Button title="IMDb" icon="open-in-new" variant="ghost" onPress={() => Linking.openURL(`https://www.imdb.com/title/${movie.imdbId}/`)} />
               ) : null}
@@ -564,6 +556,10 @@ export default function MovieScreen() {
           Movie data and images from TMDB. {TMDB_NOTICE}
         </AppText>
       </Container>
+      <TrailerPlayer
+        film={trailerOpen ? { id: movie.id, title: movie.title, year: movie.year, vimeoKey: movie.trailer?.site === "Vimeo" ? movie.trailer.key : null } : null}
+        onClose={() => setTrailerOpen(false)}
+      />
     </ScrollView>
   );
 }
