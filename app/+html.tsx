@@ -25,6 +25,8 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="theme-color" content="#0E0D0B" />
         {/* The icon for the website on an iPhone's home screen (public/apple-touch-icon.png, from scripts/make-icons.js). */}
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        {/* The browser tab's icon: the artist's 16, 32 and 48 px drawings (public/favicon.ico, from scripts/make-icons.js). */}
+        <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
         {own.title ? null : <title>{SITE_NAME}</title>}
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: baseStyles }} />

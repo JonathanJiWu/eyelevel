@@ -33,7 +33,6 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png",
       "name": "eyelevel",
       "shortName": "eyelevel",
       "description": "Find the film you and your friends all want to watch: match your watchlists, narrow them down, pick one, and discover new films together.",
