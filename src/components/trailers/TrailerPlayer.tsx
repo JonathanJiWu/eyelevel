@@ -4,8 +4,8 @@
  * when none is left, or none was found, it offers YouTube (or Vimeo) outside.
  * Opened by the film page's "Watch trailer" and Discover's trailer button.
  */
-import React, { useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, StyleSheet, View, type ViewInstance } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Modal, Platform, StyleSheet, View, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, ExternalLinkButton, IconButton } from "@/src/components/ui/Button";
@@ -49,6 +49,17 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
   const player = useRef<ViewInstance>(null);
   const current = status === "ready" ? nextTrailer(trailers, failed) : null;
 
+  // In the app the web view plays on in the background (react-native-webview
+  // doesn't pause it), so leaving the app closes the layer. On the web a
+  // trailer stays open in a tab you switch away from, as any video does.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") onClose();
+    });
+    return () => subscription.remove();
+  }, [onClose]);
+
   const skip = (key: string, code: number) => {
     if (!ADVANCE_ERRORS.includes(code)) return;
     setFailed((before) => (before.has(key) ? before : new Set(before).add(key)));
@@ -88,7 +99,7 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
   } else if (!current) {
     panel = (
       <Panel testID="trailer-failed" alert title="This trailer can't play in eyelevel">
-        <ExternalLinkButton url={watchUrl(trailers[0].key)} title="Watch on YouTube" icon="open-in-new" size="sm" testID="trailer-watch-youtube" />
+        <ExternalLinkButton url={watchUrl(trailers[0].key)} onOpen={onClose} title="Watch on YouTube" icon="open-in-new" size="sm" testID="trailer-watch-youtube" />
       </Panel>
     );
   }
@@ -127,7 +138,8 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
         <View style={styles.actions}>
           {current ? (
             <>
-              <ExternalLinkButton url={watchUrl(current.key)} title="Watch on YouTube" icon="open-in-new" variant="secondary" size="sm" testID="trailer-watch-youtube" />
+              {/* Leaving for YouTube closes the layer, or the trailer would play on behind it. */}
+              <ExternalLinkButton url={watchUrl(current.key)} onOpen={onClose} title="Watch on YouTube" icon="open-in-new" variant="secondary" size="sm" testID="trailer-watch-youtube" />
               {canFullscreen ? <Button title="Fullscreen" icon="fullscreen" variant="secondary" size="sm" onPress={fullscreen} testID="trailer-fullscreen" /> : null}
             </>
           ) : null}

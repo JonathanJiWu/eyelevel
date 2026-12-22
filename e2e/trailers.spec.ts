@@ -3,7 +3,7 @@
  * opens it for every film. These check the queue, the layer's states and the
  * player's address, not playback: YouTube's player is stood in for.
  */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test, trackErrors } from "./helpers";
 
 const YOUTUBE = "https://www.youtube-nocookie.com";
@@ -16,12 +16,25 @@ const CANT_EMBED = JSON.stringify({ event: "onError", info: 150 });
 /** What a page tells YouTube's player so that it posts its events (as YouTube's own script does). */
 const LISTENING = JSON.stringify({ event: "listening", id: 1, channel: "widget" });
 
+/**
+ * Stands in for YouTube's player: it remembers the messages it hears and, like
+ * the real one, answers the handshake, but only on hearing its `answerAt`th message.
+ */
+const standInPlayer = (answerAt: number) => `<!doctype html><title>Player</title><script>
+  window.heard = [];
+  addEventListener("message", (e) => {
+    heard.push([e.origin, e.data]);
+    if (heard.length === ${answerAt}) parent.postMessage(JSON.stringify({ event: "initialDelivery", info: {}, id: 1, channel: "widget" }), "*");
+  });
+</script>`;
+
 // No real YouTube: the tests run offline, and in CI the real player would
 // look up the mock's made-up keys and report them missing (error 150). The
-// stand-in remembers the messages it hears.
+// stand-in answers the third handshake, so the tests see the page ask again
+// until it does.
 test.beforeEach(async ({ context }) => {
-  const player = `<!doctype html><title>Player</title><script>window.heard = []; addEventListener("message", (e) => heard.push([e.origin, e.data]));</script>`;
-  await context.route(`${YOUTUBE}/**`, (route) => route.fulfill({ contentType: "text/html", body: player }));
+  await context.route(`${YOUTUBE}/**`, (route) => route.fulfill({ contentType: "text/html", body: standInPlayer(3) }));
+  await context.route("https://www.youtube.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>YouTube</title>" }));
 });
 
 /** The messages the stand-in player for `key` heard, as [origin, data]. */
@@ -49,6 +62,21 @@ async function openTrailer(page: Page) {
   await expect(page.getByTestId("trailer-layer")).toBeVisible();
 }
 
+/** The page told the stand-in player to post its events until it answered (the third time), and then stopped. */
+async function expectHandshake(page: Page, key: string) {
+  const asked: [string, string] = [origin(page), LISTENING];
+  await expect.poll(() => heardByPlayer(page, key)).toEqual([asked, asked, asked]);
+  // Four more beats of the handshake.
+  await page.waitForTimeout(1000);
+  expect(await heardByPlayer(page, key)).toEqual([asked, asked, asked]);
+}
+
+/** Clicks a link that opens in a new tab, and returns the tab. */
+async function newTab(page: Page, link: Locator) {
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+  return tab;
+}
+
 /** A message the page receives as if posted by the player's window (or by another window, or from another site). */
 async function postFromPlayer(page: Page, data: string, { from = YOUTUBE, fromPlayer = true } = {}) {
   await page.evaluate(
@@ -72,8 +100,7 @@ test.describe("Trailers", () => {
     await page.goto(`/movie/${EVEN}`);
     await openTrailer(page);
     await expect(player(page)).toHaveAttribute("src", embedSrc(best, origin(page)));
-    // The page told the player to post its events (YouTube's handshake).
-    await expect.poll(() => heardByPlayer(page, best)).toEqual([[origin(page), LISTENING]]);
+    await expectHandshake(page, best);
     // Focus moves into the layer (to Close, before the player), so Escape reaches it.
     await expect(page.getByTestId("trailer-close")).toBeFocused();
     await page.keyboard.press("Escape");
@@ -81,9 +108,17 @@ test.describe("Trailers", () => {
     // Closing stops the video: the player is gone.
     await expect(anyPlayer(page)).toHaveCount(0);
 
+    // Leaving for YouTube closes the layer too, so the trailer doesn't play on behind the new tab.
     await openTrailer(page);
     await expect(player(page)).toHaveAttribute("src", embedSrc(best, origin(page)));
-    await expect(page.getByTestId("trailer-watch-youtube")).toHaveAttribute("href", `https://www.youtube.com/watch?v=${best}`);
+    const tab = await newTab(page, page.getByTestId("trailer-watch-youtube"));
+    await expect(tab).toHaveURL(`https://www.youtube.com/watch?v=${best}`);
+    await expect(page.getByTestId("trailer-layer")).toHaveCount(0);
+    await expect(anyPlayer(page)).toHaveCount(0);
+    await tab.close();
+
+    await openTrailer(page);
+    await expect(player(page)).toHaveAttribute("src", embedSrc(best, origin(page)));
     await page.getByTestId("trailer-close").click();
     await expect(page.getByTestId("trailer-layer")).toHaveCount(0);
     await expect(anyPlayer(page)).toHaveCount(0);
@@ -131,8 +166,10 @@ test.describe("Trailers", () => {
     const failed = page.getByTestId("trailer-failed");
     await expect(failed).toContainText("This trailer can't play in eyelevel");
     await expect(anyPlayer(page)).toHaveCount(0);
-    // The best one, outside eyelevel.
-    await expect(failed.getByTestId("trailer-watch-youtube")).toHaveAttribute("href", `https://www.youtube.com/watch?v=${keys[0]}`);
+    // The best one, outside eyelevel; the layer closes as it opens.
+    const tab = await newTab(page, failed.getByTestId("trailer-watch-youtube"));
+    await expect(tab).toHaveURL(`https://www.youtube.com/watch?v=${keys[0]}`);
+    await expect(page.getByTestId("trailer-layer")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -191,7 +228,7 @@ test.describe("Trailers", () => {
     expect(response?.status()).toBe(200);
     const frame = page.locator("iframe");
     await expect(frame).toHaveAttribute("src", embedSrc("abcdefghijk", origin(page)));
-    await expect.poll(() => heardByPlayer(page, "abcdefghijk")).toEqual([[origin(page), LISTENING]]);
+    await expectHandshake(page, "abcdefghijk");
 
     // The app reads {kind, code}; only the player's own messages count.
     await page.evaluate((data) => {
@@ -205,5 +242,18 @@ test.describe("Trailers", () => {
 
     await page.goto(`/trailer-embed.html?v=${encodeURIComponent("<script>")}`);
     await expect(frame).toHaveCount(0);
+  });
+
+  test("the app's player page stops asking a player that never answers after 10 s", async ({ context }) => {
+    const page = await context.newPage();
+    // Instead of the usual stand-in: one that never answers.
+    await page.route(`${YOUTUBE}/**`, (route) => route.fulfill({ contentType: "text/html", body: standInPlayer(Infinity) }));
+    await page.clock.install();
+    await page.goto("/trailer-embed.html?v=abcdefghijk");
+    await page.clock.runFor(30_000);
+    // Every 250 ms for 10 s.
+    await expect.poll(async () => (await heardByPlayer(page, "abcdefghijk")).length).toBe(40);
+    await page.waitForTimeout(500);
+    expect(await heardByPlayer(page, "abcdefghijk")).toHaveLength(40);
   });
 });

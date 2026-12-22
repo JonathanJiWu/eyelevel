@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.youtube-nocookie.com; script-src 'sha256-53O4GnOtqJXTd9HE7ZtkH/tC+CRDn9179/bhgCCk0WY='; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.youtube-nocookie.com; script-src 'sha256-q2tBxiH4FbMzDhIQD7IgrIOgUyfHxL3lex5t54lFjO4='; style-src 'unsafe-inline'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Trailer</title>
 <style>
@@ -37,11 +37,24 @@
     return null;
   }
 
+  // The player posts its events once it hears someone is listening. Like
+  // YouTube's own script (and TrailerFrame.tsx), say so until it answers:
+  // every 250 ms, for up to 10 s.
+  var handshake = null;
   frame.addEventListener("load", function () {
-    frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YOUTUBE);
+    var tries = 0;
+    function listening() {
+      if (tries++ < 40) frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YOUTUBE);
+      else clearInterval(handshake);
+    }
+    clearInterval(handshake);
+    listening();
+    handshake = setInterval(listening, 250);
   });
   window.addEventListener("message", function (event) {
     if (event.origin !== YOUTUBE || event.source !== frame.contentWindow) return;
+    // It answered, so it heard.
+    clearInterval(handshake);
     var parsed = parse(event.data);
     if (parsed && window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(parsed));
   });

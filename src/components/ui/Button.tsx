@@ -76,16 +76,24 @@ export function Button({
 
 /**
  * A button that opens a page on another site: on the web a real link that
- * opens in a new tab, and in the apps the phone's browser.
+ * opens in a new tab, and in the apps the phone's browser. `onOpen` runs too,
+ * as it opens (on the web alongside the link).
  */
-export function ExternalLinkButton({ url, ...props }: Omit<ButtonProps, "onPress"> & { url: string }) {
+export function ExternalLinkButton({ url, onOpen, ...props }: Omit<ButtonProps, "onPress"> & { url: string; onOpen?: () => void }) {
   const web = Platform.OS === "web";
   return (
     <Button
       {...props}
       accessibilityRole="link"
       {...(web ? ({ href: url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object) : null)}
-      onPress={web ? undefined : () => void Linking.openURL(url)}
+      onPress={
+        web
+          ? onOpen
+          : () => {
+              void Linking.openURL(url);
+              onOpen?.();
+            }
+      }
     />
   );
 }
