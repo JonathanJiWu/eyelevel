@@ -284,53 +284,106 @@ test("a finger swipe on a phone's touch screen", async ({ browser }) => {
   await host.context.close();
 });
 
-/** Where a locator is once it has stopped moving (the top bars take 220 ms to slide away or back). */
-async function settledBox(locator: Locator) {
+/** What `read` gives once it's there and has stayed the same for 300 ms (a fling has stopped; the top bars take 220 ms to slide away or back). */
+async function settled<T>(read: () => Promise<T | null>): Promise<T> {
   let last = "";
   await expect
     .poll(
       async () => {
-        const now = JSON.stringify(await locator.boundingBox());
-        const still = now === last;
+        const value = await read();
+        const now = JSON.stringify(value);
+        const still = value !== null && now === last;
         last = now;
         return still;
       },
       { intervals: [300] },
     )
     .toBe(true);
-  return JSON.parse(last) as { x: number; y: number; width: number; height: number };
+  return JSON.parse(last) as T;
 }
 
-/**
- * A finger dragged 200 px up from just under Discover's swipe buttons, off the card, scrolls the
- * page. Where the screen is short that spot starts below the fold, so the browser first scrolls the
- * page to it (not a touch), to the line under the buttons.
- */
-async function expectDragUpFromBelowTheButtonsScrolls(page: Page, cdp: CDPSession) {
-  await visible(page.getByTestId(/^explore-(signed-out|note)$/)).scrollIntoViewIfNeeded();
-  const buttons = await settledBox(onScreen(page, "explore-pass"));
-  const from = { x: page.viewportSize()!.width / 2, y: buttons.y + buttons.height + 6 };
-  const under = await page.evaluate(({ x, y }) => {
+/** Where a locator is once it's there and has stopped moving. */
+const settledBox = (locator: Locator) => settled(() => locator.boundingBox());
+
+type Point = { x: number; y: number };
+
+/** What a finger put down at `at` lands on: Discover's swipe card, a button, the lens row, the page (the cards' scroll view). */
+function underFinger(page: Page, at: Point) {
+  return page.evaluate(({ x, y }) => {
     const target = document.elementFromPoint(x, y);
     return {
       onCard: !!target?.closest('[data-testid="explore-card"]'),
       onButton: !!target?.closest('[role="button"]'),
+      inLenses: !!target?.closest('[data-testid="lens-row"]'),
       inPage: !!target?.closest('[data-testid="discover-cards"]'),
     };
-  }, from);
-  expect(under, "the finger must go down on the page under the buttons, off the card").toEqual({ onCard: false, onButton: false, inPage: true });
-  const scroller = onScreen(page, "discover-cards");
-  const scrolled = () => scroller.evaluate((el) => el.scrollTop);
-  const before = await scrolled();
+  }, at);
+}
+
+/** A finger (touch through Chromium's DevTools protocol) put down at `from`, moved `distance` px straight up, and lifted. */
+async function dragUp(cdp: CDPSession, from: Point, distance: number) {
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: from.x, y, id: 1 }] });
   await touch("touchStart", from.y);
-  for (let i = 1; i <= 8; i++) await touch("touchMove", from.y - i * 25);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", from.y - (distance * i) / 8);
   await touch("touchEnd");
-  await expect.poll(scrolled).toBeGreaterThan(before + 50);
 }
 
-test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the card doesn't scroll, and a drag up from below the buttons scrolls the page", async ({ browser }) => {
+/** How far Discover's cards are scrolled. */
+const cardsScrolled = (page: Page) => onScreen(page, "discover-cards").evaluate((el) => el.scrollTop);
+
+/**
+ * Where you land, at the top of the page, a finger dragged up from the lens row (on a lens, off the
+ * card) scrolls the page, and picks no lens. On a short phone the card fills the rest of the screen,
+ * and a touch on the card never scrolls (the card keeps it for swiping): the lenses are then the
+ * place to scroll from.
+ */
+async function expectDragUpFromTheLensesScrolls(page: Page, cdp: CDPSession) {
+  expect(await cardsScrolled(page), "the page is at its top").toBe(0);
+  const lens = await settledBox(onScreen(page, "lenses").locator('[data-testid^="lens-"]').first());
+  const from = { x: lens.x + lens.width / 2, y: lens.y + lens.height / 2 };
+  expect(await underFinger(page, from), "the finger must go down on the lens row, off the card").toMatchObject({ onCard: false, inLenses: true, inPage: true });
+  const url = page.url();
+  // Up toward the top of the screen, not past it.
+  await dragUp(cdp, from, Math.min(150, from.y - 4));
+  await expect.poll(() => cardsScrolled(page)).toBeGreaterThan(50);
+  // A drag isn't a tap.
+  await page.waitForTimeout(300);
+  expect(page.url(), "no lens is picked").toBe(url);
+}
+
+/** Discover's cards back at the top (scrolled there by the browser) once a fling has stopped, with the top bars back. */
+async function backToTheTop(page: Page) {
+  await settled(() => cardsScrolled(page));
+  await onScreen(page, "discover-cards").evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect.poll(() => cardsScrolled(page)).toBe(0);
+  await settledBox(onScreen(page, "explore-pass"));
+}
+
+/**
+ * From the top of the page, a finger dragged 200 px up from just under Discover's swipe buttons,
+ * off the card, scrolls the page. Where the screen is short that spot starts below the fold, so the
+ * browser first scrolls the page to it (not a touch), to the line under the buttons.
+ */
+async function expectDragUpFromBelowTheButtonsScrolls(page: Page, cdp: CDPSession) {
+  // (The front page is short: a drag before this one may have taken it near its end.)
+  await backToTheTop(page);
+  await visible(page.getByTestId(/^explore-(signed-out|note)$/)).scrollIntoViewIfNeeded();
+  const buttons = await settledBox(onScreen(page, "explore-pass"));
+  const from = { x: page.viewportSize()!.width / 2, y: buttons.y + buttons.height + 6 };
+  expect(await underFinger(page, from), "the finger must go down on the page under the buttons, off the card").toMatchObject({
+    onCard: false,
+    onButton: false,
+    inPage: true,
+  });
+  const before = await cardsScrolled(page);
+  await dragUp(cdp, from, 200);
+  await expect.poll(() => cardsScrolled(page)).toBeGreaterThan(before + 50);
+}
+
+test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the card doesn't scroll, and drags up from the lenses or from below the buttons scroll the page", async ({ browser }) => {
   test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
   const { context, page } = await newPhonePage(browser, "Pixel 7");
   const errors = trackErrors(page);
@@ -339,7 +392,6 @@ test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the
   const title = card.getByTestId("explore-card-title");
   await expect(title).toBeVisible();
   const cdp = await context.newCDPSession(page);
-  type Point = { x: number; y: number };
   /** A finger put down on the first point, moved through the others, and lifted. */
   const finger = async (points: Point[]) => {
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
@@ -373,7 +425,9 @@ test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the
   expect(Math.abs((await top()) - startY)).toBeLessThan(2);
   await expect(title).toHaveText(second);
 
-  // Below the buttons, off the card (which runs the screen's width: there is no beside it), the page scrolls as usual.
+  // Off the card (which runs the screen's width: there is no beside it), the page scrolls as usual:
+  // from the lenses above it, where you land, and from below the buttons.
+  await expectDragUpFromTheLensesScrolls(page, cdp);
   await expectDragUpFromBelowTheButtonsScrolls(page, cdp);
   expect(errors).toEqual([]);
   await context.close();
@@ -440,7 +494,7 @@ test("on a phone the poster runs edge to edge, the lenses sit right above it, an
   await context.close();
 });
 
-test("on a short phone (an iPhone SE) the card keeps the screen's width and at least 1.25 times that height, and a drag up from below the buttons scrolls the page", async ({ browser }) => {
+test("on a short phone (an iPhone SE) the card keeps the screen's width and at least 1.25 times that height, and the page still scrolls by touch: from the lenses where you land, and from below the buttons", async ({ browser }) => {
   test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
   const { context, page } = await newPhonePage(browser, "iPhone SE (3rd gen)");
   const errors = trackErrors(page);
@@ -451,7 +505,10 @@ test("on a short phone (an iPhone SE) the card keeps the screen's width and at l
   const box = await settledBox(card);
   expect.soft(box.width, "the card's width").toBeCloseTo(375, 0);
   expect.soft(box.height, "the card's height").toBeGreaterThanOrEqual(box.width * 1.25);
-  await expectDragUpFromBelowTheButtonsScrolls(page, await context.newCDPSession(page));
+  // Where you land the card fills the screen under the lenses, and keeps its touches for swiping.
+  const cdp = await context.newCDPSession(page);
+  await expectDragUpFromTheLensesScrolls(page, cdp);
+  await expectDragUpFromBelowTheButtonsScrolls(page, cdp);
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -503,7 +560,6 @@ test("on a phone a tap on the card opens the film, but not one right after a swi
   const title = card.getByTestId("explore-card-title");
   await expect(title).toBeVisible();
   const cdp = await context.newCDPSession(page);
-  type Point = { x: number; y: number };
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
   const middle = async () => {
