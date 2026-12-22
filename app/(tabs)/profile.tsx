@@ -18,7 +18,7 @@ import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { countDiary, subscribeRecentLogs } from "@/src/data/diary";
-import { isUsernameAvailable, UsernameTakenError } from "@/src/data/profile";
+import { isUsernameAvailable, ProfileModerationError, UsernameTakenError } from "@/src/data/profile";
 import { refs, toActivity } from "@/src/data/refs";
 import { AVATAR_COLORS, LIMITS, type Activity, type DiaryEntry } from "@/src/data/types";
 import { useAuth } from "@/src/context/AuthContext";
@@ -37,6 +37,7 @@ import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
 import { DEVELOPER_LINKS, SUPPORT_EMAIL, TIP_URL } from "@/src/lib/links";
+import { isAllowed, MODERATION_MESSAGE } from "@/src/lib/moderation";
 import { appVersion, findUpdate, offersUpdates } from "@/src/lib/updateCheck";
 import { offerUpdate } from "@/src/components/UpdateNotice";
 import { TMDB_NOTICE, TmdbLogoLink } from "@/src/components/TmdbCredit";
@@ -773,8 +774,8 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
   const [username, setUsername] = useState(profile?.username ?? "");
   const [bio, setBio] = useState(profile?.bio ?? "");
   const [color, setColor] = useState(profile?.avatarColor ?? AVATAR_COLORS[0]);
-  const [errors, setErrors] = useState<{ displayName?: string | null; username?: string | null; form?: string | null }>({});
-  const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken">("idle");
+  const [errors, setErrors] = useState<{ displayName?: string | null; username?: string | null; bio?: string | null; form?: string | null }>({});
+  const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken" | "refused">("idle");
   const [saving, setSaving] = useState(false);
   const debouncedUsername = useDebouncedValue(username.trim(), 400);
 
@@ -785,8 +786,9 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
     }
     let cancelled = false;
     setAvailability("checking");
-    isUsernameAvailable(getFirebase().db, debouncedUsername, user?.uid)
-      .then((ok) => !cancelled && setAvailability(ok ? "available" : "taken"))
+    // The word filter's answer too: a name it refuses is never "available".
+    Promise.all([isUsernameAvailable(getFirebase().db, debouncedUsername, user?.uid), isAllowed(debouncedUsername, "name")])
+      .then(([free, allowed]) => !cancelled && setAvailability(!allowed ? "refused" : free ? "available" : "taken"))
       .catch(() => !cancelled && setAvailability("idle"));
     return () => {
       cancelled = true;
@@ -804,6 +806,7 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
       onClose();
     } catch (e) {
       if (e instanceof UsernameTakenError) setErrors({ username: e.message });
+      else if (e instanceof ProfileModerationError) setErrors(Object.fromEntries(e.fields.map((field) => [field, e.message])));
       else setErrors({ form: e instanceof Error && !("code" in e) ? e.message : friendlyError(e) });
     } finally {
       setSaving(false);
@@ -831,11 +834,11 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
         autoCapitalize="none"
         autoCorrect={false}
         maxLength={LIMITS.username.max}
-        error={errors.username ?? (availability === "taken" ? `@${username.trim()} is already taken.` : null)}
+        error={errors.username ?? (availability === "taken" ? `@${username.trim()} is already taken.` : availability === "refused" ? MODERATION_MESSAGE : null)}
         helper={availability === "checking" ? "Checking availability…" : availability === "available" ? `@${username.trim()} is available` : "Letters, numbers and underscores."}
         testID="profile-username-input"
       />
-      <TextField label="Bio" value={bio} onChangeText={setBio} multiline maxLength={LIMITS.bio} helper={`${bio.length}/${LIMITS.bio}`} testID="profile-bio" />
+      <TextField label="Bio" value={bio} onChangeText={setBio} multiline maxLength={LIMITS.bio} error={errors.bio} helper={`${bio.length}/${LIMITS.bio}`} testID="profile-bio" />
       <AppText variant="label">Avatar color</AppText>
       <View style={styles.colors}>
         {AVATAR_COLORS.map((c) => (

@@ -17,7 +17,10 @@ export class ModerationError extends Error {
 }
 
 const SLURS = ["abeed", "abo", "africoon", "arabush", "boonga", "chingchong", "chink", "fag", "kike", "nigger", "retard", "spastic", "tranny"];
-const WHITELIST = ["chink in the armour", "chink in the armor", "fagin", "dickens", "scunthorpe"];
+// The library's "fag" matches the start of any word and "retard" anywhere, so
+// names (Joe Fagan, Fagerström, Fagundes) and words (pasta e fagioli, flame
+// retardant) that only begin like them are let through.
+const WHITELIST = ["chink in the armour", "chink in the armor", "fagin", "fagan", "fager", "fagund", "fagiol", "retardant", "dickens", "scunthorpe"];
 
 type Matcher = { hasMatch(input: string): boolean };
 

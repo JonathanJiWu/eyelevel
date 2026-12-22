@@ -35,7 +35,7 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<Partial<Record<Field, string | null>>>({});
-  const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken">("idle");
+  const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken" | "refused">("idle");
   const [findable, setFindable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
@@ -53,9 +53,9 @@ export default function RegisterScreen() {
     }
     let cancelled = false;
     setAvailability("checking");
-    loadFirebase()
-      .then(({ db }) => isUsernameAvailable(db, debouncedUsername))
-      .then((ok) => !cancelled && setAvailability(ok ? "available" : "taken"))
+    // The word filter's answer too: a name it refuses is never "available".
+    Promise.all([loadFirebase().then(({ db }) => isUsernameAvailable(db, debouncedUsername)), isAllowed(debouncedUsername, "name")])
+      .then(([free, allowed]) => !cancelled && setAvailability(!allowed ? "refused" : free ? "available" : "taken"))
       .catch(() => !cancelled && setAvailability("idle"));
     return () => {
       cancelled = true;
@@ -120,7 +120,7 @@ export default function RegisterScreen() {
         autoCapitalize="none"
         autoCorrect={false}
         maxLength={LIMITS.username.max}
-        error={errors.username ?? (availability === "taken" ? `@${username.trim()} is already taken.` : null)}
+        error={errors.username ?? (availability === "taken" ? `@${username.trim()} is already taken.` : availability === "refused" ? MODERATION_MESSAGE : null)}
         helper={availability === "checking" ? "Checking availability…" : availability === "available" ? `@${username.trim()} is available` : "Friends can find you by this. Letters, numbers and _."}
         testID="register-username"
       />

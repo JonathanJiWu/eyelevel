@@ -1509,6 +1509,50 @@ describe("the word filter", () => {
     expect(toProfile(await getDoc(refs.profile(alice.db, "alice")))).toMatchObject({ displayName: "Dick Smith", bio: "fuck yeah, films" });
   });
 
+  /**
+   * An account from before the word filter, whose username and display name it
+   * now refuses (social sign-up made usernames from real names). Written as an
+   * admin, since the app refuses both now.
+   */
+  async function signUpBeforeTheFilter(uid: string, names: { username: string; displayName: string }): Promise<Account> {
+    const { db } = await signUp(uid);
+    const usernameLower = names.username.toLowerCase();
+    await asAdmin(async (admin) => {
+      const batch = writeBatch(admin);
+      batch.delete(doc(admin, `usernames/${uid}`));
+      batch.set(doc(admin, `usernames/${usernameLower}`), { uid, createdAt: Timestamp.now() });
+      batch.update(doc(admin, `profiles/${uid}`), { ...names, usernameLower, displayNameLower: names.displayName.toLowerCase() });
+      await batch.commit();
+    });
+    return { uid, db, profile: toProfile(await getDoc(refs.profile(db, uid)))! };
+  }
+
+  test("profile edits: a username or display name from before the filter, which it now refuses, doesn't stop the rest being edited", async () => {
+    const enrique = await signUpBeforeTheFilter("enrique", { username: "dicksmith", displayName: "Kike Hernández" });
+    // The Edit profile form sends every field, changed or not.
+    const names = { username: "dicksmith", displayName: "Kike Hernández" };
+    await updateProfile(enrique.db, enrique.profile, { ...names, bio: "Baseball films, mostly.", avatarColor: AVATAR_COLORS[3] });
+    let profile = toProfile(await getDoc(refs.profile(enrique.db, "enrique")))!;
+    expect(profile).toMatchObject({ ...names, bio: "Baseball films, mostly.", avatarColor: AVATAR_COLORS[3] });
+    // A change of case is the same name.
+    await updateProfile(enrique.db, profile, { ...names, username: "DickSmith" });
+    profile = toProfile(await getDoc(refs.profile(enrique.db, "enrique")))!;
+    expect(profile).toMatchObject({ username: "DickSmith", usernameLower: "dicksmith" });
+    expect(await adminGet("usernames/dicksmith")).toMatchObject({ uid: "enrique" });
+  });
+
+  test("profile edits: changing to a name or bio the filter refuses is still refused, and says which fields", async () => {
+    const enrique = await signUpBeforeTheFilter("enrique", { username: "dicksmith", displayName: "Kike Hernández" });
+    const names = { username: "dicksmith", displayName: "Kike Hernández" };
+    await expect(updateProfile(enrique.db, enrique.profile, { ...names, username: "cockpit" })).rejects.toMatchObject({ name: "ModerationError", fields: ["username"] });
+    await expect(updateProfile(enrique.db, enrique.profile, { ...names, displayName: "you n1gger", bio: "a k1ke" })).rejects.toMatchObject({
+      name: "ModerationError",
+      fields: ["displayName", "bio"],
+    });
+    expect(toProfile(await getDoc(refs.profile(enrique.db, "enrique")))).toMatchObject({ ...names, bio: "" });
+    expect(await adminGet("usernames/cockpit")).toBeUndefined();
+  });
+
   test("joining a round: a slur as guest name is refused, an ordinary name like Dick saves", async () => {
     const alice = await signUp("alice");
     const expiresAt = Timestamp.fromMillis(Date.now() + 3600_000);

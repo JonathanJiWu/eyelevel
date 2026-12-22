@@ -1,10 +1,13 @@
+import type { Locator } from "@playwright/test";
 import {
   addProviderAccount,
   confirmOnPanel,
   expect,
+  FIRESTORE_EMULATOR,
   lookupAccount,
   newPage,
   oobCodes,
+  PROJECT,
   providerWindow,
   register,
   signedOutHeader,
@@ -16,7 +19,47 @@ import {
   uniqueUser,
   useRealProviderRules,
   visible,
+  type TestUser,
 } from "./helpers";
+
+const REWORD = "Please reword this: it includes words eyelevel doesn't allow.";
+
+/** The error under a form field, found from the test id of its input. */
+const fieldMessage = (scope: Locator, testId: string) => scope.getByTestId(testId).locator("xpath=ancestor::div[2]").getByRole("alert");
+
+/**
+ * Gives an account names it could have had from before the word filter, which
+ * it now refuses, as an admin (the app itself refuses them): its username
+ * claim moves to the new name, as the app's own renames do.
+ */
+async function namesFromBeforeTheFilter(user: TestUser, names: { username: string; displayName: string }) {
+  const { localId: uid } = await lookupAccount(user.email);
+  const root = `projects/${PROJECT}/databases/(default)/documents`;
+  const lower = names.username.toLowerCase();
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/${root}:commit`, {
+    method: "POST",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [
+        { update: { name: `${root}/usernames/${lower}`, fields: { uid: { stringValue: uid }, createdAt: { timestampValue: new Date().toISOString() } } } },
+        { delete: `${root}/usernames/${user.username.toLowerCase()}` },
+        {
+          update: {
+            name: `${root}/profiles/${uid}`,
+            fields: {
+              username: { stringValue: names.username },
+              usernameLower: { stringValue: lower },
+              displayName: { stringValue: names.displayName },
+              displayNameLower: { stringValue: names.displayName.toLowerCase() },
+            },
+          },
+          updateMask: { fieldPaths: ["username", "usernameLower", "displayName", "displayNameLower"] },
+        },
+      ],
+    }),
+  });
+  expect(res.ok, await res.text()).toBe(true);
+}
 
 test.describe("authentication", () => {
   test("registration validates input, then creates a persistent session", async ({ page }) => {
@@ -77,7 +120,9 @@ test.describe("authentication", () => {
     // Usernames get the whole word list; display names, people's real names, only slurs.
     await page.getByTestId("register-name").fill("Dick Smith");
     await page.getByTestId("register-username").fill("dickhead");
-    await expect(page.getByText("@dickhead is available")).toBeVisible();
+    // The availability hint asks the filter too, so it never says "@dickhead is available".
+    await expect(page.getByText(message)).toHaveCount(1);
+    await expect(page.getByText("@dickhead is available")).toHaveCount(0);
     await page.getByTestId("register-submit").click();
     await expect(page.getByText(message)).toHaveCount(1);
     await expect(page.getByTestId("register-username")).toHaveValue("dickhead");
@@ -96,6 +141,39 @@ test.describe("authentication", () => {
     await page.getByTestId("register-submit").click();
     await expect(page.getByTestId("confirm-email")).toBeVisible();
     expect((await lookupAccount(user.email)).localId).toBeTruthy();
+  });
+
+  test("someone whose old names the word filter now refuses can still edit their profile; a new name it refuses is pointed out on its field", async ({ page }) => {
+    const errors = trackErrors(page);
+    const user = uniqueUser("enrique");
+    await register(page, user);
+    // Social sign-up made usernames from real names before there was a filter.
+    const old = { username: `dick_${Date.now().toString(36)}`, displayName: "Kike Hernández" };
+    await namesFromBeforeTheFilter(user, old);
+    await page.goto("/profile");
+    await expect(page.getByTestId("profile-username")).toHaveText(`@${old.username}`);
+
+    // The rest of the profile can be edited; the old names stay as they are.
+    await page.getByTestId("edit-profile").click();
+    const sheet = page.getByTestId("edit-profile-sheet");
+    await sheet.getByTestId("profile-bio").fill("Baseball films, mostly.");
+    await sheet.getByTestId("save-profile").click();
+    await expect(toast(page)).toContainText("Profile updated");
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId("profile-name")).toHaveText(old.displayName);
+    await expect(page.getByText("Baseball films, mostly.")).toBeVisible();
+
+    // A new username the filter refuses is pointed out while typing, and a bio on saving, each on its own field.
+    await page.getByTestId("edit-profile").click();
+    await sheet.getByTestId("profile-username-input").fill("cockpit");
+    await expect(fieldMessage(sheet, "profile-username-input")).toHaveText(REWORD);
+    await sheet.getByTestId("profile-username-input").fill(old.username);
+    await expect(fieldMessage(sheet, "profile-username-input")).toHaveCount(0);
+    await sheet.getByTestId("profile-bio").fill("a k1ke");
+    await sheet.getByTestId("save-profile").click();
+    await expect(fieldMessage(sheet, "profile-bio")).toHaveText(REWORD);
+    await expect(sheet.getByText(REWORD)).toHaveCount(1);
+    expect(errors).toEqual([]);
   });
 
   test("duplicate emails and taken usernames are rejected", async ({ browser }) => {

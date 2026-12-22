@@ -6,7 +6,7 @@ import type { DocumentData, Firestore } from "firebase/firestore";
 import { errorCode } from "@/src/lib/errors";
 import { COMMUNITY_RULES_VERSION } from "@/src/lib/links";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
-import { assertAllowed, isAllowed, ModerationError } from "@/src/lib/moderation";
+import { assertAllowed, isAllowed, ModerationError, type TextKind } from "@/src/lib/moderation";
 import { sanitizeMultiline, sanitizeText, usernameFromName, validateUsername } from "@/src/lib/validation";
 import { refs, toProfile } from "./refs";
 import {
@@ -321,28 +321,47 @@ export interface ProfilePatch {
   allowFriendRequests?: boolean;
 }
 
+/** The profile fields the word filter checks. */
+export type ProfileTextField = "displayName" | "username" | "bio";
+
+/** The word filter refuses what a profile edit puts in these fields (the form shows its message on each). */
+export class ProfileModerationError extends ModerationError {
+  constructor(public readonly fields: ProfileTextField[]) {
+    super();
+  }
+}
+
 export async function updateProfile(db: Firestore, current: Profile, patch: ProfilePatch): Promise<void> {
-  await assertAllowed([patch.displayName, patch.bio], "talk");
-  await assertAllowed([patch.username], "name");
+  const displayName = patch.displayName === undefined ? undefined : sanitizeText(patch.displayName, LIMITS.displayName);
+  const bio = patch.bio === undefined ? undefined : sanitizeMultiline(patch.bio, LIMITS.bio);
+  const username = patch.username?.trim();
+  // Only what changes goes through the word filter: a name from before it (or
+  // from before its word list changed) mustn't stop the rest being edited.
+  const checks: [ProfileTextField, string | undefined, TextKind][] = [
+    ["displayName", displayName !== current.displayName ? displayName : undefined, "talk"],
+    ["username", username?.toLowerCase() !== current.usernameLower ? username : undefined, "name"],
+    ["bio", bio !== current.bio ? bio : undefined, "talk"],
+  ];
+  const refused: ProfileTextField[] = [];
+  for (const [field, text, kind] of checks) if (text && !(await isAllowed(text, kind))) refused.push(field);
+  if (refused.length) throw new ProfileModerationError(refused);
   const batch = writeBatch(db);
   const data: DocumentData = { updatedAt: serverTimestamp() };
-  if (patch.displayName !== undefined) {
-    const displayName = sanitizeText(patch.displayName, LIMITS.displayName);
+  if (displayName !== undefined) {
     if (!displayName) throw new Error("Enter a display name.");
     data.displayName = displayName;
     data.displayNameLower = displayName.toLowerCase();
   }
-  if (patch.bio !== undefined) data.bio = sanitizeMultiline(patch.bio, LIMITS.bio);
+  if (bio !== undefined) data.bio = bio;
   if (patch.avatarColor !== undefined) {
     if (!AVATAR_COLORS.includes(patch.avatarColor)) throw new Error("Pick one of the available colors.");
     data.avatarColor = patch.avatarColor;
   }
   if (patch.discoverable !== undefined) data.discoverable = patch.discoverable;
   if (patch.allowFriendRequests !== undefined) data.allowFriendRequests = patch.allowFriendRequests;
-  if (patch.username !== undefined && patch.username.trim() !== current.username) {
-    const error = validateUsername(patch.username);
+  if (username !== undefined && username !== current.username) {
+    const error = validateUsername(username);
     if (error) throw new Error(error);
-    const username = patch.username.trim();
     const lower = username.toLowerCase();
     if (lower !== current.usernameLower) {
       if (!(await isUsernameAvailable(db, username, current.uid))) throw new UsernameTakenError(username);

@@ -9,6 +9,12 @@ describe("the word filter", () => {
     "Boogie Nights is about porn", "I Am Not Your Negro", "the Dyke March", "a chink in the armour", "Fagin in Oliver Twist", "Scunthorpe",
     "what is this film about", ""])(
     "talk: lets film talk through (%s)", async (t) => expect(await isAllowed(t, "talk")).toBe(true));
+  it.each(["Joe Fagan", "Fagerström", "Fagundes", "pasta e fagioli", "flame retardant"])("talk: lets real names and words that start like a slur through (%s)", async (t) => {
+    expect(await isAllowed(t, "talk")).toBe(true);
+  });
+  it.each(["fag", "fags", "you fag", "retard", "retards", "kike", "abo"])("talk: still refuses the slurs themselves (%s)", async (t) => {
+    expect(await isAllowed(t, "talk")).toBe(false);
+  });
   it.each(["fuck", "sh1thead", "cunt", "dickhead", "n1gger"])("name: refuses profanity and slurs (%s)", async (t) => {
     expect(await isAllowed(t, "name")).toBe(false);
   });
