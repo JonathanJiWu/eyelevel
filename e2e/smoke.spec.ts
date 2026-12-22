@@ -71,6 +71,18 @@ test("the privacy page says who sees reports, what they copy and how long they'r
   expect(errors).toEqual([]);
 });
 
+test("the privacy page has a Trailers section: YouTube's privacy-enhanced player, what YouTube receives and what finding a trailer sends", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Trailers", exact: true })).toBeVisible();
+  const trailers = page.getByTestId("privacy-trailers");
+  await expect(trailers).toContainText("YouTube");
+  await expect(trailers).toContainText("privacy-enhanced");
+  await expect(trailers).toContainText("IP address");
+  await expect(trailers).toContainText("only the film’s title and year");
+  expect(errors).toEqual([]);
+});
+
 test("the Profile tab credits TMDB as its terms ask: its logo, linking to TMDB in a new tab, and its notice", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/profile");

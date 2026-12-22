@@ -186,6 +186,7 @@ Until this is set up, the nightly run only leaves a warning saying so (a run you
    | Name | Value | Secret? |
    | --- | --- | --- |
    | `TMDB_API_KEY` | your TMDB v3 key (or set `TMDB_READ_ACCESS_TOKEN` instead) | **yes** — server only |
+   | `YOUTUBE_API_KEY` | optional: finds trailers TMDB doesn't have (see "YouTube key for trailers" below) | **yes** — server only |
    | `EXPO_PUBLIC_FIREBASE_API_KEY` | from the Firebase web app config | no (public) |
    | `EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN` | `eyelevel-2025.firebaseapp.com` | no |
    | `EXPO_PUBLIC_FIREBASE_PROJECT_ID` | `eyelevel-2025` | no |
@@ -198,6 +199,22 @@ Until this is set up, the nightly run only leaves a warning saying so (a run you
    **Shared rate limit (recommended):** Vercel runs many instances of the API function, each with its own per-IP limiter. For one limit across all of them, add a Redis database: *Vercel → Storage → Marketplace → Upstash (Redis)* → connect it to the project (this sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`), or create one at <https://console.upstash.com> and set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Defaults: 300 API requests per minute per IP (`API_RATE_LIMIT_PER_WINDOW`, `API_RATE_LIMIT_WINDOW_SECONDS`). If Redis is unreachable, requests are allowed and a warning is logged.
 4. **Deploy.** Pushing to the production branch (`master`) redeploys automatically; every other branch/PR gets a preview URL.
 5. Add the Vercel domain to Firebase **Authorized domains** (step 1.1.4). Custom domains: *Vercel → Project → Settings → Domains* (HTTPS certificates are automatic).
+
+### YouTube key for trailers (optional)
+
+Trailers play from TMDB's list. For a film where TMDB has none, the server can search YouTube instead, which needs a YouTube Data API key. Without one everything still works from TMDB's trailers alone.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), choose a project (the Firebase project works) and **APIs & Services → Library → YouTube Data API v3 → Enable**.
+2. **APIs & Services → Credentials → Create credentials → API key**, then edit it: **API restrictions → Restrict key → YouTube Data API v3**. Leave **Application restrictions** at **None**: only the server uses this key, and Vercel's server addresses change, so an IP or referrer restriction can't apply.
+3. In Vercel, add `YOUTUBE_API_KEY` for *Production* and *Preview*, then redeploy. It is a server environment variable only: never prefix it with `EXPO_PUBLIC_`, and never commit it.
+
+How it's used (`src/server/trailers.ts`):
+
+- A search runs only when TMDB has no YouTube trailer for the film and the key is set, when someone opens a film's trailer. It costs 100 quota units; the default quota is 10,000 units a day, about 100 searches.
+- A found answer is kept in the server's memory for 6 hours and sent with `Cache-Control: public, s-maxage=604800, stale-while-revalidate=86400`, so it is cached for a week at Vercel's edge. An answer with no trailers is cached for a day (`s-maxage=86400`).
+- A failed search (HTTP 403 when the quota is used up, another error status, or no answer within 8 seconds) is not cached at all (`no-store`): the film shows "No trailer found" for now and the next press tries again, for example after the quota resets.
+- The key is never logged; only the status of a failed search is.
+- `YOUTUBE_API_BASE` (default `https://www.googleapis.com/youtube/v3`) overrides where the search goes; the end-to-end tests point it at a mock.
 
 ## 3. Deploy with Docker / any Node host
 
@@ -254,6 +271,8 @@ Then check by hand what needs a person (and email):
 | --- | --- | --- | --- |
 | `TMDB_API_KEY` / `TMDB_READ_ACCESS_TOKEN` | server runtime | yes (one of) | TMDB credential used by `/api/*` |
 | `TMDB_API_BASE_URL` | server runtime | no | Override TMDB base URL (tests use the mock) |
+| `YOUTUBE_API_KEY` | server runtime | no | YouTube Data API v3 key, restricted to that API, for finding trailers TMDB doesn't have; without it trailers come from TMDB alone (secret, never `EXPO_PUBLIC_`) |
+| `YOUTUBE_API_BASE` | server runtime | no | Override the YouTube API base URL (default `https://www.googleapis.com/youtube/v3`; tests use the mock) |
 | `TMDB_LANGUAGE` | server runtime | no | Default `en-US` |
 | `TMDB_TIMEOUT_MS`, `TMDB_MAX_RETRIES` | server runtime | no | Upstream timeout (8000) / retries (2) |
 | `API_RATE_LIMIT_BURST`, `API_RATE_LIMIT_PER_SECOND` | server runtime | no | Per-IP limiter in each instance (120 burst, 4/s) |

@@ -9,7 +9,7 @@ import { SUPPORT_EMAIL } from "@/src/lib/links";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 21, 2026";
+const UPDATED = "December 22, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -159,6 +159,21 @@ export default function PrivacyScreen() {
         </Item>
       </Section>
 
+      <Section title="Trailers" testID="privacy-trailers">
+        <Item>
+          Trailers play inside eyelevel in YouTube’s privacy-enhanced player. When you play one, YouTube (Google) receives your device’s IP address and
+          may store data under{" "}
+          <Link href="https://policies.google.com/privacy" style={link}>
+            Google’s privacy policy
+          </Link>
+          .
+        </Item>
+        <Item>
+          Finding a trailer sends YouTube only the film’s title and year, from eyelevel’s server and not your device, and only when TMDB has no
+          trailer for the film.
+        </Item>
+      </Section>
+
       <Section title="Services eyelevel uses">
         <Item>
           <B>Google Firebase</B> (Authentication and Cloud Firestore) stores your account and everything above.
@@ -171,6 +186,9 @@ export default function PrivacyScreen() {
         <Item>
           <B>TMDB</B> supplies film information and images, and <B>JustWatch</B> (through TMDB) supplies where-to-watch information. eyelevel’s server
           asks them for films, never with your account details. Posters load straight from TMDB’s image servers.
+        </Item>
+        <Item>
+          <B>YouTube</B> (Google) plays trailers and, for a film TMDB has no trailer for, finds one. See “Trailers” above.
         </Item>
         <Item>
           <B>Google, GitHub and Facebook</B>, only if you choose to sign in with them, and GitHub if you look up the people you follow there.

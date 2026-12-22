@@ -14,7 +14,7 @@ const OFFERED_KEY = "eyelevel.updateOffered";
 /** Whether this app offers updates: the Android app installed from GitHub, not a store's version. */
 export const offersUpdates = updatesOffered(Platform.OS, process.env.EXPO_PUBLIC_DISTRIBUTION);
 
-/** This app's version as built (app.json), e.g. "1.2.1". */
+/** This app's version as built (app.json), e.g. "1.2.2". */
 export const appVersion = (): string | null => parseVersion(Constants.expoConfig?.version);
 
 async function read<T>(key: string): Promise<T | null> {
