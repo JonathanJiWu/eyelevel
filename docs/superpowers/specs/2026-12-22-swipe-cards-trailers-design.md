@@ -28,7 +28,8 @@ film should take one tap. A trailer should play without leaving eyelevel.
      grid switch and Filters. These sit at the top today.
    - The discovery section follows (Swipe together, Editor's Choice, Friends are saving and the
      rest). It scrolls, works and is laid out exactly as before.
-5. **The film page.** Its "Watch trailer" button uses the same player.
+5. **The film page.** Its "Watch trailer" button uses the same player and looks the trailer up the
+   same way, so it shows for every film.
 
 ## Non-goals
 
@@ -191,7 +192,14 @@ A new `TrailerPlayer` in `src/components/trailers/`.
   - The app already allows any screen orientation, so fullscreen can turn sideways.
 - **Closing:** Close, Android's back button or Escape on the website closes the layer. Closing
   stops the video.
-- **Used by** Discover's trailer button and the film page's "Watch trailer" (for YouTube trailers).
+- **Used by** Discover's trailer button and the film page's "Watch trailer".
+- **The film page's "Watch trailer"** shows for every film and looks the trailer up when pressed
+  (TMDB, then the YouTube search), the same as the deck.
+  - When nothing is found and TMDB's details list a Vimeo trailer, the empty state offers
+    "Watch on Vimeo".
+  - My call after the builder check: otherwise a film could have a trailer in the deck but none on
+    its own page. Looking a trailer up whenever a page loads would spend the 100-a-day search
+    quota.
 
 ### The swipe section's layout (Discover, cards view)
 
@@ -219,11 +227,23 @@ Top to bottom, for phones. Bigger screens are noted where they differ.
 5. **The line about what the swipes do** ("Right keeps a film on this device until you sign in.
    Left skips it." and its signed-in versions) shows until this device's first swipe on Discover,
    then goes.
+   - Only that explaining line goes. The messages that follow a swipe stay as they are today:
+     signed out, "1 film kept on this device…" with its Sign in button; signed in, the My lists
+     button.
+   - My call after the builder check: those messages carry information people need, such as their
+     saves being only on this device.
 6. **Search and filters.**
    - The search field, the cards and grid switch and Filters (the row that's at the top today)
      sit here, under the buttons, in the cards view. They don't slide away here.
-   - Typing a search changes the cards, as now. Submitting it scrolls back to the top so the deck
-     is in view.
+   - A search still shows the grid, as today (`docs/FEATURES.md`: "A search always shows the
+     grid"; `e2e/explore.spec.ts` tests it).
+   - So that typing never loses the field, tapping the search field in the cards view switches to
+     the grid at once. The search bar is then back at the top, as the grid has it, with the field
+     focused and the keyboard up.
+   - Filters and the switch work from their new place as they do today.
+   - My call after the builder check: today any search switches to the grid
+     (`showGrid = searching || view === "grid"`). A field inside the cards view would vanish
+     mid-typing when the grid replaced the cards.
 7. **The discovery section** (Swipe together, Editor's Choice, Friends are saving and the rest)
    follows, laid out and working exactly as before.
 
