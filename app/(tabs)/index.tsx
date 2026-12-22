@@ -3,6 +3,8 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { BottomTabNavigationProp } from "expo-router/tabs";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TAB_HEADER_HEIGHT } from "@/src/components/AppChrome";
 import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { EditorsChoiceStrip } from "@/src/components/editorial/EditorsChoiceStrip";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
@@ -74,7 +76,8 @@ export default function DiscoverScreen() {
   const params = useMemo(() => cleanSearchParams(rawParams), [rawParams]);
   const router = useRouter();
   const { colors, hydrated } = useTheme();
-  const { columns, contentWidth, height: windowHeight, isPhone } = useResponsive();
+  const { columns, contentWidth, width: windowWidth, height: windowHeight, isPhone } = useResponsive();
+  const insets = useSafeAreaInsets();
   const curated = useCurated();
   // The editors' published programme sets the heading and the lenses; without
   // one, Discover shows its built-in heading and lenses.
@@ -164,6 +167,14 @@ export default function DiscoverScreen() {
       }),
     [navigation],
   );
+
+  // Over the cards the title bar floats (TabHeader), see-through, and the page
+  // leaves it room at the top; over the grid it keeps its own place.
+  const headerTransparent = view === "cards" && !searching;
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerTransparent });
+  }, [navigation, headerTransparent]);
+  const headerRoom = headerTransparent ? insets.top + TAB_HEADER_HEIGHT : 0;
 
   // Two-way sync with the URL (shareable searches, refresh, back/forward).
   const current = useRef({ query, filters, view });
@@ -346,14 +357,15 @@ export default function DiscoverScreen() {
       </View>
     );
 
-  // The cards: the lenses, the deck as big as the screen allows, and the rest
-  // of the front page under it.
+  // The cards: the lenses right above the deck, as big as the screen allows
+  // (on phones, edge to edge), and the rest of the front page under it.
   const [cardsHeight, setCardsHeight] = useState(0);
   const [aboveDeck, setAboveDeck] = useState(0);
   const cardsViewport = cardsHeight || Math.max(0, windowHeight - 200);
   const cards = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      <View style={{ gap: spacing.md }} onLayout={(e) => setAboveDeck(Math.round(e.nativeEvent.layout.height))}>
+      {/* No heading between them: the lens row shows which lens is on. */}
+      <View onLayout={(e) => setAboveDeck(Math.round(e.nativeEvent.layout.height))}>
         <LensRow
           lenses={lenses}
           loading={lensesLoading || !hydrated}
@@ -361,8 +373,6 @@ export default function DiscoverScreen() {
           onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
           compact
         />
-        {/* Phones keep the room for the card: the lens row shows which lens is on. */}
-        {isPhone ? null : <DiscoverHeading eyebrow={eyebrow} title={title} pending={atHome && !programme.ready} compact />}
       </View>
       <ExploreDeck
         explore={explore}
@@ -370,6 +380,7 @@ export default function DiscoverScreen() {
         movies={movies}
         ready={cardsReady}
         width={contentWidth}
+        bleed={isPhone ? (windowWidth - contentWidth) / 2 : 0}
         // What's left under the lenses, less the gap, the buttons and the line under them.
         maxHeight={cardsViewport - (aboveDeck || 48) - DECK_CHROME}
         filtered={hasActiveCriteria(filters)}
@@ -398,7 +409,11 @@ export default function DiscoverScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <AutoHideBar containerStyle={{ zIndex: 10 }} style={[styles.searchArea, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+      {/* While it's at the top of the cards, the search bar keeps the floating title bar's room above it, and slides away with it. */}
+      <AutoHideBar
+        containerStyle={{ zIndex: 10 }}
+        style={[styles.searchArea, { backgroundColor: colors.background, borderBottomColor: colors.border }, headerRoom ? { paddingTop: spacing.md + headerRoom } : null]}
+      >
         <Container>
           <View style={styles.searchRow}>
             <View style={{ flex: 1 }}>

@@ -5,7 +5,7 @@
  * zones, and the page translation browsers offer. (Real Safari and Firefox
  * engines run the smoke and swipe tests in CI.)
  */
-import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, BrowserContextOptions, CDPSession, Locator, Page } from "@playwright/test";
 import { expect, newPage, patchPage, phoneOptions, test, trackErrors, visible } from "./helpers";
 import { escapeRegExp, joinAsGuest, newPhonePage, onScreen, startRound, swipeAll } from "./swipe-helpers";
 
@@ -284,7 +284,53 @@ test("a finger swipe on a phone's touch screen", async ({ browser }) => {
   await host.context.close();
 });
 
-test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the card doesn't scroll, and beside it the page scrolls", async ({ browser }) => {
+/** Where a locator is once it has stopped moving (the top bars take 220 ms to slide away or back). */
+async function settledBox(locator: Locator) {
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await locator.boundingBox());
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
+  return JSON.parse(last) as { x: number; y: number; width: number; height: number };
+}
+
+/**
+ * A finger dragged 200 px up from just under Discover's swipe buttons, off the card, scrolls the
+ * page. Where the screen is short that spot starts below the fold, so the browser first scrolls the
+ * page to it (not a touch), to the line under the buttons.
+ */
+async function expectDragUpFromBelowTheButtonsScrolls(page: Page, cdp: CDPSession) {
+  await visible(page.getByTestId(/^explore-(signed-out|note)$/)).scrollIntoViewIfNeeded();
+  const buttons = await settledBox(onScreen(page, "explore-pass"));
+  const from = { x: page.viewportSize()!.width / 2, y: buttons.y + buttons.height + 6 };
+  const under = await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y);
+    return {
+      onCard: !!target?.closest('[data-testid="explore-card"]'),
+      onButton: !!target?.closest('[role="button"]'),
+      inPage: !!target?.closest('[data-testid="discover-cards"]'),
+    };
+  }, from);
+  expect(under, "the finger must go down on the page under the buttons, off the card").toEqual({ onCard: false, onButton: false, inPage: true });
+  const scroller = onScreen(page, "discover-cards");
+  const scrolled = () => scroller.evaluate((el) => el.scrollTop);
+  const before = await scrolled();
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: from.x, y, id: 1 }] });
+  await touch("touchStart", from.y);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", from.y - i * 25);
+  await touch("touchEnd");
+  await expect.poll(scrolled).toBeGreaterThan(before + 50);
+}
+
+test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the card doesn't scroll, and a drag up from below the buttons scrolls the page", async ({ browser }) => {
   test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
   const { context, page } = await newPhonePage(browser, "Pixel 7");
   const errors = trackErrors(page);
@@ -327,9 +373,85 @@ test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the
   expect(Math.abs((await top()) - startY)).toBeLessThan(2);
   await expect(title).toHaveText(second);
 
-  // Beside the card, on the buttons under it, the page scrolls as usual.
-  await finger(up(await middle(onScreen(page, "explore-pass"))));
-  await expect.poll(top).toBeLessThan(startY - 50);
+  // Below the buttons, off the card (which runs the screen's width: there is no beside it), the page scrolls as usual.
+  await expectDragUpFromBelowTheButtonsScrolls(page, cdp);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+/** The opacity of a computed CSS colour: "rgb(…)" is opaque, "rgba(…, a)" is `a`. */
+function alpha(color: string) {
+  const parts = /^rgba?\(([^)]*)\)$/.exec(color)?.[1].split(/[\s,/]+/).filter(Boolean);
+  if (!parts || parts.length < 3) throw new Error(`Not a colour: ${color}`);
+  return parts.length > 3 ? Number(parts[3]) : 1;
+}
+
+test("on a phone the poster runs edge to edge, the lenses sit right above it, and the title bar floats over the page, see-through", async ({ browser }) => {
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  const card = onScreen(page, "explore-card");
+  await expect(card.getByTestId("explore-card-title")).toBeVisible();
+  const lenses = onScreen(page, "lens-row");
+  await expect(lenses).toBeVisible();
+  const banner = visible(page.getByRole("banner"));
+  const width = page.viewportSize()!.width;
+
+  // At the top of the page, once the lenses and the deck have measured their room. (Soft: a layout
+  // that's off says everything that's off.)
+  const cardBox = await settledBox(card);
+  const lensBox = (await lenses.boundingBox())!;
+  const bannerBox = (await banner.boundingBox())!;
+  const searchBox = (await onScreen(page, "search-input").boundingBox())!;
+  // The card runs the screen's width, side to side, with no arrows beside it.
+  expect.soft(cardBox.x, "the card's left edge").toBeCloseTo(0, 0);
+  expect.soft(cardBox.x + cardBox.width, "the card's right edge").toBeCloseTo(width, 0);
+  await expect.soft(page.getByTestId("explore-arrow-left")).toHaveCount(0);
+  await expect.soft(page.getByTestId("explore-arrow-right")).toHaveCount(0);
+  // The lenses sit right above it.
+  const gap = cardBox.y - (lensBox.y + lensBox.height);
+  expect.soft(gap, "from the lenses to the card").toBeGreaterThanOrEqual(0);
+  expect.soft(gap, "from the lenses to the card").toBeLessThanOrEqual(16);
+  // The title bar floats over the page, on the theme's background let through, blurred...
+  const bar = await banner.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { position: style.position, background: style.backgroundColor, backdrop: style.backdropFilter };
+  });
+  expect.soft(["absolute", "fixed"], "the title bar's position").toContain(bar.position);
+  expect.soft(alpha(bar.background), "the title bar's opacity").toBeLessThan(1);
+  expect.soft(alpha(bar.background), "the title bar's opacity").toBeGreaterThanOrEqual(0.7);
+  expect.soft(bar.backdrop, "behind the title bar").toContain("blur");
+  // ...and nothing starts under it.
+  expect.soft(lensBox.y, "the lenses' top").toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1);
+  expect.soft(searchBox.y, "the search field's top").toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1);
+
+  // It still slides away while the page scrolls down, and comes back on the way up.
+  const header = visible(page.getByTestId("theme-toggle"));
+  await expect(header).toBeInViewport();
+  await page.mouse.move(width / 2, (await lenses.boundingBox())!.y + 10);
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(100);
+  }
+  await expect(header).not.toBeInViewport();
+  await page.mouse.wheel(0, -100);
+  await expect(header).toBeInViewport();
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("on a short phone (an iPhone SE) the card keeps the screen's width and at least 1.25 times that height, and a drag up from below the buttons scrolls the page", async ({ browser }) => {
+  test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
+  const { context, page } = await newPhonePage(browser, "iPhone SE (3rd gen)");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  expect(page.viewportSize()).toEqual({ width: 375, height: 667 });
+  const card = onScreen(page, "explore-card");
+  await expect(card.getByTestId("explore-card-title")).toBeVisible();
+  const box = await settledBox(card);
+  expect.soft(box.width, "the card's width").toBeCloseTo(375, 0);
+  expect.soft(box.height, "the card's height").toBeGreaterThanOrEqual(box.width * 1.25);
+  await expectDragUpFromBelowTheButtonsScrolls(page, await context.newCDPSession(page));
   expect(errors).toEqual([]);
   await context.close();
 });

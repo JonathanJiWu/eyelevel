@@ -82,6 +82,8 @@ interface Props {
   showKeys?: boolean;
   /** Small arrows beside the card, to click (left: pass, right: like). */
   arrows?: boolean;
+  /** The card runs the screen's width, edge to edge (Discover on phones): square corners, and no room for the arrows. */
+  fullBleed?: boolean;
   /**
    * Takes back the last swipe (the deck shows an Undo button, and Ctrl+Z or ⌘Z
    * does it on a computer). False if that doesn't bring a card back on top.
@@ -234,7 +236,8 @@ export function SwipeDeck({
   width,
   height,
   showKeys = false,
-  arrows = false,
+  arrows: withArrows = false,
+  fullBleed = false,
   onUndo,
   canUndo = false,
   labels = ROUND_LABELS,
@@ -246,6 +249,7 @@ export function SwipeDeck({
   const { colors } = useTheme();
   const [deck] = useState(() => new Deck());
   const current = films[index] ?? null;
+  const arrows = withArrows && !fullBleed;
 
   useLayoutEffect(() => {
     deck.update({ films, index, onSwipe, width, onUndo, canUndo, onTap });
@@ -319,7 +323,7 @@ export function SwipeDeck({
                 pointerEvents="none"
                 style={[StyleSheet.absoluteFill, { transform: [{ translateY: (i + 1) * 10 }, { scale: i === 0 ? nextScale : 0.9 }] }]}
               >
-                <FilmCard film={film} width={width} height={height} titleTestID={`${id}-card-title`} />
+                <FilmCard film={film} width={width} height={height} square={fullBleed} titleTestID={`${id}-card-title`} />
               </Animated.View>
             ))
             .reverse()}
@@ -337,7 +341,7 @@ export function SwipeDeck({
                 WEB ? ({ cursor: "grab", userSelect: "none", touchAction: "none" } as object) : null,
               ]}
             >
-              <FilmCard film={current} width={width} height={height} titleTestID={`${id}-card-title`} />
+              <FilmCard film={current} width={width} height={height} square={fullBleed} titleTestID={`${id}-card-title`} />
               <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampYes, { opacity: yes, borderColor: colors.success }]}>
                 <AppText variant="heading" color={colors.success}>
                   {labels.likeStamp}
@@ -388,12 +392,13 @@ function cardLabel(film: RoundFilm) {
   return [film.title, film.year ? String(film.year) : null, formatRuntime(film.runtime), film.genres.join(", ")].filter(Boolean).join(", ");
 }
 
-function FilmCard({ film, width, height, titleTestID }: { film: RoundFilm; width: number; height: number; titleTestID: string }) {
+/** A film's card: its poster, with the title and a few facts over the foot of it. Square, it runs edge to edge: no rounded corners, no frame. */
+function FilmCard({ film, width, height, square, titleTestID }: { film: RoundFilm; width: number; height: number; square: boolean; titleTestID: string }) {
   const { colors } = useTheme();
   const poster = tmdbImage(film.posterPath, "w500");
   const meta = [film.year ? String(film.year) : null, formatRuntime(film.runtime), film.voteAverage ? `★ ${film.voteAverage.toFixed(1)}` : null].filter(Boolean).join("  ·  ");
   return (
-    <View style={[styles.card, { width, height, backgroundColor: colors.posterFallback, borderColor: colors.border }]}>
+    <View style={[styles.card, { width, height, backgroundColor: colors.posterFallback, borderColor: colors.border }, square && styles.square]}>
       {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
       <LinearGradient colors={["rgba(10,9,7,0)", "rgba(10,9,7,0.82)", "rgba(10,9,7,0.96)"]} locations={[0, 0.55, 1]} style={styles.shade} pointerEvents="none" />
       <View style={styles.info} pointerEvents="none">
@@ -541,6 +546,7 @@ function SwipeButton({
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, justifyContent: "flex-end" },
+  square: { borderRadius: 0, borderWidth: 0 },
   shade: { position: "absolute", left: 0, right: 0, bottom: 0, height: "62%" },
   info: { padding: spacing.lg, gap: 6 },
   stamp: { position: "absolute", top: 22, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 3, borderRadius: 8, backgroundColor: "rgba(10,9,7,0.35)" },

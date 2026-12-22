@@ -43,6 +43,12 @@ interface Props {
   /** The room for the deck: the content's width and the most the card can be tall. */
   width: number;
   maxHeight: number;
+  /**
+   * On phones: the page's side padding, which the card reaches past on both
+   * sides to run the screen's width, edge to edge (the rest of the deck keeps
+   * to `width`). 0 elsewhere.
+   */
+  bleed?: number;
   /** Filters or a lens are on (for what to suggest when none are left). */
   filtered: boolean;
   onClearFilters: () => void;
@@ -50,9 +56,16 @@ interface Props {
   onOpen: (movieId: number) => void;
 }
 
-/** The card's size: as big as fits, 2:3 like a poster. */
-export function exploreCardSize(width: number, maxHeight: number, fine: boolean) {
-  const room = Math.min(420, width - 2 * swipeArrowRoom(fine));
+/**
+ * The card's size, 2:3 like a poster where it fits. On a phone it is the
+ * window's full `width`, and shorter (the poster cropped, not narrowed) where
+ * the buttons wouldn't fit under it in `maxHeight`, but never shorter than 1.25
+ * times its width: on a very short screen the buttons go below the fold
+ * instead. Bigger screens: as big as fits beside the arrows, up to 520 px wide.
+ */
+export function exploreCardSize(width: number, maxHeight: number, fine: boolean, phone: boolean) {
+  if (phone) return { width, height: Math.round(Math.max(width * 1.25, Math.min(width * 1.5, maxHeight))) };
+  const room = Math.min(520, width - 2 * swipeArrowRoom(fine));
   const height = Math.max(280, Math.min(room * 1.5, maxHeight));
   return { width: Math.max(180, Math.min(room, Math.round(height / 1.5))), height };
 }
@@ -70,14 +83,16 @@ function toFilm(movie: MovieSummary, genreName: (id: number) => string | undefin
   };
 }
 
-export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
+export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bleed = 0, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
   const router = useRouter();
   const { showTab } = useTabNavigation();
   const { defaultList } = useLibrary();
   const { genreName } = useReferenceData();
   const fine = useFinePointer();
   const [trailer, setTrailer] = useState<TrailerFilm | null>(null);
-  const size = exploreCardSize(width, maxHeight, fine);
+  // Phones (the only screens with a bleed): the card runs edge to edge.
+  const fullBleed = bleed > 0;
+  const size = exploreCardSize(width + 2 * bleed, maxHeight, fine, fullBleed);
 
   const { loaded, isDecided, like, pass } = explore;
   const films = useMemo(
@@ -135,9 +150,15 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
   };
 
   const listName = defaultList?.name ?? "your watchlist";
+  // The card (or its placeholder) reaches past the page's side padding.
+  const bleedStyle = fullBleed ? { marginHorizontal: -bleed } : null;
   let body: React.ReactNode;
   if (!ready || !loaded || feed.status === "loading" || (!films.length && (feed.loadingMore || (feed.hasMore && !stalled && !feed.loadMoreError)))) {
-    body = <DeckPlaceholder width={size.width} height={size.height} withKeys={fine} />;
+    body = (
+      <View style={bleedStyle}>
+        <DeckPlaceholder width={size.width} height={size.height} withKeys={fine} square={fullBleed} />
+      </View>
+    );
   } else if (feed.status === "error") {
     body = <ErrorState message={feed.error ?? undefined} onRetry={feed.retry} />;
   } else if (!films.length && feed.loadMoreError) {
@@ -180,21 +201,24 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
     );
   } else {
     body = (
-      <SwipeDeck
-        films={films}
-        index={0}
-        onSwipe={onSwipe}
-        width={size.width}
-        height={size.height}
-        arrows
-        showKeys={fine}
-        onUndo={onUndo}
-        canUndo={explore.canUndo}
-        labels={LABELS}
-        onTap={(film) => onOpen(film.id)}
-        onTrailer={(film) => setTrailer({ id: film.id, title: film.title, year: film.year })}
-        testIDPrefix="explore"
-      />
+      <View style={bleedStyle}>
+        <SwipeDeck
+          films={films}
+          index={0}
+          onSwipe={onSwipe}
+          width={size.width}
+          height={size.height}
+          arrows
+          fullBleed={fullBleed}
+          showKeys={fine}
+          onUndo={onUndo}
+          canUndo={explore.canUndo}
+          labels={LABELS}
+          onTap={(film) => onOpen(film.id)}
+          onTrailer={(film) => setTrailer({ id: film.id, title: film.title, year: film.year })}
+          testIDPrefix="explore"
+        />
+      </View>
     );
   }
 
@@ -228,11 +252,11 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, fi
   );
 }
 
-/** The deck's place while the films load, the same size: a card, the buttons under it and (with a mouse) the line about keys. */
-function DeckPlaceholder({ width, height, withKeys }: { width: number; height: number; withKeys: boolean }) {
+/** The deck's place while the films load, the same size: a card (square when it runs edge to edge), the buttons under it and (with a mouse) the line about keys. */
+function DeckPlaceholder({ width, height, withKeys, square }: { width: number; height: number; withKeys: boolean; square: boolean }) {
   return (
     <View style={styles.placeholder} testID="explore-loading" aria-busy>
-      <Skeleton width={width} height={height} style={{ borderRadius: 16 }} />
+      <Skeleton width={width} height={height} style={{ borderRadius: square ? 0 : 16 }} />
       <View style={styles.placeholderButtons}>
         <Skeleton width={68} height={68} style={{ borderRadius: 34 }} />
         <Skeleton width={68} height={68} style={{ borderRadius: 34 }} />

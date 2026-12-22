@@ -2,7 +2,7 @@ import { usePathname, useRouter } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";
 import { getHeaderTitle, Header } from "expo-router/react-navigation";
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutoHideBar } from "@/src/components/AutoHideBars";
 import { AppText } from "@/src/components/ui/AppText";
@@ -39,18 +39,45 @@ export function Wordmark() {
   );
 }
 
+const BAR_HEIGHT = 64;
+/** How tall the tab screens' title bar (TabHeader) is under the status bar, the hairline under it included. */
+export const TAB_HEADER_HEIGHT = BAR_HEIGHT + StyleSheet.hairlineWidth;
+
+/** About 80% opaque: the alpha digits of a #RRGGBBAA colour (the palette's colours are #RRGGBB). */
+const FLOATING_OPACITY = "CC";
+/** What's behind a floating title bar is blurred (on the web). */
+const BLUR = Platform.OS === "web" ? ({ backdropFilter: "blur(12px)" } as object) : null;
+
 /**
  * Header for the tab screens. Rendered by us (instead of react-navigation's
  * Header) because that one sizes itself from a window measurement taken at
  * module load, which differs between static rendering and the browser and
  * breaks hydration. On phones it slides away while scrolling down.
+ *
+ * `floating` (Discover's cards): it floats over the page instead of taking
+ * room, on the theme's background let through (blurred on the web). The page
+ * leaves it room at the top (TAB_HEADER_HEIGHT and the status bar), so at rest
+ * nothing is hidden, and what scrolls up passes under it.
  */
-export function TabHeader() {
+export function TabHeader({ floating = false }: { floating?: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top, backgroundColor: colors.background }} {...({ role: "banner" } as object)}>
-      <AutoHideBar style={{ backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+    <View
+      style={[
+        { paddingTop: insets.top, backgroundColor: colors.background },
+        floating && [styles.floating, { backgroundColor: `${colors.background}${FLOATING_OPACITY}` }, BLUR],
+      ]}
+      {...({ role: "banner" } as object)}
+    >
+      <AutoHideBar
+        style={{
+          // Floating, the bar is see-through: the banner's background shows through it, once.
+          backgroundColor: floating ? "transparent" : colors.background,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+        }}
+      >
         <View style={styles.tabHeader}>
           <Wordmark />
           <View style={{ flex: 1 }} />
@@ -176,5 +203,6 @@ export function RequireAccount({
 const styles = StyleSheet.create({
   wordmark: { fontFamily: fonts.displayItalic, fontSize: 30, lineHeight: 34, letterSpacing: -0.4 },
   actions: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 12 },
-  tabHeader: { height: 64, flexDirection: "row", alignItems: "center", paddingLeft: 16 },
+  tabHeader: { height: BAR_HEIGHT, flexDirection: "row", alignItems: "center", paddingLeft: 16 },
+  floating: { position: "absolute", top: 0, left: 0, right: 0 },
 });

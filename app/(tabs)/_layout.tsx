@@ -26,7 +26,8 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        header: () => <TabHeader />,
+        // Discover's cards set headerTransparent: the title bar floats over them.
+        header: (props) => <TabHeader floating={props.options.headerTransparent} />,
         sceneStyle: { backgroundColor: colors.background },
         tabBarStyle: {
           backgroundColor: colors.tabBar,
@@ -50,6 +51,9 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Discover",
+          // Discover opens on its cards, with the title bar floating over them (the
+          // page keeps this up to date): so it is in the statically rendered HTML too.
+          headerTransparent: true,
           tabBarButtonTestID: "tab-discover",
           tabBarIcon: (props) => <TabIcon name="explore" {...props} />,
         }}
