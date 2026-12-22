@@ -108,6 +108,8 @@ const stamp = (event: GestureResponderEvent) => event.nativeEvent.timestamp || D
 class Deck {
   readonly position = new Animated.ValueXY();
   private busy = false;
+  /** Whether the finger on the card is dragging it (not while it flies off: a touch then only holds the page still). */
+  private dragging = false;
   /** The drag's latest positions, for how fast it was moving when let go. */
   private samples: DragSample[] = [];
   /** The side the last card left by (1 right, -1 left), so an undo brings it back from there. */
@@ -116,17 +118,27 @@ class Deck {
   private returning = 0;
   private latest: Latest = { films: [], index: 0, onSwipe: () => undefined, width: 0 };
 
+  // A touch that starts on the card is the card's from the start, so the page
+  // never scrolls from it: a thumb's swipe curves up or down as it goes
+  // sideways, and if the page could take a touch once it moved up or down, it
+  // would scroll instead and the card would snap back. The page still scrolls
+  // from the buttons and the space around the card (and with a mouse wheel).
   readonly responder = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, g) => this.wants(g),
     onMoveShouldSetPanResponderCapture: (_, g) => this.wants(g),
     onPanResponderGrant: (event, g) => {
+      this.dragging = !this.busy;
       this.samples = addSample([], stamp(event), g.dx);
     },
     onPanResponderMove: (event, g) => {
+      if (!this.dragging) return;
       this.samples = addSample(this.samples, stamp(event), g.dx);
       this.position.setValue({ x: g.dx, y: g.dy * 0.25 });
     },
     onPanResponderRelease: (event, g) => {
+      if (!this.dragging) return;
+      this.dragging = false;
       // Far enough, or moving fast enough that way, is a swipe (see
       // swipeGesture.ts); otherwise it goes back (dragged out and back to the
       // middle is "not yet").
@@ -135,11 +147,15 @@ class Deck {
       if (outcome) this.fling(outcome === "like");
       else this.settle();
     },
-    // Once a card is being dragged it keeps the gesture: on Android the page
-    // would otherwise take it over to scroll, and the card would snap back.
+    // The card keeps the touch until it's lifted, and the page underneath
+    // can't take it over to scroll (on Android it otherwise would).
     onPanResponderTerminationRequest: () => false,
     onShouldBlockNativeResponder: () => true,
-    onPanResponderTerminate: () => this.settle(),
+    onPanResponderTerminate: () => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      this.settle();
+    },
   });
 
   update(latest: Latest) {
@@ -149,6 +165,7 @@ class Deck {
   /** A new card on top starts in the middle (the one before flew off), or flies back in after an undo. */
   reset() {
     this.busy = false;
+    this.dragging = false;
     const side = this.returning;
     this.returning = 0;
     if (!side) {
@@ -273,7 +290,8 @@ export function SwipeDeck({
               style={[
                 StyleSheet.absoluteFill,
                 { transform: [{ translateX: position.x }, { translateY: position.y }, { rotate }] },
-                WEB ? ({ cursor: "grab", userSelect: "none", touchAction: "pan-y" } as object) : null,
+                // "none": the browser doesn't scroll the page from the card either (see Deck.responder).
+                WEB ? ({ cursor: "grab", userSelect: "none", touchAction: "none" } as object) : null,
               ]}
             >
               <FilmCard film={current} width={width} height={height} titleTestID={`${id}-card-title`} />

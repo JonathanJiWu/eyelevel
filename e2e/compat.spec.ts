@@ -7,7 +7,7 @@
  */
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { expect, newPage, patchPage, phoneOptions, test, trackErrors, visible } from "./helpers";
-import { joinAsGuest, newPhonePage, onScreen, startRound, swipeAll } from "./swipe-helpers";
+import { escapeRegExp, joinAsGuest, newPhonePage, onScreen, startRound, swipeAll } from "./swipe-helpers";
 
 /** Takes away built-ins that iPhones on iOS 15 and Firefox before 115 don't have. */
 function olderBrowser() {
@@ -282,6 +282,56 @@ test("a finger swipe on a phone's touch screen", async ({ browser }) => {
   await expect(host.page.getByTestId("round-people")).toContainText("4/10");
   await context.close();
   await host.context.close();
+});
+
+test("on a phone the card keeps the finger: a curved swipe swipes, a drag up the card doesn't scroll, and beside it the page scrolls", async ({ browser }) => {
+  test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  const card = onScreen(page, "explore-card");
+  const title = card.getByTestId("explore-card-title");
+  await expect(title).toBeVisible();
+  const cdp = await context.newCDPSession(page);
+  type Point = { x: number; y: number };
+  /** A finger put down on the first point, moved through the others, and lifted. */
+  const finger = async (points: Point[]) => {
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+    await touch("touchStart", points[0]);
+    for (const at of points.slice(1)) await touch("touchMove", at);
+    await touch("touchEnd");
+  };
+  const top = async () => (await card.boundingBox())!.y;
+  const middle = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  /** Straight up from `from`, 200 px. */
+  const up = (from: Point) => Array.from({ length: 9 }, (_, i) => ({ x: from.x, y: from.y - i * 25 }));
+  const startY = await top();
+
+  // A thumb's swipe to the left curves: it moves up before it moves sideways. It's still a swipe.
+  const first = await title.innerText();
+  const { x, y } = await middle(card);
+  const curve = [0, 14, 26, 36, 44, 50, 54].map((rise, i) => ({ x: x - [0, 2, 10, 40, 90, 150, 210].at(i)!, y: y - rise }));
+  await finger(curve);
+  await expect(title.filter({ hasText: new RegExp(`^${escapeRegExp(first)}$`) })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(Math.abs((await top()) - startY)).toBeLessThan(2);
+
+  // Straight up the card: the page doesn't scroll, and the card stays.
+  const second = await title.innerText();
+  await finger(up(await middle(card)));
+  await page.waitForTimeout(600);
+  expect(Math.abs((await top()) - startY)).toBeLessThan(2);
+  await expect(title).toHaveText(second);
+
+  // Beside the card, on the buttons under it, the page scrolls as usual.
+  await finger(up(await middle(onScreen(page, "explore-pass"))));
+  await expect.poll(top).toBeLessThan(startY - 50);
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 test("a round between a computer in Japanese and a phone in Arabic, in other time zones, with names in their own scripts", async ({ browser }) => {
