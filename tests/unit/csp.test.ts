@@ -48,7 +48,8 @@ describe("buildDirectives", () => {
       cleardot,
     ]);
     expect([...d["img-src"], ...d["connect-src"]]).not.toContain("https://www.google.com");
-    expect(d["frame-src"]).toEqual(["'none'"]);
+    // Only trailers (YouTube's privacy-enhanced embeds) may be framed.
+    expect(d["frame-src"]).toEqual(["https://www.youtube-nocookie.com"]);
     expect(d["object-src"]).toEqual(["'none'"]);
     expect(d["frame-ancestors"]).toEqual(["'self'"]);
   });
@@ -57,11 +58,16 @@ describe("buildDirectives", () => {
     const authDomain = { EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: "example-project.firebaseapp.com" };
     const d = csp.buildDirectives(authDomain, dir);
     expect(d["script-src"]).toEqual(["'self'", sha(INLINE), "https://apis.google.com"]);
-    expect(d["frame-src"]).toEqual(["https://example-project.firebaseapp.com", "https://accounts.google.com"]);
+    expect(d["frame-src"]).toEqual(["https://www.youtube-nocookie.com", "https://example-project.firebaseapp.com", "https://accounts.google.com"]);
     expect(d["connect-src"]).toEqual(expect.arrayContaining(["https://www.googleapis.com", "https://apis.google.com"]));
     const others = csp.buildDirectives({ ...authDomain, EXPO_PUBLIC_SIGN_IN_PROVIDERS: "github,facebook" }, dir);
     expect(others["script-src"]).toContain("https://apis.google.com");
-    expect(others["frame-src"]).toEqual(["https://example-project.firebaseapp.com"]);
+    expect(others["frame-src"]).toEqual(["https://www.youtube-nocookie.com", "https://example-project.firebaseapp.com"]);
+  });
+
+  it("lets the page frame YouTube's privacy-enhanced player for trailers", () => {
+    expect(csp.buildDirectives({ EXPO_PUBLIC_SIGN_IN_PROVIDERS: "none" }, dir)["frame-src"]).toContain("https://www.youtube-nocookie.com");
+    expect(csp.buildDirectives({}, dir)["frame-src"]).toContain("https://www.youtube-nocookie.com");
   });
 
   it("lets the page read who someone follows on GitHub only when GitHub sign-in is on", () => {

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.youtube-nocookie.com; script-src 'sha256-53O4GnOtqJXTd9HE7ZtkH/tC+CRDn9179/bhgCCk0WY='; style-src 'unsafe-inline'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Trailer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<script>
+(function () {
+  var YOUTUBE = "https://www.youtube-nocookie.com";
+  var key = new URLSearchParams(location.search).get("v");
+  if (!key || !/^[\w-]{11}$/.test(key)) return;
+
+  var frame = document.createElement("iframe");
+  frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  frame.allowFullscreen = true;
+  frame.title = "Trailer";
+  frame.src = YOUTUBE + "/embed/" + key + "?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=" + encodeURIComponent(location.origin);
+
+  // Same accepted shapes as parsePlayerMessage in src/lib/trailers.ts.
+  function parse(data) {
+    var message = data;
+    if (typeof data === "string") {
+      try { message = JSON.parse(data); } catch (e) { return null; }
+    }
+    if (!message || typeof message !== "object") return null;
+    if (message.event === "onReady") return { kind: "ready" };
+    if (message.event === "onStateChange" && message.info === 0) return { kind: "ended" };
+    if (message.event === "onError" && typeof message.info === "number" && Math.floor(message.info) === message.info) return { kind: "error", code: message.info };
+    return null;
+  }
+
+  frame.addEventListener("load", function () {
+    frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YOUTUBE);
+  });
+  window.addEventListener("message", function (event) {
+    if (event.origin !== YOUTUBE || event.source !== frame.contentWindow) return;
+    var parsed = parse(event.data);
+    if (parsed && window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(parsed));
+  });
+  document.body.appendChild(frame);
+})();
+</script>
+</body>
+</html>

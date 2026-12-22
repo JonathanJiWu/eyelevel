@@ -23,6 +23,7 @@ import type {
   MoviePage,
   PersonResult,
   Recommendation,
+  TrailerList,
   WatchAvailability,
   WatchProvider,
   WatchRegion,
@@ -51,6 +52,14 @@ function resolveBaseUrl(): string {
   // Native development: talk to the Metro dev server that also serves /api.
   const hostUri = Constants.expoConfig?.hostUri;
   return hostUri ? `http://${hostUri}` : "";
+}
+
+/**
+ * An address on eyelevel's site: same-origin on the web, the site's address
+ * (apiBaseUrl) in the app. Used for pages the app's web view loads.
+ */
+export function siteUrl(path: string): string {
+  return `${resolveBaseUrl()}${path}`;
 }
 
 function buildUrl(path: string, params: Record<string, string | number | undefined>): string {
@@ -150,6 +159,10 @@ export const moviesApi = {
   },
   details(id: number, signal?: AbortSignal) {
     return apiGet<MovieDetails>(`/api/movie/${id}`, {}, { signal, ttl: 30 * 60 * 1000 });
+  },
+  /** Playable YouTube trailers, best first. Only non-empty lists are kept, so "none found" is asked again. */
+  trailers(id: number, signal?: AbortSignal) {
+    return apiGet<TrailerList>(`/api/movie/${id}/trailers`, {}, { signal, ttl: 30 * 60 * 1000, cacheIf: (list) => list.trailers.length > 0 });
   },
   genres() {
     return apiGet<{ genres: Genre[]; fallback: boolean }>("/api/genres", {}, { ttl: 24 * 60 * 60 * 1000 });

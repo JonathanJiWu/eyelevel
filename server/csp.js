@@ -87,7 +87,8 @@ function buildDirectives(env, serverDir) {
     GOOGLE_CONNECTIVITY_CHECK,
   ];
   const img = ["'self'", "data:", "blob:", originOf(env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || "https://image.tmdb.org/t/p"), GOOGLE_CONNECTIVITY_CHECK];
-  const frame = [];
+  // Trailers play in YouTube's privacy-enhanced embed (see src/lib/trailers.ts).
+  const frame = ["https://www.youtube-nocookie.com"];
   const emulators = env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === "true";
   const emulatorHost = env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || "127.0.0.1";
   const authEmulator = `http://${emulatorHost}:${env.EXPO_PUBLIC_AUTH_EMULATOR_PORT || 9099}`;
@@ -132,7 +133,7 @@ function buildDirectives(env, serverDir) {
     "img-src": unique(img),
     "font-src": ["'self'", "data:"],
     "connect-src": unique(connect),
-    "frame-src": frame.length ? unique(frame) : ["'none'"],
+    "frame-src": unique(frame),
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],
