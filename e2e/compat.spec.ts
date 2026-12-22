@@ -395,8 +395,12 @@ test("on a phone a tap on the card opens the film, but not one right after a swi
   await touch("touchStart", { x, y });
   for (const dx of [20, 60, 120, 200]) await touch("touchMove", { x: x - dx, y });
   await touch("touchEnd");
-  await page.waitForTimeout(100);
-  await touch("touchStart", { x, y });
+  // It's still on screen, so aim at the part that is (the middle of the screen is empty by now).
+  const flying = (await card.boundingBox())!;
+  const visibleLeft = Math.max(flying.x, 0);
+  const visibleRight = Math.min(flying.x + flying.width, page.viewportSize()!.width);
+  expect(visibleRight - visibleLeft).toBeGreaterThan(20);
+  await touch("touchStart", { x: (visibleLeft + visibleRight) / 2, y });
   await touch("touchEnd");
   await expect(title.filter({ hasText: new RegExp(`^${escapeRegExp(first)}$`) })).toHaveCount(0);
   await page.waitForTimeout(600);
