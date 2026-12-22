@@ -109,7 +109,7 @@ key. Chosen: (a).
 | `handledBy`, `handledAt` | string, timestamp | set by an editor |
 
 `users/{uid}/blocked/{otherUid}`: `{ createdAt }`. Only its owner reads and writes it; rules
-use `exists()` to check it, so a blocked person can't see that they're blocked.
+use `exists()` to check it, so a blocked person can't read it (they aren't told).
 
 `users/{uid}.rulesAccepted`: a number, the version of the community rules agreed to (1).
 
