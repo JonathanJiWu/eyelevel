@@ -100,6 +100,22 @@ test("a click on the card opens the film, a short drag and back doesn't, Enter d
   await expect(page).toHaveURL(HOME);
   await expect(topTitle(page)).toHaveText(title);
 
+  // A press that wobbles a few pixels (under 10) before it lifts is still a tap; the card is back in place afterwards.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 6, y + 4, { steps: 3 });
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/movie\/\d+$/);
+  await page.goBack();
+  await expect(page).toHaveURL(HOME);
+  await expect
+    .poll(async () => {
+      const now = (await card(page).boundingBox())!;
+      return Math.max(Math.abs(now.x - box.x), Math.abs(now.y - box.y));
+    })
+    .toBeLessThan(0.5);
+  await expect(topTitle(page)).toHaveText(title);
+
   // The Trailer button opens the layer for the top film, which Close dismisses.
   await visible(page.getByTestId("explore-trailer")).click();
   await expect(page.getByTestId("trailer-layer")).toBeVisible();

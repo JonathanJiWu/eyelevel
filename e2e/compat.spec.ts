@@ -389,18 +389,21 @@ test("on a phone a tap on the card opens the film, but not one right after a swi
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
 
-  // A left swipe, then a tap 100 ms after it lifts: the card is flying off, so the tap is nothing.
+  // A left swipe, then a tap just after it lifts: the card is still flying off, so the tap is nothing.
+  // The tap aims at the screen's left edge, which the flying card covers the longest (it leaves to the
+  // left), and the test checks that the touch really began on that card, so it can't pass by missing it.
   const first = await title.innerText();
   const { x, y } = await middle();
   await touch("touchStart", { x, y });
   for (const dx of [20, 60, 120, 200]) await touch("touchMove", { x: x - dx, y });
   await touch("touchEnd");
-  // It's still on screen, so aim at the part that is (the middle of the screen is empty by now).
-  const flying = (await card.boundingBox())!;
-  const visibleLeft = Math.max(flying.x, 0);
-  const visibleRight = Math.min(flying.x + flying.width, page.viewportSize()!.width);
-  expect(visibleRight - visibleLeft).toBeGreaterThan(20);
-  await touch("touchStart", { x: (visibleLeft + visibleRight) / 2, y });
+  const edge = { x: 3, y };
+  await touch("touchStart", edge);
+  const under = await page.evaluate(({ x: px, y: py }) => {
+    const card = document.elementFromPoint(px, py)?.closest('[data-testid="explore-card"]');
+    return card?.querySelector('[data-testid="explore-card-title"]')?.textContent ?? null;
+  }, edge);
+  expect(under, "the touch must begin on the card that is flying off").toBe(first);
   await touch("touchEnd");
   await expect(title.filter({ hasText: new RegExp(`^${escapeRegExp(first)}$`) })).toHaveCount(0);
   await page.waitForTimeout(600);
@@ -413,6 +416,29 @@ test("on a phone a tap on the card opens the film, but not one right after a swi
   await touch("touchEnd");
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(onScreen(page, "movie-title")).toHaveText(second);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("in a round a tap that wobbles a few pixels springs the card back to the middle (a round's card opens nothing)", async ({ browser }) => {
+  const { context, page } = await newPage(browser);
+  const errors = trackErrors(page);
+  await startRound(page, "Ana");
+  const card = onScreen(page, "swipe-card");
+  const box = (await card.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 6, at.y + 4, { steps: 3 });
+  await page.mouse.up();
+  // Under 10 px and quick: a tap, which does nothing here, and the card is let go back to the middle.
+  await expect
+    .poll(async () => {
+      const now = (await card.boundingBox())!;
+      return Math.max(Math.abs(now.x - box.x), Math.abs(now.y - box.y));
+    })
+    .toBeLessThan(0.5);
+  await expect(page).toHaveURL(/\/swipe\/[A-Z0-9]{6}/);
   expect(errors).toEqual([]);
   await context.close();
 });

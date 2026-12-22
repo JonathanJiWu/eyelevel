@@ -154,8 +154,11 @@ class Deck {
       const vx = this.samples.length >= 2 ? releaseVelocity(this.samples, stamp(event)) : g.vx;
       const outcome = swipeOutcome(g.dx, vx, this.latest.width);
       if (outcome) this.fling(outcome === "like");
-      else if (isTap(this.reach.x, this.reach.y, stamp(event) - this.grantedAt)) this.tap();
-      else this.settle();
+      else {
+        // Not a swipe: the card goes back to the middle (a finger's wobble moved it a little), and a tap opens the film.
+        this.settle();
+        if (isTap(this.reach.x, this.reach.y, stamp(event) - this.grantedAt)) this.tap();
+      }
     },
     // The card keeps the touch until it's lifted, and the page underneath
     // can't take it over to scroll (on Android it otherwise would).
@@ -325,7 +328,7 @@ export function SwipeDeck({
               key={current.id}
               {...deck.responder.panHandlers}
               testID={`${id}-card`}
-              accessibilityLabel={onTap ? `${[current.title, current.year ? String(current.year) : null].filter(Boolean).join(", ")}, opens the film` : cardLabel(current)}
+              accessibilityLabel={onTap ? `${cardLabel(current)}, opens the film` : cardLabel(current)}
               {...tapProps}
               style={[
                 StyleSheet.absoluteFill,
