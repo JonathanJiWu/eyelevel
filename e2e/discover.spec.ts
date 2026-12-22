@@ -39,6 +39,18 @@ test.describe("discovery", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a /?q= link opens the grid with the search bar at the top", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?q=inception");
+    await expect(page.getByRole("heading", { name: "Results for “inception”" })).toBeVisible();
+    await expect(page.getByTestId("movie-grid").getByTestId("movie-card-27205")).toBeVisible();
+    const search = page.getByTestId("search-input");
+    await expect(search).toHaveValue("inception");
+    expect((await search.boundingBox())!.y, "the search field at the top").toBeLessThan(150);
+    await expect(page.getByTestId("explore-card")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("filters combine, persist in the URL across reloads and can be reset", async ({ page }) => {
     await page.goto("/?view=grid");
     await page.getByTestId("open-filters").click();

@@ -477,7 +477,9 @@ test("on a phone the poster runs edge to edge, the lenses sit right above it, an
   expect.soft(bar.backdrop, "behind the title bar").toContain("blur");
   // ...and nothing starts under it.
   expect.soft(lensBox.y, "the lenses' top").toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1);
-  expect.soft(searchBox.y, "the search field's top").toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1);
+  // The search field sits under the deck's buttons, not under the title bar.
+  const passBox = (await onScreen(page, "explore-pass").boundingBox())!;
+  expect.soft(searchBox.y, "the search field's top").toBeGreaterThanOrEqual(passBox.y + passBox.height);
 
   // It still slides away while the page scrolls down, and comes back on the way up.
   const header = visible(page.getByTestId("theme-toggle"));
@@ -490,6 +492,21 @@ test("on a phone the poster runs edge to edge, the lenses sit right above it, an
   await expect(header).not.toBeInViewport();
   await page.mouse.wheel(0, -100);
   await expect(header).toBeInViewport();
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("on a Pixel 7 the like and pass buttons are fully on screen at rest, above the tab bar", async ({ browser }) => {
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await expect(onScreen(page, "explore-card").getByTestId("explore-card-title")).toBeVisible();
+  const tabs = await settledBox(onScreen(page, "tab-discover"));
+  for (const id of ["explore-pass", "explore-like"]) {
+    const box = await settledBox(onScreen(page, id));
+    expect.soft(box.y, `${id}'s top`).toBeGreaterThanOrEqual(0);
+    expect.soft(box.y + box.height, `${id}'s bottom, above the tab bar at ${tabs.y}`).toBeLessThanOrEqual(tabs.y);
+  }
   expect(errors).toEqual([]);
   await context.close();
 });

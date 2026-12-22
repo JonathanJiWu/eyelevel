@@ -10,7 +10,7 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import type { MovieSnapshot } from "@/src/data/types";
 import { friendlyError } from "@/src/lib/errors";
-import { loadDiscarded, loadPending, saveDiscarded, savePending } from "@/src/lib/exploreStore";
+import { loadDiscarded, loadHasSwiped, loadPending, saveDiscarded, saveHasSwiped, savePending } from "@/src/lib/exploreStore";
 
 interface Swipe {
   movie: MovieSnapshot;
@@ -33,6 +33,8 @@ export function useExplore() {
   const [discarded, setDiscarded] = useState<number[]>([]);
   const [pending, setPending] = useState<MovieSnapshot[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // Whether any film was ever swiped (kept on this device), for the line that explains the cards.
+  const [hasSwiped, setHasSwiped] = useState(false);
   // This visit's swipes: true or false, or null for one taken back (shown
   // again even while the library still has it, as taking it off takes a moment).
   const [swiped, setSwiped] = useState<ReadonlyMap<number, boolean | null>>(new Map());
@@ -47,10 +49,12 @@ export function useExplore() {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([loadDiscarded(), loadPending()]).then(([ids, movies]) => {
+    void Promise.all([loadDiscarded(), loadPending(), loadHasSwiped()]).then(([ids, movies, swipedBefore]) => {
       if (!live) return;
       setDiscarded(ids);
       setPending(movies);
+      // (A swipe made before this loaded stays counted.)
+      setHasSwiped((now) => now || swipedBefore);
       setLoaded(true);
     });
     return () => {
@@ -77,6 +81,10 @@ export function useExplore() {
     [swiped, discardedIds, pendingIds, library],
   );
 
+  const markSwiped = () => {
+    setHasSwiped(true);
+    void saveHasSwiped();
+  };
   const mark = (movieId: number, liked: boolean | null) =>
     setSwiped((current) => {
       const next = new Map(current);
@@ -94,6 +102,7 @@ export function useExplore() {
   const like = useCallback(
     (movie: MovieSnapshot) => {
       mark(movie.movieId, true);
+      markSwiped();
       if (!user) {
         setPending((current) => [...current.filter((m) => m.movieId !== movie.movieId), movie]);
         remember({ movie, liked: true });
@@ -116,6 +125,7 @@ export function useExplore() {
 
   const pass = useCallback((movie: MovieSnapshot) => {
     mark(movie.movieId, false);
+    markSwiped();
     setDiscarded((current) => [...current.filter((id) => id !== movie.movieId), movie.movieId]);
     remember({ movie, liked: false });
   }, []);
@@ -179,6 +189,7 @@ export function useExplore() {
 
   return {
     loaded,
+    hasSwiped,
     isDecided,
     like,
     pass,

@@ -105,6 +105,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     minHeight: 46,
   },
-  input: { flex: 1, fontSize: 16, paddingVertical: 10, fontFamily: fonts.sans },
+  // minWidth 0: the input shrinks with its row (it kept its default width and ran under the buttons beside it on narrow phones).
+  input: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: 10, fontFamily: fonts.sans },
   message: { marginTop: 4 },
 });

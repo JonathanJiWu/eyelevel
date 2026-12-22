@@ -357,6 +357,83 @@ export default function DiscoverScreen() {
       </View>
     );
 
+  // The search field, the cards/grid switch and Filters, with the filters in force under them. Over
+  // the cards (`inCards`) it sits under the deck, and tapping the field opens the grid, where the
+  // same field is at the top with the cursor in it.
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusTopField = useRef(false);
+  useLayoutEffect(() => {
+    if (!showGrid || !focusTopField.current) return;
+    focusTopField.current = false;
+    inputRef.current?.focus();
+  }, [showGrid]);
+  const searchRow = (inCards: boolean) => (
+    <>
+      <View style={styles.searchRow}>
+        <View style={{ flex: 1 }}>
+          <TextField
+            ref={inputRef}
+            value={input}
+            onChangeText={setInput}
+            placeholder="Search movies by title…"
+            icon="search"
+            onClear={() => setInput("")}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            accessibilityLabel="Search movies"
+            onFocus={() => {
+              if (blurTimer.current) clearTimeout(blurTimer.current);
+              setFocused(true);
+              if (inCards) {
+                focusTopField.current = true;
+                chooseView("grid");
+              }
+            }}
+            onBlur={() => {
+              blurTimer.current = setTimeout(() => setFocused(false), 150);
+            }}
+            onSubmitEditing={() => {
+              setFocused(false);
+              inputRef.current?.blur();
+            }}
+            testID="search-input"
+          />
+        </View>
+        <ViewSwitch value={showGrid ? "grid" : "cards"} onChange={chooseView} />
+        <Button
+          title={activeCount ? `Filters (${activeCount})` : "Filters"}
+          icon="tune"
+          variant={activeCount ? "primary" : "secondary"}
+          onPress={() => setFiltersOpen(true)}
+          testID="open-filters"
+        />
+      </View>
+      <ActiveFilters filters={filters} onChange={setFilters} />
+      {!inCards && suggestions.length ? (
+        <View style={[styles.suggestions, { backgroundColor: colors.surface, borderColor: colors.border }]} testID="search-suggestions">
+          {suggestions.map((m) => (
+            <Pressable
+              key={m.id}
+              accessibilityRole="link"
+              onPress={() => {
+                setFocused(false);
+                openMovie(m.id);
+              }}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.suggestion, (hovered || pressed) && { backgroundColor: colors.primarySoft }]}
+            >
+              <MaterialIcons name="movie" size={18} color={colors.textMuted} />
+              <AppText numberOfLines={1} style={{ flex: 1 }}>
+                {m.title}
+              </AppText>
+              <AppText variant="caption">{m.year ?? ""}</AppText>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+
   // The cards: the lenses right above the deck, as big as the screen allows
   // (on phones, edge to edge), and the rest of the front page under it.
   const [cardsHeight, setCardsHeight] = useState(0);
@@ -381,13 +458,14 @@ export default function DiscoverScreen() {
         ready={cardsReady}
         width={contentWidth}
         bleed={isPhone ? (windowWidth - contentWidth) / 2 : 0}
-        // What's left under the lenses, less the gap, the buttons and the line under them.
-        maxHeight={cardsViewport - (aboveDeck || 48) - DECK_CHROME}
+        // What's left under the title bar's room and the lenses, less the gap, the buttons and the line under them.
+        maxHeight={cardsViewport - headerRoom - (aboveDeck || 48) - DECK_CHROME}
         filtered={hasActiveCriteria(filters)}
         onClearFilters={clearFilters}
         onShowGrid={() => chooseView("grid")}
         onOpen={openMovie}
       />
+      {searchRow(true)}
       {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
       {atHome ? <EditorsChoiceStrip /> : null}
       {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
@@ -409,72 +487,21 @@ export default function DiscoverScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {/* While it's at the top of the cards, the search bar keeps the floating title bar's room above it, and slides away with it. */}
-      <AutoHideBar
-        containerStyle={{ zIndex: 10 }}
-        style={[styles.searchArea, { backgroundColor: colors.background, borderBottomColor: colors.border }, headerRoom ? { paddingTop: spacing.md + headerRoom } : null]}
-      >
-        <Container>
-          <View style={styles.searchRow}>
-            <View style={{ flex: 1 }}>
-              <TextField
-                ref={inputRef}
-                value={input}
-                onChangeText={setInput}
-                placeholder="Search movies by title…"
-                icon="search"
-                onClear={() => setInput("")}
-                returnKeyType="search"
-                autoCorrect={false}
-                autoCapitalize="none"
-                accessibilityLabel="Search movies"
-                onFocus={() => setFocused(true)}
-                onBlur={() => setTimeout(() => setFocused(false), 150)}
-                onSubmitEditing={() => {
-                  setFocused(false);
-                  inputRef.current?.blur();
-                }}
-                testID="search-input"
-              />
-            </View>
-            <ViewSwitch value={showGrid ? "grid" : "cards"} onChange={chooseView} />
-            <Button
-              title={activeCount ? `Filters (${activeCount})` : "Filters"}
-              icon="tune"
-              variant={activeCount ? "primary" : "secondary"}
-              onPress={() => setFiltersOpen(true)}
-              testID="open-filters"
-            />
-          </View>
-          <ActiveFilters filters={filters} onChange={setFilters} />
-          {suggestions.length ? (
-            <View style={[styles.suggestions, { backgroundColor: colors.surface, borderColor: colors.border }]} testID="search-suggestions">
-              {suggestions.map((m) => (
-                <Pressable
-                  key={m.id}
-                  accessibilityRole="link"
-                  onPress={() => {
-                    setFocused(false);
-                    openMovie(m.id);
-                  }}
-                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.suggestion, (hovered || pressed) && { backgroundColor: colors.primarySoft }]}
-                >
-                  <MaterialIcons name="movie" size={18} color={colors.textMuted} />
-                  <AppText numberOfLines={1} style={{ flex: 1 }}>
-                    {m.title}
-                  </AppText>
-                  <AppText variant="caption">{m.year ?? ""}</AppText>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </Container>
-      </AutoHideBar>
+      {/* The grid keeps the search bar at the top, sliding away with the title bar; over the cards it sits under the deck. */}
+      {showGrid ? (
+        <AutoHideBar
+          containerStyle={{ zIndex: 10 }}
+          style={[styles.searchArea, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
+        >
+          <Container>{searchRow(false)}</Container>
+        </AutoHideBar>
+      ) : null}
       {showGrid ? null : (
         <ScrollView
           testID="discover-cards"
           style={{ flex: 1 }}
-          contentContainerStyle={[styles.listContent, { width: contentWidth }]}
+          // The floating title bar's room at the top: the lenses start just under it.
+          contentContainerStyle={[styles.listContent, { width: contentWidth, paddingTop: headerRoom }]}
           onScroll={hideBarsOnScroll}
           scrollEventThrottle={BARS_SCROLL_THROTTLE}
           // As for the grid: the top bars sliding away don't resize the card.

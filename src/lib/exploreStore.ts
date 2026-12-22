@@ -1,13 +1,15 @@
 /**
  * What Discover's cards remember on this device: the films you discarded (so
  * they don't come back), and the films you swiped right on before signing in
- * (saved to your watchlist once you do).
+ * (saved to your watchlist once you do), and whether you have swiped at all
+ * (the line explaining the cards goes after the first swipe).
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { MovieSnapshot } from "@/src/data/types";
 
 const DISCARDED_KEY = "eyelevel.explore.discarded";
 const PENDING_KEY = "eyelevel.explore.pending";
+const SWIPED_KEY = "eyelevel.explore.swiped";
 /** The most discarded films remembered; the oldest are forgotten first. */
 export const MAX_DISCARDED = 2000;
 /** The most films kept for after sign-in. */
@@ -42,3 +44,20 @@ export const saveDiscarded = (ids: number[]) => writeList(DISCARDED_KEY, ids.sli
 
 export const loadPending = () => readList(PENDING_KEY, isSnapshot);
 export const savePending = (movies: MovieSnapshot[]) => writeList(PENDING_KEY, movies.slice(-MAX_PENDING));
+
+/** Whether a film has ever been swiped on this device. */
+export async function loadHasSwiped(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(SWIPED_KEY)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function saveHasSwiped(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SWIPED_KEY, "1");
+  } catch {
+    // Unavailable (a private window): the line comes back next visit.
+  }
+}

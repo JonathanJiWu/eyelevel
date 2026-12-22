@@ -225,23 +225,29 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bl
   return (
     <View style={styles.wrap} testID="explore">
       {body}
-      {/* Its room is kept from the start, so what's below doesn't jump when it appears. */}
-      <View style={styles.noteArea}>
+      {/* Until the first swipe the line's room is kept from the start, so what's below doesn't jump when it appears. */}
+      <View style={[styles.noteArea, explore.hasSwiped ? null : styles.noteRoom]}>
         {ready && loaded ? (
           explore.signedIn ? (
             <>
-              <AppText variant="caption" style={styles.note} testID="explore-note">
-                {`Right adds a film to ${listName}. Left skips it for good.`}
-              </AppText>
+              {explore.hasSwiped ? null : (
+                <AppText variant="caption" style={styles.note} testID="explore-note">
+                  {`Right adds a film to ${listName}. Left skips it for good.`}
+                </AppText>
+              )}
               <Button title="My lists" size="sm" variant="ghost" onPress={() => showTab("/lists")} testID="explore-my-lists" />
             </>
           ) : (
             <View style={styles.signedOut} testID="explore-signed-out">
-              <AppText variant="caption" style={styles.note}>
-                {explore.keptOnDevice
-                  ? `${explore.keptOnDevice === 1 ? "1 film" : `${explore.keptOnDevice} films`} kept on this device. Sign in and ${explore.keptOnDevice === 1 ? "it goes" : "they go"} on your watchlist.`
-                  : "Right keeps a film on this device until you sign in. Left skips it."}
-              </AppText>
+              {explore.keptOnDevice ? (
+                <AppText variant="caption" style={styles.note}>
+                  {`${explore.keptOnDevice === 1 ? "1 film" : `${explore.keptOnDevice} films`} kept on this device. Sign in and ${explore.keptOnDevice === 1 ? "it goes" : "they go"} on your watchlist.`}
+                </AppText>
+              ) : explore.hasSwiped ? null : (
+                <AppText variant="caption" style={styles.note}>
+                  Right keeps a film on this device until you sign in. Left skips it.
+                </AppText>
+              )}
               <Button title="Sign in" size="sm" variant="ghost" onPress={() => router.push({ pathname: "/login", params: { redirect: "/" } })} testID="explore-sign-in" />
             </View>
           )
@@ -270,8 +276,9 @@ const styles = StyleSheet.create({
   wrap: { alignItems: "center", gap: spacing.md },
   note: { textAlign: "center", maxWidth: 420 },
   signedOut: { alignItems: "center", gap: 2 },
+  noteArea: { alignItems: "center", gap: 2, alignSelf: "stretch" },
   // Two lines of caption and a small button.
-  noteArea: { alignItems: "center", gap: 2, minHeight: 70, alignSelf: "stretch" },
+  noteRoom: { minHeight: 70 },
   done: { alignItems: "center", gap: spacing.md, paddingVertical: spacing.lg },
   doneActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: spacing.sm },
   placeholder: { alignItems: "center", gap: spacing.lg },
