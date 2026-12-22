@@ -25,6 +25,7 @@ import {
   where,
   writeBatch,
   type DocumentData,
+  type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
 import { deleteUserData } from "@/src/data/account";
@@ -74,8 +75,9 @@ import {
   type SharedMovie,
 } from "@/src/data/types";
 import { joinRound } from "@/src/data/swipes";
-import { errorCode } from "@/src/lib/errors";
+import { errorCode, friendlyError } from "@/src/lib/errors";
 import { watchedEvent } from "@/src/lib/feed";
+import { firebaseSdk, registerFirebaseSdk } from "@/src/lib/firebaseSdk";
 import { geohashNeighborhood } from "@/src/lib/geohash";
 import { filmsToMatch, parseLetterboxd, type ParsedImport } from "@/src/lib/imports";
 import { COMMUNITY_RULES_VERSION } from "@/src/lib/links";
@@ -1033,7 +1035,48 @@ describe("blocking and reporting", () => {
     expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual([]);
     expect(await commentTexts(`users/alice/diary/${log2}/comments`)).toEqual([]);
     expect(await commentTexts(`users/carol/diary/${carolLog}/comments`)).toEqual(["three"]);
-    await expect(sendFriendRequest(bob.db, "bob", "alice")).rejects.toBeDefined();
+    // Refused as if alice didn't take requests, so it doesn't give the block away...
+    await expect(sendFriendRequest(bob.db, "bob", "alice")).rejects.toMatchObject({ name: "FriendError", message: "alice isn't accepting friend requests." });
+    // ...while other refusals read as before.
+    expect(friendlyError(await caught(addComment(bob.db, "alice", log1, "bob", "hello?")))).toBe("You don't have permission to do that.");
+  });
+
+  test("if deleting their comments fails, nothing is blocked, and blocking again works once it can", async () => {
+    const { alice, carolLog, log1 } = await setUp();
+    // A comment alice's app finds among bob's but can't delete (it isn't on her entry): the
+    // clean-up fails, as it would while the database's index for it is still being built.
+    const stray = `users/carol/diary/${carolLog}/comments/stray`;
+    await adminSet(stray, { author: "bob", entryOwner: "alice", text: "stray", createdAt: Timestamp.now() });
+    expect(errorCode(await caught(blockPerson(alice.db, "alice", "bob")))).toBe("permission-denied");
+    expect(await adminIds("users/alice/blocked")).toEqual([]);
+    expect(await adminIds("friendships")).toEqual(["alice_bob", "bob_carol"]);
+    expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual(["one"]);
+
+    await asAdmin((db) => deleteDoc(doc(db, stray)));
+    await blockPerson(alice.db, "alice", "bob");
+    expect(await adminIds("users/alice/blocked")).toEqual(["bob"]);
+    expect(await adminIds("friendships")).toEqual(["bob_carol"]);
+    expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual([]);
+  });
+
+  test("a comment they post while the block is being written goes too", async () => {
+    const { alice, bob, log1 } = await setUp();
+    // The data layer reaches Firestore through the SDK registered in src/lib/firebaseSdk.ts.
+    // Bob's comment lands after alice's app has deleted his comments, before the block is written.
+    const sdk = firebaseSdk();
+    const realGetDoc = sdk.firestore.getDoc;
+    const getDocJustInTime = (async (ref: DocumentReference) => {
+      if (ref.path === "users/alice/blocked/bob") await addComment(bob.db, "alice", log1, "bob", "just in time");
+      return realGetDoc(ref);
+    }) as typeof realGetDoc;
+    registerFirebaseSdk({ ...sdk, firestore: { ...sdk.firestore, getDoc: getDocJustInTime } });
+    try {
+      await blockPerson(alice.db, "alice", "bob");
+    } finally {
+      registerFirebaseSdk(sdk);
+    }
+    expect(await adminIds("users/alice/blocked")).toEqual(["bob"]);
+    expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual([]);
   });
 
   test("blocking someone who has a pending request with you deletes it", async () => {
@@ -1050,13 +1093,16 @@ describe("blocking and reporting", () => {
     expect(await adminIds("users/alice/blocked")).toEqual(["dan"]);
   });
 
-  test("blocking someone already blocked succeeds and leaves one block", async () => {
-    const { alice } = await setUp();
+  test("blocking someone already blocked succeeds, leaves one block and still deletes their comments", async () => {
+    const { alice, log1 } = await setUp();
     await blockPerson(alice.db, "alice", "bob");
     const first = await adminGet("users/alice/blocked/bob");
+    // One of theirs that's still there.
+    await adminSet(`users/alice/diary/${log1}/comments/late`, { author: "bob", entryOwner: "alice", text: "late", createdAt: Timestamp.now() });
     await expect(blockPerson(alice.db, "alice", "bob")).resolves.toBeUndefined();
     expect(await adminIds("users/alice/blocked")).toEqual(["bob"]);
     expect(await adminGet("users/alice/blocked/bob")).toEqual(first);
+    expect(await commentTexts(`users/alice/diary/${log1}/comments`)).toEqual([]);
   });
 
   test("unblocking removes the block and doesn't restore the friendship", async () => {

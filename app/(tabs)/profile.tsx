@@ -365,24 +365,31 @@ function BlockedPeopleSheet({ visible, onClose }: { visible: boolean; onClose: (
   const { colors } = useTheme();
   const people = useProfiles([...blocked]);
   const [busy, setBusy] = useState<string | null>(null);
+  // A failure shows in the sheet: in the apps a toast would be hidden under it.
+  const [error, setError] = useState<string | null>(null);
   const rows = [...blocked]
     .map((uid) => ({ uid, profile: people[uid] ?? null, loaded: uid in people }))
     .sort((a, b) => (a.profile?.displayName ?? "~").localeCompare(b.profile?.displayName ?? "~") || a.uid.localeCompare(b.uid));
 
   const remove = async (uid: string, name: string) => {
     setBusy(uid);
+    setError(null);
     try {
       await unblock(uid);
       toast(`Unblocked ${name}`);
     } catch (e) {
-      toast(friendlyError(e, `We couldn't unblock ${name}. Please try again.`), { type: "error" });
+      setError(friendlyError(e, `We couldn't unblock ${name}. Please try again.`));
     } finally {
       setBusy(null);
     }
   };
+  const close = () => {
+    setError(null);
+    onClose();
+  };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Blocked people" testID="blocked-sheet">
+    <Sheet visible={visible} onClose={close} title="Blocked people" testID="blocked-sheet">
       {rows.map(({ uid, profile, loaded }, i) => {
         const name = profile?.displayName ?? (loaded ? "Deleted account" : "…");
         return (
@@ -411,6 +418,11 @@ function BlockedPeopleSheet({ visible, onClose }: { visible: boolean; onClose: (
           </View>
         );
       })}
+      {error ? (
+        <Notice tone="danger" testID="unblock-error">
+          {error}
+        </Notice>
+      ) : null}
     </Sheet>
   );
 }

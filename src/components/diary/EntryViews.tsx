@@ -6,8 +6,10 @@ import { Poster } from "@/src/components/movies/Poster";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
+import { useSocial } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { DiaryEntry, Profile } from "@/src/data/types";
+import { withoutBlocked } from "@/src/lib/blocking";
 import { dayLabel, parseIsoDay, reviewExcerpt } from "@/src/lib/diary";
 import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
@@ -140,10 +142,12 @@ export function ReviewCard({
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const { blocked } = useSocial();
   const router = useRouter();
   const name = author?.displayName ?? "Someone";
   const open = () => router.push({ pathname: "/log/[uid]/[id]", params: { uid: entry.uid, id: entry.id } });
-  const likes = Object.keys(entry.likes).length;
+  // People I've blocked aren't counted, as they aren't in the entry's "Liked by".
+  const likes = withoutBlocked(Object.keys(entry.likes), (liker) => liker, blocked).length;
   const long = entry.review.length > 400;
   return (
     <View style={[styles.card, { borderColor: colors.border }]} testID={testID ?? `review-${entry.id}`}>

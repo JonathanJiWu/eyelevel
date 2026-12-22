@@ -10,6 +10,7 @@
  */
 import { doc, getDoc, serverTimestamp, writeBatch } from "@/src/lib/firestore";
 import type { Firestore } from "firebase/firestore";
+import { errorCode } from "@/src/lib/errors";
 import { refs, toProfile } from "./refs";
 import { pairId, requestId } from "./types";
 
@@ -37,10 +38,18 @@ export async function sendFriendRequest(db: Firestore, me: string, to: string): 
   if (outgoing?.exists()) throw new FriendError("Friend request already sent.");
   const recipient = toProfile(profile);
   if (!recipient) throw new FriendError("That user no longer exists.");
-  if (!recipient.allowFriendRequests) throw new FriendError(`${recipient.displayName} isn't accepting friend requests.`);
+  const notAccepting = `${recipient.displayName} isn't accepting friend requests.`;
+  if (!recipient.allowFriendRequests) throw new FriendError(notAccepting);
   const batch = writeBatch(db);
   batch.set(refs.friendRequest(db, requestId(me, to)), { from: me, to, createdAt: serverTimestamp() });
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (error) {
+    // Refused when either has blocked the other. It reads like the setting
+    // above, so a block isn't given away (people aren't told of one).
+    if (errorCode(error) === "permission-denied") throw new FriendError(notAccepting);
+    throw error;
+  }
   return "sent";
 }
 

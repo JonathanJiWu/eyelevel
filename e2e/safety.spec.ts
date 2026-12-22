@@ -88,9 +88,22 @@ test("safety: report a comment and block its author, report a friend's review; a
   await befriend(alice, carol);
   await befriend(bob, carol);
   const log = await logReview(alice.page, INCEPTION, "A heist inside a dream. Loved every minute.");
+  // Alice's review as bob sees it among friends' reviews on the film's page.
+  const reviewCard = bob.page.getByTestId("friend-reviews").getByTestId(`review-${log.split("/").pop()}`);
+  await carol.page.goto(log);
+
+  await test.step("carol likes alice's review: its card on the film's page counts it for bob", async () => {
+    await carol.page.getByTestId("like-entry").click();
+    await expect(carol.page.getByTestId("entry-likes")).toHaveText("Liked by you");
+    // Reloading waits until the like is saved.
+    await carol.page.reload();
+    await expect(carol.page.getByTestId("entry-likes")).toHaveText("Liked by you");
+    await bob.page.goto(`/movie/${INCEPTION}`);
+    await expect(reviewCard).toContainText("1 like");
+  });
+
   await bob.page.goto(log);
   const own = await postComment(bob.page, "The hallway fight!");
-  await carol.page.goto(log);
 
   await test.step("other people's comments can be reported, bob's own can't", async () => {
     const theirs = await postComment(carol.page, "Dreams are overrated.");
@@ -150,6 +163,10 @@ test("safety: report a comment and block its author, report a friend's review; a
     await expect(friends).toContainText(alice.user.displayName);
     await expect(friends).toContainText("1 friend");
     await expect(friends).not.toContainText(carol.user.displayName);
+    // Nor is her like counted on alice's review any more.
+    await bob.page.goto(`/movie/${INCEPTION}`);
+    await expect(reviewCard).toContainText(alice.user.displayName);
+    await expect(reviewCard).not.toContainText(/\d+ likes?\b/);
   });
 
   // The refused report was never written.

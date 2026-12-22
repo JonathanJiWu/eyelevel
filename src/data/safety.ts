@@ -3,7 +3,7 @@
  *
  * Invariants (also enforced server-side by firestore.rules):
  *  - a block can't exist alongside a friendship or a friend request between
- *    the two, so blocking is one batch that ends both;
+ *    the two, so the block is written in one batch that ends both;
  *  - a block is never changed, only created or removed;
  *  - a report holds a copy of the reported text, which the rules check against
  *    the real content, so the text is passed through exactly as stored.
@@ -44,20 +44,24 @@ async function deleteCommentsBy(db: Firestore, me: string, other: string) {
 /**
  * Block someone: ends any friendship and friend requests between you, and
  * deletes their comments on your entries. The rules want the block and the
- * deletes in one write; blocking a stranger just deletes what isn't there.
+ * end of the friendship and requests in one write; blocking a stranger just
+ * deletes what isn't there.
  */
 export async function blockPerson(db: Firestore, me: string, other: string): Promise<void> {
+  // Their comments go first, so if that fails nothing is blocked yet and
+  // blocking can simply be tried again...
+  await deleteCommentsBy(db, me, other);
   // A block can't be written twice (a double tap, a second device), and
-  // nothing can be friends with someone blocked: skip straight to clean-up.
+  // nothing can be friends with someone blocked: then the clean-up was all.
   const existing = await getDoc(refs.blocked(db, me, other));
-  if (!existing.exists()) {
-    const batch = writeBatch(db);
-    batch.set(refs.blocked(db, me, other), { createdAt: serverTimestamp() });
-    batch.delete(refs.friendship(db, pairId(me, other)));
-    batch.delete(refs.friendRequest(db, requestId(me, other)));
-    batch.delete(refs.friendRequest(db, requestId(other, me)));
-    await batch.commit();
-  }
+  if (existing.exists()) return;
+  const batch = writeBatch(db);
+  batch.set(refs.blocked(db, me, other), { createdAt: serverTimestamp() });
+  batch.delete(refs.friendship(db, pairId(me, other)));
+  batch.delete(refs.friendRequest(db, requestId(me, other)));
+  batch.delete(refs.friendRequest(db, requestId(other, me)));
+  await batch.commit();
+  // ...and again once they can't comment any more, for any posted meanwhile.
   await deleteCommentsBy(db, me, other);
 }
 

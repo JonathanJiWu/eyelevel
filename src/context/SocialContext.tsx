@@ -141,6 +141,9 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
   const { record: indexes, put: putIndex, remove: removeIndex, reset: resetIndexes } = useBatchedRecord<SharedIndex | null>();
   const { record: feeds, put: putFeed, remove: removeFeed, reset: resetFeeds } = useBatchedRecord<FeedEvent[]>();
   const [blockedUids, setBlockedUids] = useState<string[]>([]);
+  // Counts up to listen to the blocked list again after its listener stopped.
+  const [blocksListen, setBlocksListen] = useState(0);
+  const blocksStopped = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const indexSubs = useRef(new Map<string, () => void>());
   // Profiles asked for this session (they arrive in batches, see above).
@@ -195,19 +198,28 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
 
   // Blocks are their own listener: before the rules with blocks are
   // published reading them is refused, and that just means nobody is blocked.
+  // A refused listener stops, so it listens again once a block or an unblock
+  // goes through (which only works after the publish), keeping the list it had.
   useEffect(() => {
     setBlockedUids([]);
+  }, [uid, accountReady]);
+  useEffect(() => {
     if (!uid || !accountReady) return;
+    blocksStopped.current = false;
     const { db } = getFirebase();
     return subscribeBlocked(
       db,
       uid,
       setBlockedUids,
       (e) => {
+        blocksStopped.current = true;
         if (errorCode(e) !== "permission-denied") setError(friendlyError(e, "We couldn't load your friends."));
       },
     );
-  }, [uid, accountReady]);
+  }, [uid, accountReady, blocksListen]);
+  const listenToBlocksAgain = useCallback(() => {
+    if (blocksStopped.current) setBlocksListen((n) => n + 1);
+  }, []);
 
   const blocked = useMemo<ReadonlySet<string>>(() => (blockedUids.length ? new Set(blockedUids) : NO_BLOCKED), [blockedUids]);
 
@@ -324,8 +336,14 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       removeFriend: (other) => removeFriendOp(getFirebase().db, requireUid(), other),
       blocked,
       isBlocked: (other) => blocked.has(other),
-      block: (other) => blockPerson(getFirebase().db, requireUid(), other),
-      unblock: (other) => unblockPerson(getFirebase().db, requireUid(), other),
+      block: async (other) => {
+        await blockPerson(getFirebase().db, requireUid(), other);
+        listenToBlocksAgain();
+      },
+      unblock: async (other) => {
+        await unblockPerson(getFirebase().db, requireUid(), other);
+        listenToBlocksAgain();
+      },
       friendsWhoSaved: (movieId) => {
         const out: FriendSave[] = [];
         for (const friend of friends) {
@@ -343,7 +361,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
           return Boolean(movie && (movie.w === true || typeof movie.r === "number"));
         }),
     }),
-    [uid, loaded, error, friends, incoming, outgoing, relationship, blocked, requireUid],
+    [uid, loaded, error, friends, incoming, outgoing, relationship, blocked, requireUid, listenToBlocksAgain],
   );
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
