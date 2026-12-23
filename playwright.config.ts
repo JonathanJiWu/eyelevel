@@ -41,5 +41,12 @@ export default defineConfig({
       dependencies: ["chromium"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
+    // Screenshots of every screen for a UI audit, before and after a redesign
+    // (e2e/audit/screens.audit.ts; it opens phones and a computer of its own).
+    // Only with E2E_AUDIT=1, never in the default run: its files end in
+    // .audit.ts, which the other projects' file patterns don't match.
+    ...(process.env.E2E_AUDIT
+      ? [{ name: "audit", testDir: "./e2e/audit", testMatch: /\.audit\.ts$/, use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } }]
+      : []),
   ],
 });
