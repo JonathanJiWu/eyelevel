@@ -430,13 +430,16 @@ test("lists, activity and preferences link where they say", async ({ page }) => 
   const user = uniqueUser("navlinks");
   await register(page, user);
 
-  // "Saved in" names the lists, each a link to it.
+  // The save button names the list; the picker's Open goes to it.
   await page.goto(`/movie/${INCEPTION}`);
   await visible(page.getByTestId("save-movie")).click();
   await expect(toast(page)).toContainText("Watchlist");
-  const savedIn = visible(page.getByTestId("saved-in"));
-  await expect(savedIn).toHaveText("Saved in: Watchlist");
-  await savedIn.getByRole("link", { name: "Watchlist" }).click();
+  await expect(visible(page.getByTestId("save-movie"))).toContainText("In Watchlist");
+  await visible(page.getByTestId("save-movie")).click();
+  const picker = page.getByTestId("list-picker");
+  await expect(picker.getByTestId("list-option-Watchlist")).toHaveAttribute("aria-checked", "true");
+  await picker.locator('[data-testid^="saved-in-"]').click();
+  await expect(picker).toBeHidden();
   await expect(page).toHaveURL(/\/list\/[^/]+$/);
   await expect(visible(page.getByTestId(`list-item-${INCEPTION}`))).toBeVisible();
 

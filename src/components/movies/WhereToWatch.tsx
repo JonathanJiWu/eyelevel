@@ -9,11 +9,12 @@ import React, { useState } from "react";
 import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { Card } from "@/src/components/ui/Layout";
+import { Card, SectionHeader } from "@/src/components/ui/Layout";
 import { Skeleton } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useStreaming } from "@/src/context/StreamingContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { useResponsive } from "@/src/hooks/useResponsive";
 import { offersOn, useAvailability, useWatchRegions } from "@/src/hooks/useWatch";
 import { tmdbImage } from "@/src/lib/images";
 import { requestDiscoverFilters, useTabNavigation } from "@/src/lib/navigation";
@@ -31,7 +32,7 @@ const OFFER_KINDS: { key: keyof Pick<WatchAvailability, "stream" | "free" | "ren
 /** JustWatch must be credited wherever its availability data is shown. */
 export function JustWatchCredit({ style }: { style?: object }) {
   return (
-    <AppText variant="caption" style={style} testID="justwatch-credit">
+    <AppText variant="muted" style={style} testID="justwatch-credit">
       Where-to-watch data from JustWatch
     </AppText>
   );
@@ -92,6 +93,8 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
   const { user } = useAuth();
   const { showTab } = useTabNavigation();
   const streaming = useStreaming();
+  // Below 600 px the button goes under the country: beside it, the country wraps to three lines on the smallest phones.
+  const { isPhone } = useResponsive();
   const regions = useWatchRegions(streaming.ready);
   const { availability, loading, error, retry } = useAvailability([movieId], streaming.region, streaming.ready);
   const offers = availability[movieId];
@@ -109,24 +112,19 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
     requestDiscoverFilters("streaming");
   };
 
+  const servicesButton = (
+    <Button title={streaming.services.length ? "My services" : "Add my services"} icon="tune" variant="quiet" onPress={editServices} testID="edit-services" />
+  );
+
   return (
     <Card testID="where-to-watch">
-      <View style={styles.header}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="eyebrow">Where to watch</AppText>
-          <AppText variant="subtitle" testID="watch-region">
-            {regionName}
-          </AppText>
-        </View>
-        <Button
-          title={streaming.services.length ? "My services" : "Add my services"}
-          icon="tune"
-          size="sm"
-          variant="ghost"
-          onPress={editServices}
-          testID="edit-services"
-        />
-      </View>
+      <SectionHeader
+        title="Where to watch"
+        subtitle={regionName}
+        subtitleTestID="watch-region"
+        action={isPhone ? undefined : servicesButton}
+      />
+      {isPhone ? <View style={styles.under}>{servicesButton}</View> : null}
 
       {!streaming.ready || loading ? (
         <View style={{ gap: 8, marginTop: spacing.sm }} testID="watch-loading">
@@ -138,7 +136,7 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
           <AppText variant="muted" style={{ flex: 1 }}>
             {error}
           </AppText>
-          <Button title="Try again" size="sm" variant="outline" onPress={retry} />
+          <Button title="Try again" variant="secondary" onPress={retry} />
         </View>
       ) : !any ? (
         <AppText variant="muted" style={{ marginTop: spacing.sm }} testID="watch-none">
@@ -197,7 +195,8 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  // Under the country, level with its left edge; the SectionHeader above leaves a gap, so pull up into it.
+  under: { alignItems: "flex-start", marginTop: -spacing.md },
   empty: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
   row: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
   kind: { width: 52, paddingTop: 10 },

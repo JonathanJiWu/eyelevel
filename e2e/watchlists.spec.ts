@@ -46,20 +46,27 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
 
   // Add movies to several lists from the detail page; create a list inline.
   await addToLists(page, INCEPTION, ["Watchlist", "Date night"]);
-  await expect(page.getByText("Saved in: Watchlist, Date night")).toBeVisible();
+  await expect(page.getByTestId("save-movie")).toContainText("In 2 lists");
   await page.goto(`/movie/${MATRIX}`);
   await page.getByTestId("choose-lists").click();
   await page.getByTestId("list-picker-new").click();
   await page.getByTestId("new-list-name").fill("Classics");
   await page.getByTestId("list-picker-save").click();
   await expect(page.getByTestId("list-picker")).toBeHidden();
-  await expect(page.getByText("Saved in: Classics")).toBeVisible();
+  await expect(page.getByTestId("save-movie")).toContainText("In Classics");
 
-  // Rate and mark watched, once your lists have loaded: the line that names
-  // them appears above the stars and pushes them down, so a click made just
-  // before it appears lands above the stars.
+  // The save button names the lists, and the picker marks them and links to each.
   await page.goto(`/movie/${INCEPTION}`);
-  await expect(page.getByTestId("saved-in")).toHaveText("Saved in: Watchlist, Date night");
+  await expect(page.getByTestId("save-movie")).toContainText("In 2 lists");
+  await page.getByTestId("choose-lists").click();
+  const picker = page.getByTestId("list-picker");
+  await expect(picker.getByTestId("list-option-Watchlist")).toHaveAttribute("aria-checked", "true");
+  await expect(picker.getByTestId("list-option-Date night")).toHaveAttribute("aria-checked", "true");
+  await expect(picker.locator('[data-testid^="saved-in-"]')).toHaveCount(2);
+  await picker.getByRole("button", { name: "Cancel" }).click();
+  await expect(picker).toBeHidden();
+
+  // Rate and mark watched.
   await page.getByTestId("rate-4").click();
   await expect(page.getByLabel("Rated 4 of 5")).toBeVisible();
   await page.getByTestId("toggle-watched").click();
@@ -154,9 +161,8 @@ test("a film's buttons and stars stay put while your lists load, on a computer a
   ]) {
     await page.setViewportSize(viewport);
     await page.goto(`/movie/${INCEPTION}`);
-    // Loaded: the page names the list and the button says so.
-    await expect(visible(page.getByTestId("saved-in"))).toHaveText("Saved in: Watchlist");
-    await expect(visible(page.getByTestId("save-movie"))).toContainText("In 1 list");
+    // Loaded: the button names the list.
+    await expect(visible(page.getByTestId("save-movie"))).toContainText("In Watchlist");
     const loaded = await controlsAt(page);
     const first = await firstAppearance(browser, viewport);
     for (const id of CONTROLS) {

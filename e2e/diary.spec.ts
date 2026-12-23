@@ -52,7 +52,8 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await expect(page.getByTestId("like-film")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("toggle-watched")).toHaveText(/Watched/);
   const myLogs = page.getByTestId("my-film-logs");
-  await expect(myLogs).toContainText("Your diary · 1 log");
+  await expect(myLogs.getByRole("heading", { name: "Your diary" })).toBeVisible();
+  await expect(myLogs).toContainText("1 log");
   await expect(myLogs).toContainText("20 Nov 2025");
   await expect(myLogs).toContainText("Contains spoilers.");
 
