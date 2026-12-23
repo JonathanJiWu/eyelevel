@@ -4,7 +4,15 @@
  * (Deleting closed rounds is tested on the emulator: tests/rules/cleanup.test.ts.)
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { googleTokenFromGitHub } = require("../../scripts/cleanup-rounds.js") as {
+const { googleTokenFromGitHub, cleanupSends } = require("../../scripts/cleanup-rounds.js") as {
+  cleanupSends: (options: {
+    baseUrl: string;
+    project: string;
+    token: string;
+    now: Date;
+    dryRun?: boolean;
+    log: (line: string) => void;
+  }) => Promise<{ sends: number; picks: number }>;
   googleTokenFromGitHub: (options: { provider: string; serviceAccount: string; env: Record<string, string | undefined> }) => Promise<string>;
 };
 
@@ -69,5 +77,76 @@ describe("signing in from GitHub Actions", () => {
     await expect(googleTokenFromGitHub({ provider: PROVIDER, serviceAccount: ACCOUNT, env: GITHUB })).rejects.toThrow(/^Swapping it for a Google token: HTTP 400/);
     fakeGoogle("iam");
     await expect(googleTokenFromGitHub({ provider: PROVIDER, serviceAccount: ACCOUNT, env: GITHUB })).rejects.toThrow(`Acting as ${ACCOUNT}: HTTP 403`);
+  });
+});
+
+describe("cleaning up sends", () => {
+  const NOW = new Date("2026-12-23T03:00:00.000Z");
+  const DB = "http://fs.test/v1/projects/p/databases/(default)";
+  const DOCS = "projects/p/databases/(default)/documents";
+  const pick = (send: string, uid: string) => ({ document: { name: `${DOCS}/sends/${send}/pickers/${uid}`, fields: { expiresAt: { timestampValue: "2026-12-01T00:00:00Z" } } } });
+  const sendDoc = (code: string) => ({ document: { name: `${DOCS}/sends/${code}`, fields: { expiresAt: { timestampValue: "2026-12-01T00:00:00Z" } } } });
+
+  /** Answers each call from `answers` in order, recording the calls. */
+  function fakeFirestore(answers: unknown[]) {
+    const calls: { url: string; method: string; body: unknown }[] = [];
+    global.fetch = jest.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response(JSON.stringify(answers[calls.length - 1] ?? {}));
+    }) as typeof fetch;
+    return calls;
+  }
+
+  it("deletes expired picks, then closed sends with none left (their removed docs first)", async () => {
+    const calls = fakeFirestore([
+      [pick("AAAAAAAAAA", "ana"), pick("BBBBBBBBBB", "ben")], // expired picks
+      {}, // commit
+      [sendDoc("AAAAAAAAAA"), sendDoc("CCCCCCCCCC")], // sends past their 30 days
+      {}, // AAAAAAAAAA's picks: none
+      { documents: [{ name: `${DOCS}/sends/AAAAAAAAAA/removed/zed` }] }, // its removed docs
+      {}, // commit
+      { documents: [{ name: `${DOCS}/sends/CCCCCCCCCC/pickers/cy`, fields: { expiresAt: { timestampValue: "2026-12-30T00:00:00Z" } } }] }, // CCCCCCCCCC: a live pick
+      [{ readTime: "x" }], // stopped sends: none
+    ]);
+    const lines: string[] = [];
+    await expect(cleanupSends({ baseUrl: "http://fs.test", project: "p", token: "t", now: NOW, log: (l) => lines.push(l) })).resolves.toEqual({ sends: 1, picks: 2 });
+
+    expect(calls[0].url).toBe(`${DB}/documents:runQuery`);
+    expect(calls[0].body).toEqual({
+      structuredQuery: {
+        from: [{ collectionId: "pickers", allDescendants: true }],
+        where: { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: NOW.toISOString() } } },
+        orderBy: [{ field: { fieldPath: "expiresAt" }, direction: "ASCENDING" }],
+        select: { fields: [{ fieldPath: "expiresAt" }] },
+        limit: 100,
+      },
+    });
+    expect(calls[1].url).toBe(`${DB}/documents:commit`);
+    expect(calls[1].body).toEqual({ writes: [{ delete: `${DOCS}/sends/AAAAAAAAAA/pickers/ana` }, { delete: `${DOCS}/sends/BBBBBBBBBB/pickers/ben` }] });
+    // Sends past their 30 days, then (further down) the stopped ones.
+    expect((calls[2].body as { structuredQuery: Record<string, unknown> }).structuredQuery).toMatchObject({
+      from: [{ collectionId: "sends" }],
+      where: { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: NOW.toISOString() } } },
+      limit: 100,
+    });
+    expect(calls[3].url).toMatch(/\/v1\/projects\/p\/databases\/\(default\)\/documents\/sends\/AAAAAAAAAA\/pickers\?/);
+    expect(calls[4].url).toMatch(/\/documents\/sends\/AAAAAAAAAA\/removed\?/);
+    expect(calls[5].body).toEqual({ writes: [{ delete: `${DOCS}/sends/AAAAAAAAAA/removed/zed` }, { delete: `${DOCS}/sends/AAAAAAAAAA` }] });
+    expect(calls[7].body).toMatchObject({ structuredQuery: { from: [{ collectionId: "sends" }], where: { unaryFilter: { field: { fieldPath: "stoppedAt" }, op: "IS_NOT_NULL" } } } });
+    expect(lines).toEqual(["Deleted 2 expired picks", "Deleted 1 closed send"]);
+  });
+
+  it("deletes nothing on a dry run, counting what it would delete", async () => {
+    const calls = fakeFirestore([
+      [pick("AAAAAAAAAA", "ana")],
+      [sendDoc("AAAAAAAAAA")],
+      { documents: [{ name: `${DOCS}/sends/AAAAAAAAAA/pickers/ana`, fields: { expiresAt: { timestampValue: "2026-12-01T00:00:00Z" } } }] }, // the expired pick it would delete
+      {}, // removed
+      [{ readTime: "x" }],
+    ]);
+    const lines: string[] = [];
+    await expect(cleanupSends({ baseUrl: "http://fs.test", project: "p", token: "t", now: NOW, dryRun: true, log: (l) => lines.push(l) })).resolves.toEqual({ sends: 1, picks: 1 });
+    expect(calls.some((c) => c.url.endsWith(":commit"))).toBe(false);
+    expect(lines).toEqual(["Would delete 1 expired pick", "Would delete 1 closed send"]);
   });
 });

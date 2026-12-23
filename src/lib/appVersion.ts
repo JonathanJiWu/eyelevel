@@ -6,7 +6,7 @@
  */
 
 export interface LatestRelease {
-  /** "1.2.2" */
+  /** "1.2.3" */
   version: string;
   /** The release page: what it says, and the APK to download. */
   url: string;

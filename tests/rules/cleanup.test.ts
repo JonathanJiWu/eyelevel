@@ -3,6 +3,7 @@
  * emulator: closed rounds go, with everyone's swipes; open rounds stay.
  * People nearby beacons left behind go too; ones still being refreshed stay.
  * So do reports handled more than 90 days ago; recent and open ones stay.
+ * Sent lists: expired picks go, then closed sends with none left.
  *
  * Needs the Firestore emulator: run with `npm run test:rules`.
  */
@@ -13,10 +14,11 @@ import { collection, doc, getDoc, getDocs, setLogLevel, Timestamp, writeBatch, t
 
 type Options = { baseUrl: string; project: string; token: string; dryRun?: boolean; log?: (line: string) => void };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { cleanupRounds, cleanupBeacons, cleanupReports } = require("../../scripts/cleanup-rounds.js") as {
+const { cleanupRounds, cleanupBeacons, cleanupReports, cleanupSends } = require("../../scripts/cleanup-rounds.js") as {
   cleanupRounds: (options: Options) => Promise<{ rounds: number; swipes: number }>;
   cleanupBeacons: (options: Options) => Promise<number>;
   cleanupReports: (options: Options & { now?: Date }) => Promise<number>;
+  cleanupSends: (options: Options & { now?: Date }) => Promise<{ sends: number; picks: number }>;
 };
 
 jest.setTimeout(60_000);
@@ -159,6 +161,49 @@ describe("the nightly cleanup", () => {
     expect(await exists("reports/old")).toBe(false);
     expect(await exists("reports/recent")).toBe(true);
     expect(await exists("reports/open")).toBe(true);
+  });
+
+  it("deletes expired picks (unfinished, and finished 90 days on) and closed sends with none left, and keeps open sends and closed ones with a live pick", async () => {
+    const DAY = 24 * HOUR;
+    const at = (days: number) => Timestamp.fromMillis(Date.now() + days * DAY);
+    const send = (expiresInDays: number, extra: Record<string, unknown> = {}) => ({ createdBy: "alex", senderName: "Alex", title: "T", note: "", films: [], filmIds: [], filmCount: 0, expiresAt: at(expiresInDays), stoppedAt: null, pickerCount: 0, ...extra });
+    const pick = (uid: string, expiresInDays: number, done: boolean) => ({ uid, sendOwner: "alex", sendCode: "x", name: uid, kept: [], skipped: [], done, expiresAt: at(expiresInDays) });
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      const batch = writeBatch(db);
+      // Past its 30 days, two picks expired (one unfinished, one finished and kept 90 days), and a removed person: all go.
+      batch.set(doc(db, "sends/EXPIREDAAA"), send(-1));
+      batch.set(doc(db, "sends/EXPIREDAAA/pickers/ana"), pick("ana", -2, false));
+      batch.set(doc(db, "sends/EXPIREDAAA/pickers/ben"), pick("ben", -1, true));
+      batch.set(doc(db, "sends/EXPIREDAAA/removed/zed"), { sendOwner: "alex", removedAt: at(-40) });
+      // Stopped, no pickers: goes.
+      batch.set(doc(db, "sends/STOPPEDAAA"), send(20, { stoppedAt: at(-3) }));
+      // Closed, but one person finished 10 days ago (kept 80 more): the send and that pick stay, the expired one goes.
+      batch.set(doc(db, "sends/LIVEPICKAA"), send(-5));
+      batch.set(doc(db, "sends/LIVEPICKAA/pickers/cy"), pick("cy", 80, true));
+      batch.set(doc(db, "sends/LIVEPICKAA/pickers/di"), pick("di", -1, false));
+      batch.set(doc(db, "sends/LIVEPICKAA/removed/zed"), { sendOwner: "alex", removedAt: at(-40) });
+      // Open, with an expired pick (it goes) and an open one with no pickers: stay.
+      batch.set(doc(db, "sends/OPENSENDAA"), send(20));
+      batch.set(doc(db, "sends/OPENSENDAA/pickers/ed"), pick("ed", -1, false));
+      batch.set(doc(db, "sends/OPENSENDBB"), send(20));
+      batch.set(doc(db, "sends/OPENSENDBB/pickers/flo"), pick("flo", 10, false));
+      await batch.commit();
+    });
+    const lines: string[] = [];
+    const options = { baseUrl: "http://127.0.0.1:8080", project: PROJECT, token: "owner", log: (line: string) => lines.push(line) };
+    expect(await cleanupSends({ ...options, dryRun: true })).toEqual({ sends: 2, picks: 4 });
+    expect(await exists("sends/EXPIREDAAA/pickers/ana")).toBe(true);
+    expect(await cleanupSends(options)).toEqual({ sends: 2, picks: 4 });
+    expect(lines).toEqual(["Would delete 4 expired picks", "Would delete 2 closed sends", "Deleted 4 expired picks", "Deleted 2 closed sends"]);
+    for (const path of ["sends/EXPIREDAAA", "sends/EXPIREDAAA/pickers/ana", "sends/EXPIREDAAA/pickers/ben", "sends/EXPIREDAAA/removed/zed", "sends/STOPPEDAAA", "sends/LIVEPICKAA/pickers/di", "sends/OPENSENDAA/pickers/ed"]) {
+      expect(await exists(path)).toBe(false);
+    }
+    for (const path of ["sends/LIVEPICKAA", "sends/LIVEPICKAA/pickers/cy", "sends/LIVEPICKAA/removed/zed", "sends/OPENSENDAA", "sends/OPENSENDBB", "sends/OPENSENDBB/pickers/flo"]) {
+      expect(await exists(path)).toBe(true);
+    }
+    // Nothing left to do the next night.
+    expect(await cleanupSends(options)).toEqual({ sends: 0, picks: 0 });
   });
 
   it("fails loudly without access", async () => {

@@ -9,7 +9,7 @@ import { SUPPORT_EMAIL } from "@/src/lib/links";
 import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
-const UPDATED = "December 22, 2026";
+const UPDATED = "December 23, 2026";
 
 /**
  * Privacy notice: what eyelevel stores, who can see it, the services involved,
@@ -61,6 +61,10 @@ export default function PrivacyScreen() {
           to. See “Swipe together” below.
         </Item>
         <Item>
+          <B>If you send a list:</B> a copy of the list’s name, its films (up to 200), your name and an optional note, and for each person who goes
+          through it their name and which films they kept and skipped. See “Sending a list” below.
+        </Item>
+        <Item>
           <B>Reports and blocks:</B> what you report and the people you block. See “Reports and blocks” below.
         </Item>
         <Item>
@@ -77,7 +81,10 @@ export default function PrivacyScreen() {
         <Item>
           Other members can see your name, username, bio and avatar colour. If you turn off being discoverable, people can’t find you in search.
         </Item>
-        <Item>Lists you mark “Friends” are visible to your friends. Private lists are visible only to you.</Item>
+        <Item>
+          Lists you mark “Friends” are visible to your friends. Private lists are visible only to you, and stay that way when you send one: what’s
+          shared is a copy, not the list. See “Sending a list” below.
+        </Item>
         <Item>
           Watch together matches lists marked “Friends” (private lists never count, yours included) and what your friends have watched and rated, if
           they share that. The matching happens on your device, and nothing new is stored.
@@ -109,6 +116,25 @@ export default function PrivacyScreen() {
         <Item>
           A round closes a day after it starts, and it’s deleted with everyone’s swipes in it, usually within a day after that. Saving a match to your
           watchlist keeps that film in your lists, as any save does.
+        </Item>
+      </Section>
+
+      <Section title="Sending a list" testID="privacy-send">
+        <Item>
+          When you send a list or collection, eyelevel makes a link. Anyone with the link can see the list’s name, your name, your note and the
+          films, until you stop sharing or 30 days pass. It’s a copy made when you sent it: later changes to your list aren’t in it, and your list
+          itself isn’t shared. People who already started keep access until they finish, up to 30 days, unless you remove them.
+        </Item>
+        <Item>
+          When someone goes through it, you see their name and which films they kept, and they see yours. Each of you keeps your own collection in
+          your own lists. It starts private, and you decide who sees it.
+        </Item>
+        <Item>
+          A finished pick is kept for 90 days, so your copy of the collection can reach you. Then it’s deleted. Unfinished picks are deleted 30 days
+          after they started, and a send once it’s closed and has no picks left, usually within a day.
+        </Item>
+        <Item>
+          Going through a link needs an eyelevel account. Links shared in chat apps show a generic eyelevel card, not your list’s details.
         </Item>
       </Section>
 
@@ -215,7 +241,9 @@ export default function PrivacyScreen() {
           </Link>{" "}
           → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, diary, friendships, activity, your likes and
           comments on friends’ logs, the reports you made, the people you blocked, the codes friends find you by and your sign-in account, straight
-          away, along with your swipes in rounds you joined on that device and your People nearby entries. Swipes in rounds joined on another device
+          away, along with the lists you sent (and the picks people made in them), your own picks in lists others sent you, the collections you
+          deleted and your swipes in rounds you joined on that device and your People nearby entries. Collections you kept are lists, so they’re deleted
+          with the rest. Swipes in rounds joined on another device
           go when the round is deleted, within two days. Reports about you stay until 90 days after an editor has handled them (see “Reports and
           blocks”).
         </Item>

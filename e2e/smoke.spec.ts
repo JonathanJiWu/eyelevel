@@ -83,6 +83,20 @@ test("the privacy page has a Trailers section: YouTube's privacy-enhanced player
   expect(errors).toEqual([]);
 });
 
+test("the privacy page has a Sending a list section: the link, what each side sees, the 90 days and what deleting an account removes", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Sending a list", exact: true })).toBeVisible();
+  const send = page.getByTestId("privacy-send");
+  await expect(send).toContainText("link");
+  await expect(send).toContainText("90 days");
+  await expect(send).toContainText("30 days");
+  await expect(send).toContainText("generic eyelevel card");
+  await expect(page.getByTestId("privacy-delete")).toContainText("lists you sent");
+  await expect(page.getByText("Updated December 23, 2026")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the Profile tab credits TMDB as its terms ask: its logo, linking to TMDB in a new tab, and its notice", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/profile");

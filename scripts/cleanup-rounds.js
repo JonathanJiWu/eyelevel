@@ -4,8 +4,9 @@
  * passed, a day after they started), each with everyone's swipes in it, in
  * one atomic write per round; and the People nearby beacons left behind
  * (by someone who closed the page instead of stopping: the app deletes them
- * otherwise), any not refreshed for ten minutes; and the reports an editor
- * handled more than 90 days ago (open ones are never deleted). Run every night by
+ * otherwise), any not refreshed for ten minutes; the reports an editor
+ * handled more than 90 days ago (open ones are never deleted); and sent
+ * lists: expired picks, then closed sends with none left. Run every night by
  * .github/workflows/rounds-cleanup.yml.
  *
  *   node scripts/cleanup-rounds.js [--dry-run]
@@ -246,7 +247,117 @@ async function cleanupReports({ baseUrl = "https://firestore.googleapis.com", pr
   return reports;
 }
 
-module.exports = { cleanupRounds, cleanupBeacons, cleanupReports, googleTokenFromGitHub };
+/** The names of up to PAGE documents from a collection-group query for pickers expired before now, oldest first. */
+async function expiredPickers(database, token, now) {
+  const rows = await call(`${database}/documents:runQuery`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "pickers", allDescendants: true }],
+        where: { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: now.toISOString() } } },
+        orderBy: [{ field: { fieldPath: "expiresAt" }, direction: "ASCENDING" }],
+        select: { fields: [{ fieldPath: "expiresAt" }] },
+        limit: PAGE,
+      },
+    }),
+  });
+  return rows
+    .map((row) => row.document)
+    .filter(Boolean)
+    .filter((doc) => /\/documents\/sends\/[^/]+\/pickers\/[^/]+$/.test(doc.name))
+    // Belt and braces: never touch a pick that hasn't expired.
+    .filter((doc) => Date.parse(doc.fields?.expiresAt?.timestampValue ?? "") < now.getTime())
+    .map((doc) => doc.name);
+}
+
+/**
+ * Up to PAGE closed sends (`field` is expiresAt: past its 30 days; or
+ * stoppedAt: the sender stopped sharing), after `after` (the last one of the
+ * page before, as returned), ordered by that field then name. Sends that stay
+ * (a live pick is left) are skipped over by the cursor, not asked for again.
+ */
+async function closedSends(database, token, now, field, after) {
+  const filter =
+    field === "expiresAt"
+      ? { fieldFilter: { field: { fieldPath: "expiresAt" }, op: "LESS_THAN", value: { timestampValue: now.toISOString() } } }
+      : { unaryFilter: { field: { fieldPath: "stoppedAt" }, op: "IS_NOT_NULL" } };
+  const rows = await call(`${database}/documents:runQuery`, token, {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "sends" }],
+        where: filter,
+        orderBy: [
+          { field: { fieldPath: field }, direction: "ASCENDING" },
+          { field: { fieldPath: "__name__" }, direction: "ASCENDING" },
+        ],
+        select: { fields: [{ fieldPath: field }] },
+        ...(after ? { startAt: { values: [{ timestampValue: after.fields[field].timestampValue }, { referenceValue: after.name }], before: false } } : {}),
+        limit: PAGE,
+      },
+    }),
+  });
+  return rows
+    .map((row) => row.document)
+    .filter(Boolean)
+    .filter((doc) => /\/documents\/sends\/[^/]+$/.test(doc.name));
+}
+
+/** The names of a subcollection's documents (a send's pickers or removed), with the first page's expiresAt where asked. */
+async function listSub(base, send, sub, token) {
+  const query = new URLSearchParams({ pageSize: "300", "mask.fieldPaths": "expiresAt" });
+  const page = await call(`${base}/v1/${send}/${sub}?${query}`, token);
+  return { docs: page.documents ?? [], more: Boolean(page.nextPageToken) };
+}
+
+/**
+ * Deletes the picks of sends past their expiresAt (30 days from starting, or 90
+ * from finishing), then every send that's closed (past its 30 days, or
+ * stopped) with no live pick left, each with its removed docs, those first:
+ * a code could be used again, and a leftover "removed" would keep someone out
+ * of the new send. Returns how many sends and picks it deleted (or, with dryRun,
+ * would delete).
+ */
+async function cleanupSends({ baseUrl = "https://firestore.googleapis.com", project, token, now = new Date(), dryRun = false, log = console.log }) {
+  if (!project || !token) throw new Error("cleanupSends needs a project and a token");
+  const base = baseUrl.replace(/\/+$/, "");
+  const database = `${base}/v1/projects/${project}/databases/(default)`;
+  const done = { sends: 0, picks: 0 };
+  for (;;) {
+    const names = await expiredPickers(database, token, now);
+    if (!dryRun) await deleteAll(database, token, names);
+    done.picks += names.length;
+    if (dryRun || names.length < PAGE) break;
+  }
+  if (done.picks) log(`${dryRun ? "Would delete" : "Deleted"} ${done.picks} expired ${done.picks === 1 ? "pick" : "picks"}`);
+  for (const field of ["expiresAt", "stoppedAt"]) {
+    let after = null;
+    for (;;) {
+      const sends = await closedSends(database, token, now, field, after);
+      for (const send of sends) {
+        const pickers = await listSub(base, send.name, "pickers", token);
+        // On a dry run the expired ones are still there: they'd be gone.
+        const live = pickers.more || pickers.docs.some((d) => !(Date.parse(d.fields?.expiresAt?.timestampValue ?? "") < now.getTime()));
+        if (live) continue;
+        // Their removed docs, a page at a time if there are hundreds, then
+        // the send in the commit with the last.
+        let removed = await listSub(base, send.name, "removed", token);
+        while (removed.more && !dryRun) {
+          await deleteAll(database, token, removed.docs.map((d) => d.name));
+          removed = await listSub(base, send.name, "removed", token);
+        }
+        if (!dryRun) await deleteAll(database, token, [...removed.docs.map((d) => d.name), send.name]);
+        done.sends += 1;
+      }
+      if (sends.length < PAGE) break;
+      after = sends[sends.length - 1];
+    }
+  }
+  if (done.sends) log(`${dryRun ? "Would delete" : "Deleted"} ${done.sends} closed ${done.sends === 1 ? "send" : "sends"}`);
+  return done;
+}
+
+module.exports = { cleanupRounds, cleanupBeacons, cleanupReports, cleanupSends, googleTokenFromGitHub };
 
 async function signIn(env) {
   if (env.WORKLOAD_IDENTITY_PROVIDER && env.SERVICE_ACCOUNT) {
@@ -282,6 +393,13 @@ if (require.main === module) {
       } catch (error) {
         if (!/FAILED_PRECONDITION|requires an index/i.test(error.message)) throw error;
         console.log(`::warning title=Old handled reports weren't cleaned up::Firestore says the query needs its index: publish firestore.indexes.json (the Publish Firestore rules workflow), then it runs from the next night. ${error.message.slice(0, 300)}`);
+      }
+      try {
+        const { sends, picks } = await cleanupSends({ ...options, token });
+        report(`${dryRun ? "Would delete" : "Deleted"} ${picks} expired ${picks === 1 ? "pick" : "picks"} and ${sends} closed ${sends === 1 ? "send" : "sends"}.`);
+      } catch (error) {
+        if (!/FAILED_PRECONDITION|requires an index/i.test(error.message)) throw error;
+        console.log(`::warning title=Sent lists weren't cleaned up::Firestore says the query needs its index: publish firestore.indexes.json (the Publish Firestore rules workflow), then it runs from the next night. ${error.message.slice(0, 300)}`);
       }
     })
     .catch((error) => {

@@ -9,6 +9,7 @@ import { isRoundCode } from "@/src/lib/swipe";
 import { setEntryLike } from "./diary";
 import { beaconRef } from "./nearby";
 import { refs } from "./refs";
+import { sendRefs } from "./sends";
 import { roundRefs } from "./swipes";
 
 /** What only this device knows about: rounds it joined and the cells of its People nearby beacons. */
@@ -77,6 +78,45 @@ async function removeDeviceLeftovers(db: Firestore, uid: string, leftovers: Devi
   await Promise.all(docs.map((ref) => deleteDoc(ref).catch(() => undefined)));
 }
 
+/**
+ * Deletes what `list` finds. The rules refuse deleting a pick or a removed
+ * person that's already gone, and refuse the whole batch with it, so when the
+ * nightly clean-up deleted some between the listing and the delete, it lists
+ * again and retries once.
+ */
+async function deleteListed(db: Firestore, list: () => Promise<DocumentReference[]>) {
+  try {
+    await deleteAll(db, await list());
+  } catch (e) {
+    if (!(e instanceof FirestoreError && e.code === "permission-denied")) throw e;
+    await deleteAll(db, await list());
+  }
+}
+
+/** The people in my send and those I removed from it, which only I can list by sendOwner. */
+const subdocsOfMySend = (db: Firestore, uid: string, code: string) => async () => [
+  ...(await docsOrNone(getDocs(query(sendRefs.pickers(db, code), where("sendOwner", "==", uid))), [])),
+  ...(await docsOrNone(getDocs(query(sendRefs.removedPeople(db, code), where("sendOwner", "==", uid))), [])),
+];
+
+/**
+ * What the sending of lists stores for this user: their sends, each after the
+ * people's picks in it and the people they removed (a code could be used again,
+ * and what's left would then affect the new send); their own picks in others'
+ * sends; and the collections they deleted (so they aren't made again). Before
+ * the rules for sends are published there are none, and reading them is refused.
+ */
+async function deleteSendData(db: Firestore, uid: string) {
+  const mine = await docsOrNone(getDocs(query(sendRefs.sends(db), where("createdBy", "==", uid))), ["permission-denied"]);
+  for (const send of mine) {
+    await deleteListed(db, subdocsOfMySend(db, uid, send.id));
+    // The nightly clean-up may have deleted a send that's closed since the listing: deleting one that's gone is refused.
+    await deleteListed(db, async () => ((await getDoc(send)).exists() ? [send] : []));
+  }
+  await deleteListed(db, () => docsOrNone(getDocs(query(collectionGroup(db, "pickers"), where("uid", "==", uid))), ["permission-denied", "failed-precondition"]));
+  await deleteAll(db, await docsOrNone(getDocs(refs.dismissed(db, uid)), ["permission-denied"]));
+}
+
 export async function deleteUserData(db: Firestore, uid: string, usernameLower: string | null, leftovers: DeviceLeftovers = {}) {
   await removeDeviceLeftovers(db, uid, leftovers);
   // Nobody can find them any more (before the rules for finding friends are
@@ -101,6 +141,7 @@ export async function deleteUserData(db: Firestore, uid: string, usernameLower: 
     docsOrNone(getDocs(query(refs.reports(db), where("reporter", "==", uid))), ["permission-denied"]),
   ]);
   await removeLikesOnFriendsLogs(db, uid, friendships);
+  await deleteSendData(db, uid);
   // Comments before the entries they're on; others' comments on friends'
   // entries go too (their author may delete them).
   const comments = new Map([...commentsOnMine, ...commentsByMe].map((ref) => [ref.path, ref]));

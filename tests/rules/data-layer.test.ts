@@ -1305,6 +1305,36 @@ describe("deleteUserData", () => {
     await expectNothingLeftOfAlice();
   });
 
+  test("removes her sends with their pickers and removed people, her picks on others' sends, and her dismissed collections", async () => {
+    const alice = await signUp("alice");
+    await signUp("bob");
+    const at = (days: number) => Timestamp.fromMillis(Date.now() + days * 24 * 3600_000);
+    const send = (owner: string) => ({ createdBy: owner, senderName: owner, title: "T", note: "", films: [], filmIds: [], filmCount: 0, expiresAt: at(20), stoppedAt: null, pickerCount: 2 });
+    const pick = (uid: string, owner: string, code: string) => ({ uid, sendOwner: owner, sendCode: code, name: uid, kept: [], skipped: [], done: true, expiresAt: at(80) });
+    // Two of alice's sends (one stopped), with people in them and a removed person; bob's send, with alice's pick and carol's.
+    await adminSet("sends/ALICESENDA", send("alice"));
+    await adminSet("sends/ALICESENDA/pickers/bob", pick("bob", "alice", "ALICESENDA"));
+    await adminSet("sends/ALICESENDA/pickers/carol", pick("carol", "alice", "ALICESENDA"));
+    await adminSet("sends/ALICESENDA/removed/dave", { sendOwner: "alice", removedAt: at(-1) });
+    await adminSet("sends/ALICESENDB", { ...send("alice"), stoppedAt: at(-1) });
+    await adminSet("sends/BOBSENDAAA", send("bob"));
+    await adminSet("sends/BOBSENDAAA/pickers/alice", pick("alice", "bob", "BOBSENDAAA"));
+    await adminSet("sends/BOBSENDAAA/pickers/carol", pick("carol", "bob", "BOBSENDAAA"));
+    await adminSet("sends/BOBSENDAAA/removed/dave", { sendOwner: "bob", removedAt: at(-1) });
+    await adminSet("users/alice/dismissed/ALICESENDA_bob", { dismissedAt: at(-1) });
+    await adminSet("users/alice/dismissed/BOBSENDAAA_alice", { dismissedAt: at(-1) });
+    await deleteUserData(alice.db, "alice", "alice");
+    for (const path of ["sends/ALICESENDA", "sends/ALICESENDB"]) expect(await adminGet(path)).toBeUndefined();
+    expect(await adminIds("sends/ALICESENDA/pickers")).toEqual([]);
+    expect(await adminIds("sends/ALICESENDA/removed")).toEqual([]);
+    expect(await adminIds("sends/BOBSENDAAA/pickers")).toEqual(["carol"]);
+    expect(await adminGet("sends/BOBSENDAAA")).toBeDefined();
+    expect(await adminIds("sends/BOBSENDAAA/removed")).toEqual(["dave"]);
+    expect(await adminIds("users/alice/dismissed")).toEqual([]);
+    // A retry after it's all gone is a no-op.
+    await expect(deleteUserData(alice.db, "alice", "alice")).resolves.toBeUndefined();
+  });
+
   test("a retry after a complete run is a no-op and never touches a claim someone else took since", async () => {
     const alice = await setUpAlice();
     await deleteUserData(alice.db, "alice", "alice");
