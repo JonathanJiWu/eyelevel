@@ -4,6 +4,8 @@ import {
   expect,
   expectFits,
   lookupAccount,
+  makeEditor,
+  openProfileSection,
   patchPage,
   register,
   signedOutHeader,
@@ -202,6 +204,158 @@ test("old ways in: /profile from a link, your own /user page, and /profile signe
   await page.goto(`/user/${localId}`);
   await expect(page).toHaveURL(/\/profile$/);
   await expect(visible(page.getByTestId("profile-name"))).toHaveText(user.displayName);
+  expect(errors).toEqual([]);
+});
+
+/** The profile's scrolling content: how far the page runs, in pixels. */
+const profileHeight = (page: Page) => visible(page.getByTestId("profile-screen")).evaluate((el) => el.scrollHeight);
+
+test("the profile is a header with Edit profile, then one Settings card, Recent activity, About and Sign out", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 } });
+  const page = patchPage(await context.newPage());
+  const errors = trackErrors(page);
+  const user = uniqueUser("profshape");
+  await register(page, user);
+  await page.goto("/profile");
+  await expect(visible(page.getByTestId("profile-name"))).toHaveText(user.displayName);
+  await expect(visible(page.getByTestId("activity"))).not.toContainText("Loading…");
+
+  // Diary, Privacy, Streaming services, Movie preferences, Appearance and Account are the rows of one card.
+  const settings = visible(page.getByTestId("settings-card"));
+  await expect(settings).toBeVisible();
+  for (const id of ["open-diary", "settings-privacy", "settings-streaming", "settings-preferences", "theme-mode", "settings-account"]) {
+    await expect(settings.getByTestId(id), id).toBeVisible();
+  }
+  await expect(settings.getByTestId("diary-card-counts")).toBeVisible();
+  // Edit profile is the one Main button; Sign out is a Secondary one, last.
+  await expect(visible(page.getByTestId("edit-profile"))).toBeVisible();
+  await expect(page.getByTestId("settings-card")).toHaveCount(1);
+
+  // Top to bottom: header, Settings, Recent activity, About, Sign out.
+  const top = async (id: string) => (await visible(page.getByTestId(id)).boundingBox())!.y;
+  const order = [await top("edit-profile"), await top("settings-card"), await top("activity"), await top("about-card"), await top("sign-out")];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+
+  // The ratings chart, the recent logs, Import and the email are not on the page itself.
+  for (const id of ["rating-spread", "open-import", "diary-card", "profile-email", "toggle-discoverable", "change-password", "streaming-settings", "fav-genre-35"]) {
+    await expect(page.getByTestId(id), id).toHaveCount(0);
+  }
+  // Appearance is inline; About's own Appearance is left out of the profile's.
+  await expect(page.getByTestId("theme-mode")).toHaveCount(1);
+  expect(await profileHeight(page)).toBeLessThan(915 * 2);
+
+  // Privacy and Account open in place: the page itself grows, no sheet opens.
+  await page.getByTestId("settings-privacy").click();
+  await expect(page.getByTestId("settings-privacy")).toHaveAttribute("aria-expanded", "true");
+  await expect(visible(page.getByTestId("toggle-discoverable"))).toBeVisible();
+  await page.getByTestId("settings-account").click();
+  await expect(page.getByTestId("settings-account")).toHaveAttribute("aria-expanded", "true");
+  await expect(visible(page.getByTestId("profile-email"))).toContainText(`${user.email} · only you can see your email`);
+  await expect(visible(page.getByTestId("privacy-link"))).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByTestId("settings-privacy").click();
+  await expect(page.getByTestId("toggle-discoverable")).toHaveCount(0);
+
+  // The other two rows open a sheet.
+  await page.getByTestId("settings-preferences").click();
+  const preferences = page.getByTestId("preferences-sheet");
+  await expect(preferences.getByTestId("fav-genre-35")).toBeVisible();
+  await expect(preferences.getByTestId("save-preferences")).toBeVisible();
+  // Escape is heard once the sheet has finished fading in.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(preferences).toBeHidden({ timeout: 1000 });
+  }).toPass();
+  await page.getByTestId("settings-streaming").click();
+  await expect(page.getByTestId("services-sheet").getByTestId("streaming-settings")).toBeVisible();
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("the profile fits 320 px and 1280 px, with its sections open", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const page = patchPage(await context.newPage());
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("proffit"));
+  await page.goto("/profile");
+  await expect(visible(page.getByTestId("profile-name"))).toBeVisible();
+  await expectFits(page);
+  await page.getByTestId("settings-privacy").click();
+  await page.getByTestId("settings-account").click();
+  await expect(visible(page.getByTestId("delete-account"))).toBeVisible();
+  await expectFits(page);
+  // Every control in the page is a 44 px target: the stats, the rows, the buttons.
+  for (const id of ["profile-stat-lists", "profile-stat-friends", "settings-privacy", "settings-account", "edit-profile", "delete-account", "sign-out"]) {
+    const box = (await visible(page.getByTestId(id)).boundingBox())!;
+    expect(box.height, `${id} is ${box.height} high`).toBeGreaterThanOrEqual(44);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await expectFits(page);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("Recent activity shows 5 and Show all", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("profact"));
+  for (const name of ["One", "Two", "Three", "Four", "Five", "Six", "Seven"]) await createList(page, name, "private");
+  await page.goto("/profile");
+  const activity = visible(page.getByTestId("activity"));
+  const items = activity.getByTestId("activity-item");
+  await expect(items).toHaveCount(5);
+  await expect(activity).toContainText("Created the list Seven");
+  await expect(activity).not.toContainText("Created the list One");
+  await visible(page.getByTestId("activity-show-all")).click();
+  await expect(items).toHaveCount(7);
+  await expect(activity).toContainText("Created the list One");
+  await expect(page.getByTestId("activity-show-all")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("avatar colours have names; an editor sees one Editor group with two rows", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  const user = uniqueUser("profcol");
+  await register(page, user);
+  await page.goto("/profile");
+  // Not an editor yet: no Editor group.
+  await expect(visible(page.getByTestId("profile-name"))).toBeVisible();
+  await expect(page.getByTestId("editor-desk-card")).toHaveCount(0);
+
+  await visible(page.getByTestId("edit-profile")).click();
+  const sheet = page.getByTestId("edit-profile-sheet");
+  const names = ["Indigo", "Blue", "Teal", "Green", "Orange", "Purple", "Pink", "Brown", "Navy", "Cyan"];
+  await expect(sheet.getByRole("radio")).toHaveCount(names.length);
+  for (const name of names) {
+    const swatch = sheet.getByRole("radio", { name, exact: true });
+    await expect(swatch).toBeVisible();
+    const box = (await swatch.boundingBox())!;
+    expect(Math.min(box.width, box.height), `${name} is a 44 px target`).toBeGreaterThanOrEqual(44);
+  }
+  await sheet.getByRole("radio", { name: "Indigo" }).click();
+  await expect(sheet.getByRole("radio", { name: "Indigo" })).toHaveAttribute("aria-checked", "true");
+  await sheet.getByRole("radio", { name: "Teal" }).click();
+  await expect(sheet.getByRole("radio", { name: "Teal" })).toHaveAttribute("aria-checked", "true");
+  await expect(sheet.getByRole("radio", { name: "Indigo" })).toHaveAttribute("aria-checked", "false");
+  await expect(sheet.locator('[role=radio][aria-checked=true]')).toHaveCount(1);
+  await expect(sheet.getByTestId("avatar-color-00897B")).toBeVisible();
+  await sheet.getByTestId("save-profile").click();
+  await expect(toast(page)).toContainText("Profile updated");
+
+  // An editor: one group, the desk and the reports.
+  await makeEditor((await lookupAccount(user.email)).localId);
+  await page.reload();
+  const group = visible(page.getByTestId("editor-desk-card"));
+  await expect(group).toBeVisible();
+  await expect(group.getByTestId("open-editor-desk-profile")).toBeVisible();
+  await expect(group.getByTestId("reports-card").getByTestId("reports-link")).toContainText(/Reports · \d+\+? open/);
+  await expect(group.getByTestId("reports-link")).toHaveAttribute("href", "/reports");
+  await expect(page.getByTestId("editor-desk-card")).toHaveCount(1);
+  await group.getByTestId("open-editor-desk-profile").click();
+  await expect(page).toHaveURL(/\/editor$/);
   expect(errors).toEqual([]);
 });
 
@@ -454,7 +608,7 @@ test("lists, activity and preferences link where they say", async ({ page }) => 
   await expect(page).toHaveURL(new RegExp(`/movie/${INCEPTION}$`));
 
   // "Browse my genres" opens Discover with them.
-  await page.goto("/profile");
+  await openProfileSection(page, "preferences");
   await visible(page.getByTestId("fav-genre-35")).click();
   await visible(page.getByTestId("save-preferences")).click();
   await expect(toast(page)).toContainText("Preferences saved");

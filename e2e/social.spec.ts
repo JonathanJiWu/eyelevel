@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addToLists, closeUserMenu, createList, expect, expectFits, newUserPage, openUserMenu, test, toast, type TestUser, visible } from "./helpers";
+import { addToLists, closeUserMenu, createList, expect, expectFits, newUserPage, openProfileSection, openUserMenu, test, toast, type TestUser, visible } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -112,7 +112,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await expect(alice.page.getByLabel("Rated 5 of 5")).toBeVisible();
   await bob.page.goto(`/movie/${INTERSTELLAR}`);
   await expect(bob.page.getByTestId("friends-who-saved")).toContainText("rated ★★★★★");
-  await alice.page.goto("/profile");
+  await openProfileSection(alice.page, "privacy");
   await alice.page.getByTestId("toggle-share-ratings").click();
   await expect(toast(alice.page)).toContainText("Privacy settings saved");
   await bob.page.reload();
@@ -131,7 +131,7 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await expect(bob.page.getByTestId("friends-who-saved")).toHaveCount(0);
 
   // Carol: not discoverable -> not found by search.
-  await carol.page.goto("/profile");
+  await openProfileSection(carol.page, "privacy");
   await carol.page.getByTestId("toggle-discoverable").click();
   await expect(toast(carol.page)).toContainText("Privacy settings saved");
   await alice.page.goto("/friends?view=people");

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { closeUserMenu, expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, openUserMenu, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import { closeUserMenu, expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, openProfileSection, openUserMenu, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 
@@ -235,7 +235,7 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
     await bob.page.getByTestId("user-block").click();
     await bob.page.getByTestId("confirm-dialog-confirm").click();
     await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
-    await bob.page.goto("/profile");
+    await openProfileSection(bob.page, "privacy");
     await expect(bob.page.getByTestId("blocked-people")).toContainText("Blocked people · 1");
     await bob.page.getByTestId("blocked-people").click();
     const sheet = bob.page.getByTestId("blocked-sheet");

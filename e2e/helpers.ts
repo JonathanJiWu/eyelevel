@@ -91,6 +91,13 @@ export { PASSWORD, uniqueUser, type TestUser } from "./testUsers";
 
 /** Expected console noise: failed image loads for intentionally missing posters, aborted fetches, going offline on purpose. */
 const CONSOLE_NOISE = /Failed to load resource|net::ERR_ABORTED|ERR_INTERNET_DISCONNECTED/;
+// WebKit's wording for Firestore's long-polling channel requests (another origin) being cut off between pages.
+const FIRESTORE_CHANNEL_ABORT = /\/google\.firestore\.v1\.Firestore\/(Listen|Write)\/channel.*due to access control checks/;
+
+/** Whether a console or page error is expected noise (not a real problem). */
+export function isKnownNoise(text: string) {
+  return CONSOLE_NOISE.test(text) || FIRESTORE_CHANNEL_ABORT.test(text);
+}
 
 /**
  * Prints the page's errors as they happen (uncaught ones, console errors and a
@@ -106,9 +113,11 @@ function printErrors(page: Page) {
     // Not inside a test.
   }
   const print = (kind: string, text: string) => console.error(`[${kind}] ${title} · ${page.url()}\n  ${text}`);
-  page.on("pageerror", (e) => print("page error", e.stack ?? e.message));
+  page.on("pageerror", (e) => {
+    if (!isKnownNoise(e.message)) print("page error", e.stack ?? e.message);
+  });
   page.on("console", (msg) => {
-    if (msg.type() === "error" && !CONSOLE_NOISE.test(msg.text())) print("console error", msg.text());
+    if (msg.type() === "error" && !isKnownNoise(msg.text())) print("console error", msg.text());
   });
   page.on("crash", () => print("page crashed", "the browser tab crashed"));
 }
@@ -116,11 +125,13 @@ function printErrors(page: Page) {
 /** Collect console errors / page errors so tests can assert a clean console. */
 export function trackErrors(page: Page) {
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("pageerror", (e) => {
+    if (!isKnownNoise(e.message)) errors.push(`pageerror: ${e.message}`);
+  });
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
     const text = msg.text();
-    if (CONSOLE_NOISE.test(text)) return;
+    if (isKnownNoise(text)) return;
     errors.push(text);
   });
   return errors;
@@ -275,6 +286,18 @@ export async function createList(page: Page, name: string, visibility: "friends"
 export async function askToDeleteList(page: Page) {
   await page.getByTestId("edit-list").click();
   await page.getByTestId("list-editor").getByTestId("delete-list").click();
+}
+
+/**
+ * Goes to your profile and opens one of its settings: Privacy and Account expand in place; Streaming services and
+ * Movie preferences open a sheet.
+ */
+export async function openProfileSection(page: Page, section: "privacy" | "account" | "streaming" | "preferences") {
+  await page.goto("/profile");
+  const row = visible(page.getByTestId(`settings-${section}`));
+  await row.click();
+  if (section === "privacy" || section === "account") await expect(row).toHaveAttribute("aria-expanded", "true");
+  else await expect(page.getByTestId(section === "streaming" ? "services-sheet" : "preferences-sheet")).toBeVisible();
 }
 
 /** On someone's profile: opens the More menu, whose items are Report and Block (or Unblock). */

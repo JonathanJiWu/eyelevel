@@ -8,6 +8,7 @@ import {
   lookupAccount,
   newPage,
   oobCodes,
+  openProfileSection,
   PROJECT,
   providerWindow,
   register,
@@ -92,6 +93,9 @@ test.describe("authentication", () => {
     await page.goto("/profile");
     await expect(page.getByTestId("profile-name")).toHaveText(user.displayName);
     await expect(page.getByTestId("profile-username")).toHaveText(`@${user.username}`);
+    // The email is inside Account, not under the name.
+    await expect(page.getByTestId("profile-email")).toHaveCount(0);
+    await openProfileSection(page, "account");
     await expect(page.getByTestId("profile-email")).toContainText(user.email);
 
     // Session survives a full reload.
@@ -252,7 +256,7 @@ test.describe("authentication", () => {
   test("users can change their password and delete their account", async ({ page }) => {
     const user = uniqueUser("acct");
     await register(page, user);
-    await page.goto("/profile");
+    await openProfileSection(page, "account");
     await page.getByTestId("change-password").click();
     await page.getByTestId("current-password").fill(user.password);
     await page.getByTestId("new-password").fill("newpass2025");
@@ -263,7 +267,7 @@ test.describe("authentication", () => {
     await signOut(page);
     await signIn(page, { ...user, password: "newpass2025" });
 
-    await page.goto("/profile");
+    await openProfileSection(page, "account");
     await page.getByTestId("delete-account").click();
     await page.getByTestId("delete-password").fill("newpass2025");
     await expect(page.getByTestId("confirm-delete-account")).toBeDisabled();
@@ -303,6 +307,7 @@ test.describe("authentication", () => {
     await page.goto("/profile");
     await expect(page.getByTestId("profile-name")).toHaveText(name);
     await expect(page.getByTestId("profile-username")).toHaveText(/^@gina_/i);
+    await openProfileSection(page, "account");
     await expect(page.getByTestId("profile-email")).toContainText(email);
     await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with Google.");
     await expect(page.getByTestId("change-password")).toHaveCount(0);
@@ -315,6 +320,7 @@ test.describe("authentication", () => {
     await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
     await page.goto("/profile");
     await expect(page.getByTestId("profile-name")).toHaveText(name);
+    await openProfileSection(page, "account");
 
     // Deleting the account is confirmed with Google instead of a password.
     await page.getByTestId("delete-account").click();
@@ -374,7 +380,7 @@ test.describe("authentication", () => {
     await page.getByTestId("login-password").fill(user.password);
     await page.getByTestId("login-submit").click();
     await expect(toast(page)).toContainText("GitHub is now connected to your account");
-    await page.goto("/profile");
+    await openProfileSection(page, "account");
     await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with your password or GitHub.");
 
     // From now on GitHub signs straight in to the same account.
@@ -396,7 +402,7 @@ test.describe("authentication", () => {
     await expect(page.getByTestId("confirm-email-send")).toBeVisible();
     await confirmOnPanel(page, fbEmail);
     await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
-    await page.goto("/profile");
+    await openProfileSection(page, "account");
     await expect(page.getByTestId("profile-name")).toHaveText("Fay Facebook");
     await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with Facebook.");
     await page.getByTestId("delete-account").click();

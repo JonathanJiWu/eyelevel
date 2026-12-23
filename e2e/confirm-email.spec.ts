@@ -6,6 +6,7 @@ import {
   expect,
   FIRESTORE_EMULATOR,
   lookupAccount,
+  openProfileSection,
   PROJECT,
   providerWindow,
   signIn,
@@ -98,7 +99,7 @@ test.describe("confirming your email address", () => {
 
     // Then the account is set up as chosen on the form.
     await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
-    await page.goto("/profile");
+    await openProfileSection(page, "account");
     await expect(page.getByTestId("profile-username")).toHaveText(`@${user.username}`);
     await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with your password.");
     await signOut(page);

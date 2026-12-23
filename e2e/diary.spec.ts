@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { addToLists, createList, expect, newUserPage, test, toast, trackErrors, type TestUser } from "./helpers";
+import { addToLists, createList, expect, newUserPage, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -122,9 +122,9 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await again.getByTestId("log-save").click();
   await expect(toast(page)).toContainText("Logged “Interstellar”");
   await page.goto("/profile");
-  await expect(page.getByTestId("diary-card")).toContainText("Interstellar");
   await page.getByTestId("open-diary").click();
   await expect(page.getByTestId("diary-page")).toBeVisible();
+  await expect(page.getByTestId("diary-page")).toContainText("Interstellar");
   await expect(page.getByTestId("diary-count")).toContainText("2");
   const diary = page.getByTestId("diary-page");
   const order = await diary.getByTestId(/^diary-row-/).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
@@ -262,8 +262,10 @@ test("import: a Letterboxd export fills the diary, ratings, likes and lists, onc
   const later = zipSync({ ...files, "diary.csv": strToU8(csv(...diaryRows, "2024-07-02,Parasite,2019,https://boxd.it/e4,4,,,2024-07-01")) });
   const laterFile = { name: "letterboxd-lena-2027-01-13-utc.zip", mimeType: "application/zip", buffer: Buffer.from(later) };
 
+  // Import lives on the diary page, one step from the profile's Diary row.
   await page.goto("/profile");
-  await page.getByTestId("open-import").click();
+  await page.getByTestId("open-diary").click();
+  await page.getByTestId("diary-import").click();
   await expect(page.getByTestId("import-wizard")).toBeVisible();
   await page.getByTestId("import-file").setInputFiles(file);
 
@@ -289,8 +291,9 @@ test("import: a Letterboxd export fills the diary, ratings, likes and lists, onc
 
   // The diary, with the review joined to its viewing.
   await page.getByTestId("import-open-diary").click();
-  await expect(page.getByTestId("diary-count")).toContainText("2");
-  const diary = page.getByTestId("diary-page");
+  // (The diary opened to reach Import is still in the stack, under this one.)
+  await expect(visible(page.getByTestId("diary-count"))).toContainText("2");
+  const diary = visible(page.getByTestId("diary-page"));
   await expect(diary.getByRole("link", { name: "The Matrix, watched 9 May 2024" })).toBeVisible();
   await diary.getByRole("link", { name: "Inception, watched 1 Mar 2024" }).click();
   await expect(page.getByTestId("entry-review")).toContainText("Totems, kicks and");

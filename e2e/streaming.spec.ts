@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addToLists, expect, newPage, patchPage, register, signIn, test, trackErrors, uniqueUser, visible } from "./helpers";
+import { addToLists, expect, newPage, openProfileSection, patchPage, register, signIn, test, trackErrors, uniqueUser, visible } from "./helpers";
 
 const INCEPTION = 27205;
 const MOOD_FOR_LOVE = 843;
@@ -97,7 +97,7 @@ test.describe("where to watch", () => {
     await before.getByTestId(`service-${CRITERION}`).click();
     await expect(before.getByTestId(`my-service-${CRITERION}`)).toBeVisible();
     await register(page, user);
-    await page.goto("/profile");
+    await openProfileSection(page, "streaming");
     const settings = page.getByTestId("streaming-settings");
     await expect(settings.getByTestId(`my-service-${CRITERION}`)).toBeVisible();
     await expect(settings).not.toContainText("Saved on this device");
@@ -121,7 +121,7 @@ test.describe("where to watch", () => {
     await expect(page.getByTestId(`list-item-${INCEPTION}`)).toHaveCount(0);
 
     // Another country, another catalogue.
-    await page.goto("/profile");
+    await openProfileSection(page, "streaming");
     await settings.getByTestId("change-region").click();
     const regions = page.getByTestId("region-sheet");
     await regions.getByTestId("region-search").fill("united k");
@@ -139,7 +139,7 @@ test.describe("where to watch", () => {
     // Another device: the settings come with the account.
     const other = await newPage(browser);
     await signIn(other.page, user);
-    await other.page.goto("/profile");
+    await openProfileSection(other.page, "streaming");
     const elsewhere = other.page.getByTestId("streaming-settings");
     await expect(elsewhere.getByTestId("streaming-region")).toHaveText("United Kingdom");
     await expect(elsewhere.getByTestId(`my-service-${MUBI}`)).toBeVisible();
@@ -166,7 +166,7 @@ test.describe("where to watch", () => {
     await page.goto(`/movie/${INCEPTION}`);
     await page.getByTestId("edit-services").click();
     await expect(page).toHaveURL(/\/profile$/);
-    await expect(visible(page.getByTestId("streaming-settings"))).toBeVisible();
+    await expect(visible(page.getByTestId("settings-streaming"))).toBeVisible();
     expect(errors).toEqual([]);
     await context.close();
   });

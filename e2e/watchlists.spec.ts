@@ -127,6 +127,8 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
 
   // Activity log reflects what happened.
   await page.goto("/profile");
+  // The log shows the last 5; the rest is behind Show all.
+  await page.getByTestId("activity-show-all").click();
   await expect(page.getByTestId("activity")).toContainText("Deleted the list Date nights");
   await expect(page.getByTestId("activity")).toContainText("Rated Inception");
   expect(errors).toEqual([]);

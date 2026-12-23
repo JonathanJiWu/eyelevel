@@ -7,6 +7,7 @@ import {
   findByEntries,
   lookupAccount,
   newPage,
+  openProfileSection,
   providerWindow,
   register,
   test,
@@ -125,7 +126,7 @@ test.describe("finding friends", () => {
     });
 
     await test.step("turning it on in the profile makes Ann findable; turning it off removes her entry", async () => {
-      await ann.page.goto("/profile");
+      await openProfileSection(ann.page, "privacy");
       const toggle = ann.page.getByTestId("toggle-findable");
       await expect(toggle.locator("input")).not.toBeChecked();
       await toggle.click();
@@ -148,7 +149,7 @@ test.describe("finding friends", () => {
     });
 
     await test.step("deleting an account removes its entries", async () => {
-      await bea.page.goto("/profile");
+      await openProfileSection(bea.page, "account");
       await bea.page.getByTestId("delete-account").click();
       await bea.page.getByTestId("delete-confirm-text").fill("DELETE");
       const popup = await providerWindow(bea.page, "google", () => bea.page.getByTestId("confirm-delete-account").click());
@@ -271,7 +272,7 @@ test.describe("finding friends", () => {
     await expect(toast(page)).toContainText("Friend request sent to Gus Hub");
 
     // GitHub stays connected: it's a way to sign in now, and the next look asks GitHub again.
-    await page.goto("/profile");
+    await openProfileSection(page, "account");
     await expect(page.getByTestId("sign-in-methods")).toHaveText("You can sign in with your password or GitHub.");
     expect(csp).toEqual([]);
     expect(errors).toEqual([]);

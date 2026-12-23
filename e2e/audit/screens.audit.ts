@@ -388,12 +388,15 @@ async function seed(browser: Browser): Promise<Seed> {
 
   // Alex streams on Netflix and the Criterion Channel.
   await alex.page.goto("/profile");
+  await alex.page.getByTestId("settings-streaming").click();
   const services = alex.page.getByTestId("streaming-settings");
   for (const [term, id] of [["netflix", NETFLIX], ["criterion", CRITERION]] as const) {
     await services.getByTestId("service-search").fill(term);
     await services.getByTestId(`service-${id}`).click();
     await expect(services.getByTestId(`my-service-${id}`)).toBeVisible();
   }
+  await alex.page.getByTestId("services-done").click();
+  await expect(alex.page.getByTestId("services-sheet")).toBeHidden();
 
   // Alex's lists: the Watchlist (friends see it), a private list to send, and one for friends.
   const noirId = await makeList(alex.page, "Noir", "private");
@@ -842,8 +845,8 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
       await cam.take("45-profile-new", page, async () => {
         await page.goto("/profile");
         await expect(shown(page, "profile-name")).toHaveText(nia.displayName);
+        await expect(shown(page, "open-diary")).toBeVisible();
         await expect(shown(page, "activity")).not.toContainText("Loading…");
-        await expect(shown(page, "diary-card")).not.toContainText("Loading…");
       });
       await cam.take("46-diary-empty", page, async () => {
         await page.goto(`/diary/${niaUid}`);
@@ -1049,7 +1052,7 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
         await page.goto("/profile");
         await expect(shown(page, "profile-name")).toHaveText(alex.user.displayName);
         await expect(shown(page, "diary-card-counts")).toBeVisible();
-        await expect(shown(page, "blocked-people")).toBeVisible();
+        await expect(shown(page, "settings-privacy")).toBeVisible();
         await expect(shown(page, "activity")).not.toContainText("Loading…");
       });
       await cam.take(
@@ -1066,6 +1069,7 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
         page,
         async () => {
           if (await page.getByTestId("edit-profile-sheet").count()) await closeSheet(page, "edit-profile-sheet");
+          if ((await shown(page, "settings-privacy").getAttribute("aria-expanded")) !== "true") await shown(page, "settings-privacy").click();
           await shown(page, "blocked-people").click();
           await expect(shown(page, "blocked-sheet")).toBeVisible();
         },
@@ -1076,6 +1080,7 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
         page,
         async () => {
           if (await page.getByTestId("blocked-sheet").count()) await closeSheet(page, "blocked-sheet");
+          if ((await shown(page, "settings-account").getAttribute("aria-expanded")) !== "true") await shown(page, "settings-account").click();
           await shown(page, "delete-account").click();
           await expect(shown(page, "delete-account-sheet")).toBeVisible();
         },

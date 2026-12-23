@@ -194,13 +194,14 @@ async function setColor(page, color) {
   await open(page, "/profile");
   await visible(page.getByTestId("edit-profile")).click();
   const sheet = page.getByTestId("edit-profile-sheet");
-  await sheet.getByLabel(`Color ${color}`).click();
+  await sheet.getByTestId(`avatar-color-${color.replace("#", "")}`).click();
   await sheet.getByTestId("save-profile").click();
   await sheet.waitFor({ state: "hidden" });
 }
 
 async function setServices(page, services) {
   await open(page, "/profile");
+  await visible(page.getByTestId("settings-streaming")).click();
   const settings = page.getByTestId("streaming-settings");
   for (const [id, name] of Object.entries(services)) {
     // Only the most popular services show before searching.
@@ -209,6 +210,8 @@ async function setServices(page, services) {
     await settings.getByTestId(`my-service-${id}`).waitFor();
   }
   await settings.getByTestId("service-search").fill("");
+  await page.getByTestId("services-done").click();
+  await page.getByTestId("services-sheet").waitFor({ state: "hidden" });
 }
 
 async function want(page, id) {

@@ -116,6 +116,7 @@ export function Row({
   onPress,
   href,
   chevron,
+  expanded,
   testID,
   accessibilityLabel,
   accessibilityRole,
@@ -128,6 +129,8 @@ export function Row({
   onPress?: () => void;
   href?: string;
   chevron?: boolean;
+  /** For a row that opens its content in place: whether it is open. Draws a down or up chevron and says so to screen readers. */
+  expanded?: boolean;
   testID?: string;
   accessibilityLabel?: string;
   accessibilityRole?: "button" | "link";
@@ -148,6 +151,7 @@ export function Row({
         ) : null}
       </View>
       {right}
+      {expanded !== undefined ? <MaterialIcons name="expand-less" size={24} color={colors.textMuted} style={expanded ? undefined : { transform: [{ rotate: "180deg" }] }} aria-hidden /> : null}
       {chevron ? <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} /> : null}
     </>
   );
@@ -161,7 +165,14 @@ export function Row({
   }
   if (onPress) {
     return (
-      <Pressable onPress={onPress} accessibilityRole={accessibilityRole ?? "button"} accessibilityLabel={accessibilityLabel} testID={testID} style={pressedStyle}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole={accessibilityRole ?? "button"}
+        accessibilityLabel={accessibilityLabel}
+        {...(expanded !== undefined ? { "aria-expanded": expanded } : null)}
+        testID={testID}
+        style={pressedStyle}
+      >
         {content}
       </Pressable>
     );

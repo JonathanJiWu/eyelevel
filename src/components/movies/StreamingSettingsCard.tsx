@@ -1,8 +1,8 @@
 /**
  * The country and streaming services used for "where to watch". Changes save
  * immediately (to the account when signed in, otherwise to this device). They
- * are chosen in Discover's Filters ("Choose my services" opens ServicesSheet)
- * and on your profile.
+ * are chosen in a sheet (ServicesSheet): from Discover's Filters ("Choose my
+ * services") and from your profile's Streaming services row.
  */
 import React, { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -10,7 +10,6 @@ import { JustWatchCredit, ProviderLogo } from "@/src/components/movies/WhereToWa
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Chip, ChipRow } from "@/src/components/ui/Chip";
-import { Card } from "@/src/components/ui/Layout";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -70,7 +69,7 @@ export function StreamingServicesPicker() {
             {regionName}
           </AppText>
         </View>
-        <Button title="Change" size="sm" variant="outline" onPress={() => setChoosingRegion(true)} disabled={!streaming.ready} testID="change-region" />
+        <Button title="Change" variant="secondary" onPress={() => setChoosingRegion(true)} disabled={!streaming.ready} testID="change-region" />
       </View>
 
       <AppText variant="label" style={{ marginTop: spacing.md, marginBottom: spacing.sm }}>
@@ -110,7 +109,7 @@ export function StreamingServicesPicker() {
         <Notice tone="danger">
           <View style={{ gap: 8 }}>
             <AppText>{error}</AppText>
-            <Button title="Try again" size="sm" variant="outline" style={{ alignSelf: "flex-start" }} onPress={retry} />
+            <Button title="Try again" variant="secondary" style={{ alignSelf: "flex-start" }} onPress={retry} />
           </View>
         </Notice>
       ) : loading ? (
@@ -152,18 +151,6 @@ export function StreamingServicesPicker() {
   );
 }
 
-/** Your profile's card: the picker under its heading. */
-export function StreamingSettingsCard() {
-  return (
-    <Card>
-      <AppText variant="title" accessibilityRole="header">
-        Streaming services
-      </AppText>
-      <StreamingServicesPicker />
-    </Card>
-  );
-}
-
 /** The picker in a sheet: "Choose my services", in Discover's Filters. */
 export function ServicesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return (
@@ -172,7 +159,7 @@ export function ServicesSheet({ visible, onClose }: { visible: boolean; onClose:
       onClose={onClose}
       title="My services"
       testID="services-sheet"
-      footer={<Button title="Done" variant="outline" onPress={onClose} testID="services-done" />}
+      footer={<Button title="Done" variant="secondary" onPress={onClose} testID="services-done" />}
     >
       <StreamingServicesPicker />
     </Sheet>
@@ -185,7 +172,7 @@ function RegionSheet({ current, onPick, onClose }: { current: string; onPick: (c
   const q = fold(query.trim());
   const shown = q ? regions.filter((r) => fold(r.name).includes(q) || r.code.toLowerCase() === q) : regions;
   return (
-    <Sheet visible onClose={onClose} title="Country" testID="region-sheet" footer={<Button title="Close" variant="outline" onPress={onClose} />}>
+    <Sheet visible onClose={onClose} title="Country" testID="region-sheet" footer={<Button title="Close" variant="secondary" onPress={onClose} />}>
       <AppText variant="muted">Streaming catalogues differ by country. Pick the one you watch in.</AppText>
       <TextField label="Search countries" icon="search" value={query} onChangeText={setQuery} autoCorrect={false} testID="region-search" />
       <ChipRow>
