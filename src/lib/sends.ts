@@ -4,7 +4,7 @@
  * Firestore reads and writes are in src/data/sends.ts.
  */
 import { DEFAULT_GENRES } from "@/src/context/ReferenceDataContext";
-import { LIMITS, type LibraryEntry, type MovieSnapshot, type Send, type SendPick } from "@/src/data/types";
+import { LIMITS, type CollectionInfo, type LibraryEntry, type MovieSnapshot, type Send, type SendPick } from "@/src/data/types";
 import { siteUrl } from "./api";
 import { siteOrigin } from "./invite";
 import type { RoundFilm } from "./swipe";
@@ -80,6 +80,9 @@ export function collectionName(senderName: string, pickerName: string, taken: re
     if (!used.has(name.toLowerCase())) return name;
   }
 }
+
+/** What a collection says of where it's from: "with Sam · from Alex's Noir". */
+export const collectionLine = (info: CollectionInfo) => `with ${info.with.join(", ")} · from ${info.fromName}'s ${info.fromTitle}`;
 
 /** What a collection is made from, so making it twice is a no-op. */
 export const collectionSource = (code: string, pickerUid: string) => `${code}_${pickerUid}`;

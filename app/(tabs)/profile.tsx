@@ -81,7 +81,7 @@ function ProfileContent() {
   const signInMethods = [...(usesPassword ? ["your password"] : []), ...providers.map((p) => PROVIDER_LABELS[p])];
 
   const stats: { label: string; value: number; tab?: TabPath }[] = [
-    { label: "Lists", value: library.lists.length, tab: "/lists" },
+    { label: "Lists", value: library.lists.filter((l) => !l.collection).length, tab: "/lists" },
     { label: "Saved", value: library.library.filter((e) => e.listIds.length).length },
     { label: "Watched", value: library.library.filter((e) => e.watched).length },
     { label: "Friends", value: social.friends.length, tab: "/friends" },

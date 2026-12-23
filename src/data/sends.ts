@@ -11,6 +11,7 @@ import {
   collection,
   collectionGroup,
   doc,
+  getDoc,
   getDocs,
   increment,
   onSnapshot,
@@ -192,6 +193,11 @@ export async function stopSend(db: Firestore, code: string): Promise<void> {
 
 export function subscribeSend(db: Firestore, code: string, onSend: (send: Send | null) => void, onError: (error: unknown) => void): Unsubscribe {
   return onSnapshot(sendRefs.send(db, code), (snap) => onSend(toSend(snap)), onError);
+}
+
+/** A send once, by its code: null when there's none, or it isn't readable. */
+export async function getSend(db: Firestore, code: string): Promise<Send | null> {
+  return toSend(await getDoc(sendRefs.send(db, code)));
 }
 
 /** The sends you made, newest first (sorted here, so no index is needed). */

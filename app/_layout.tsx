@@ -19,6 +19,7 @@ import { SaveMovieProvider } from "@/src/context/SaveMovieContext";
 import { SocialProvider } from "@/src/context/SocialContext";
 import { StreamingProvider } from "@/src/context/StreamingContext";
 import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
+import { useCollectSends } from "@/src/hooks/useCollectSends";
 import { pageTitle } from "@/src/lib/pageMetadata";
 import { FONT_ASSETS, ICON_FONTS, fonts } from "@/src/theme/fonts";
 
@@ -37,6 +38,12 @@ function DocumentTitle() {
   useEffect(() => {
     document.title = pageTitle(pathname);
   }, [pathname]);
+  return null;
+}
+
+/** Makes your copy of each collection someone finished from a list you sent (see useCollectSends). */
+function CollectSends() {
+  useCollectSends();
   return null;
 }
 
@@ -122,6 +129,7 @@ export default function RootLayout() {
                       <RulesAgreementProvider>
                         <DiaryProvider>
                           <ThemedStack />
+                          <CollectSends />
                           <AccountChecks />
                           <UpdateNotice />
                         </DiaryProvider>

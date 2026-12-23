@@ -13,6 +13,8 @@ import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary, type ListSummary } from "@/src/context/LibraryContext";
 import { useTheme } from "@/src/context/ThemeContext";
+import { useCollectionsWaiting } from "@/src/hooks/useCollectSends";
+import { collectionLine } from "@/src/lib/sends";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -34,20 +36,27 @@ function ListsContent() {
   const [creating, setCreating] = useState(false);
   const cols = Math.min(columns(260, 4), 4);
   const cardWidth = Math.floor((contentWidth - spacing.md * (cols - 1)) / cols);
+  const waiting = useCollectionsWaiting();
   const watched = library.library.filter((e) => e.watched).length;
   const rated = library.library.filter((e) => e.rating !== null).length;
 
   if (!library.ready) return library.error ? <Notice tone="danger">{library.error}</Notice> : <LoadingState label="Loading your lists…" />;
 
+  const plain = library.lists.filter((l) => !l.collection);
+  const card = (list: ListSummary) => (
+    <ListCard key={list.id} list={list} width={cardWidth} onPress={() => router.push({ pathname: "/list/[id]", params: { id: list.id } })} />
+  );
+
   return (
     <View style={{ gap: spacing.lg }}>
       <SectionHeader
         title="My lists"
-        subtitle={`${library.lists.length} list${library.lists.length === 1 ? "" : "s"} · ${watched} watched · ${rated} rated`}
+        subtitle={`${plain.length} list${plain.length === 1 ? "" : "s"} · ${watched} watched · ${rated} rated`}
+        subtitleTestID="my-lists-count"
         action={<Button title="New list" icon="add" onPress={() => setCreating(true)} testID="create-list" />}
       />
       {library.error ? <Notice tone="danger">{library.error}</Notice> : null}
-      {library.lists.length === 0 ? (
+      {plain.length === 0 ? (
         <EmptyState
           icon="playlist-add"
           title="No lists yet"
@@ -56,12 +65,21 @@ function ListsContent() {
           onAction={() => setCreating(true)}
         />
       ) : (
-        <View style={styles.grid}>
-          {library.lists.map((list) => (
-            <ListCard key={list.id} list={list} width={cardWidth} onPress={() => router.push({ pathname: "/list/[id]", params: { id: list.id } })} />
-          ))}
+        <View style={styles.grid} testID="my-lists">
+          {plain.map(card)}
         </View>
       )}
+      {library.collections.length || waiting ? (
+        <View style={{ gap: spacing.md }} testID="collections-section">
+          <SectionHeader title="Collections" subtitle="Made from lists you sent or were sent" />
+          {waiting ? (
+            <Notice tone="warning" testID="collections-waiting">
+              {waiting === 1 ? "Remove a collection to add this one" : `${waiting} collections are waiting: remove a collection to add them`}
+            </Notice>
+          ) : null}
+          <View style={styles.grid}>{library.collections.map(card)}</View>
+        </View>
+      ) : null}
       <ListEditorSheet
         visible={creating}
         title="New list"
@@ -108,6 +126,11 @@ function ListCard({ list, width, onPress }: { list: ListSummary; width: number; 
         <AppText variant="caption">
           {list.count} movie{list.count === 1 ? "" : "s"} · {list.visibility === "friends" ? "Friends can see" : "Private"}
         </AppText>
+        {list.collection ? (
+          <AppText variant="muted" numberOfLines={2}>
+            {collectionLine(list.collection)}
+          </AppText>
+        ) : null}
         {list.description ? (
           <AppText variant="muted" numberOfLines={2}>
             {list.description}

@@ -23,6 +23,7 @@ import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useStreaming } from "@/src/context/StreamingContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { offersOn, useAvailability } from "@/src/hooks/useWatch";
+import { collectionLine } from "@/src/lib/sends";
 import { friendlyError } from "@/src/lib/errors";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -174,6 +175,12 @@ function ListContent() {
             {list.visibility === "friends" ? "Friends can see this list" : "Private — only you can see this list"}
           </AppText>
         </View>
+        {list.collection ? (
+          <AppText variant="muted" testID="collection-from">
+            {collectionLine(list.collection)}
+            {list.createdAt ? ` · made ${list.createdAt.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}
+          </AppText>
+        ) : null}
         <AppText variant="muted">
           {entries.length} movie{entries.length === 1 ? "" : "s"} · {watchedCount} watched
         </AppText>

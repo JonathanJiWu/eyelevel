@@ -230,7 +230,7 @@ async function removeFiller(uid: string) {
 /** The collection in the person's lists: named `name`, with exactly these films. */
 async function expectCollection(page: Page, name: string, films: number[]) {
   await page.goto("/lists");
-  const card = page.getByTestId(`list-card-${name}`);
+  const card = page.getByTestId("collections-section").getByTestId(`list-card-${name}`);
   await expect(card).toContainText(`${films.length} movie${films.length === 1 ? "" : "s"}`);
   await card.click();
   await expect(page.getByTestId("list-title")).toHaveText(name);
@@ -593,5 +593,145 @@ test("Report on the link reports Alex, and blocking Alex there too closes the li
   await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
   await sam.page.reload();
   await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+/** Goes through the four films on the cards, in the order they're sent in, keeping these. The last decision finishes. */
+async function decideAll(page: Page, keeps: number[], collection?: string) {
+  for (const film of FOUR) await decideCard(page, film, keeps.includes(film));
+  // (With `collection`: until the person's own collection is made, so going on to another page doesn't cut that short.)
+  await expect(page.getByTestId("pick-done")).toContainText(collection ?? "You kept");
+}
+
+test("with Alex's page open, Alex & Sam appears in Alex's Collections when Sam finishes, holding Sam's kept films", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  await alex.page.goto("/lists");
+  await expect(alex.page.getByTestId("list-card-Noir")).toBeVisible();
+  await expect(alex.page.getByTestId("collections-section")).toHaveCount(0);
+  const sam = await startsPicking(browser, path);
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX]);
+
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  // Alex's page isn't reloaded: the collection arrives on its own.
+  const section = alex.page.getByTestId("collections-section");
+  await expect(section).toBeVisible();
+  const card = section.getByTestId(`list-card-${name}`);
+  await expect(card).toContainText("2 movies");
+  await expect(card).toContainText(`with ${sam.user.displayName} · from ${alex.user.displayName}'s Noir`);
+  // My lists shows plain lists only, and says so in its count.
+  await expect(alex.page.getByTestId("my-lists").getByTestId(`list-card-${name}`)).toHaveCount(0);
+  await expect(alex.page.getByTestId("my-lists-count")).toContainText("2 lists");
+  await expectCollection(alex.page, name, [DARK_KNIGHT, MATRIX]);
+  await expect(alex.page.getByTestId("collection-from")).toContainText(`with ${sam.user.displayName} · from ${alex.user.displayName}'s Noir`);
+  await expect(alex.page.getByTestId("list-visibility")).toContainText("Private");
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("Alex's page closed while Sam finishes: Alex & Sam appears when Alex next opens eyelevel", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  await alex.page.close();
+  const sam = await startsPicking(browser, path);
+  await decideAll(sam.page, [INTERSTELLAR, INCEPTION]);
+
+  const back = await alex.context.newPage();
+  await expectCollection(back, `${alex.user.displayName} & ${sam.user.displayName}`, [INTERSTELLAR, INCEPTION]);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("Alex sends the same list to Sam again; after Sam finishes, both have Alex & Sam 2 beside the first", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const first = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], first);
+  await expectCollection(alex.page, first, [DARK_KNIGHT, MATRIX]);
+
+  // Alex sends the list again, and Sam goes through that link too.
+  await alex.page.goto("/lists");
+  await alex.page.getByTestId("list-card-Noir").click();
+  const again = await sendList(alex.page);
+  await alex.page.getByTestId("send-done").click();
+  await sam.page.goto(again);
+  await sam.page.getByTestId("pick-start").click();
+  const second = `${first} 2`;
+  await decideAll(sam.page, [INCEPTION], second);
+
+  for (const { page } of [alex, sam]) {
+    await expectCollection(page, second, [INCEPTION]);
+    // The first one is still there, with its own films.
+    await expectCollection(page, first, [DARK_KNIGHT, MATRIX]);
+  }
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("Sam sends Alex & Sam on to Jo; Jo keeps 1; Sam and Jo each have Sam & Jo with that film", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const collection = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], collection);
+  await expectCollection(sam.page, collection, [DARK_KNIGHT, MATRIX]);
+
+  const onward = await sendList(sam.page, "for you");
+  await sam.page.getByTestId("send-done").click();
+  const jo = await newUserPage(browser, "jo");
+  await jo.page.goto(onward);
+  await jo.page.getByTestId("pick-start").click();
+  await showGrid(jo.page);
+  await jo.page.getByTestId(`pick-keep-${DARK_KNIGHT}`).click();
+  await jo.page.getByTestId(`pick-skip-${MATRIX}`).click();
+  const name = `${sam.user.displayName} & ${jo.user.displayName}`;
+  await expect(jo.page.getByTestId("pick-done")).toContainText("You kept 1 film");
+  await expect(jo.page.getByTestId("pick-done")).toContainText(name);
+
+  await expectCollection(jo.page, name, [DARK_KNIGHT]);
+  await expect(jo.page.getByTestId("collection-from")).toContainText(`with ${sam.user.displayName} · from ${sam.user.displayName}'s ${collection}`);
+  await expectCollection(sam.page, name, [DARK_KNIGHT]);
+  // Alex isn't part of that send: nothing new in Alex's lists.
+  await alex.page.goto("/lists");
+  await expect(alex.page.getByTestId(`list-card-${collection}`)).toBeVisible();
+  await expect(alex.page.getByTestId(`list-card-${name}`)).toHaveCount(0);
+  await expect(alex.page.getByTestId("collections-section").getByTestId(/^list-card-/)).toHaveCount(1);
+  await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
+});
+
+test("a quick-save from Discover goes to the Watchlist, never to a collection", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], name);
+  await expectCollection(sam.page, name, [DARK_KNIGHT, MATRIX]);
+
+  await sam.page.goto("/");
+  await sam.page.getByTestId("open-search").click();
+  await sam.page.getByTestId("search-input").fill("interstellar");
+  await sam.page.getByTestId(`quick-add-${INTERSTELLAR}`).click();
+  await expect(toast(sam.page)).toContainText('Added "Interstellar" to Watchlist');
+
+  await sam.page.goto("/lists");
+  await expect(sam.page.getByTestId("my-lists").getByTestId("list-card-Watchlist")).toContainText("1 movie");
+  await expect(sam.page.getByTestId("collections-section").getByTestId(`list-card-${name}`)).toContainText("2 movies");
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("with 100 collections already, Alex's Lists says one is waiting, and it's made once Alex removes one", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const { localId } = await lookupAccount(alex.user.email);
+  await fillCollections(localId);
+  const sam = await startsPicking(browser, path);
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], name);
+
+  await alex.page.goto("/lists");
+  await expect(alex.page.getByTestId("collections-waiting")).toContainText("Remove a collection to add this one");
+  await expect(alex.page.getByTestId(`list-card-${name}`)).toHaveCount(0);
+
+  await removeFiller(localId);
+  await expect(alex.page.getByTestId("collections-waiting")).toHaveCount(0);
+  await expect(alex.page.getByTestId("collections-section").getByTestId(`list-card-${name}`)).toContainText("2 movies");
   await Promise.all([alex.context.close(), sam.context.close()]);
 });

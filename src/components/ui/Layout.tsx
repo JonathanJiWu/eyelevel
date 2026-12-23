@@ -56,14 +56,18 @@ export function Card({ children, style, testID }: { children: React.ReactNode; s
   );
 }
 
-export function SectionHeader({ title, action, subtitle }: { title: string; subtitle?: string; action?: React.ReactNode }) {
+export function SectionHeader({ title, action, subtitle, subtitleTestID }: { title: string; subtitle?: string; subtitleTestID?: string; action?: React.ReactNode }) {
   return (
     <View style={styles.sectionHeader}>
       <View style={{ flex: 1 }}>
         <AppText variant="title" accessibilityRole="header">
           {title}
         </AppText>
-        {subtitle ? <AppText variant="muted">{subtitle}</AppText> : null}
+        {subtitle ? (
+          <AppText variant="muted" testID={subtitleTestID}>
+            {subtitle}
+          </AppText>
+        ) : null}
       </View>
       {action}
     </View>
