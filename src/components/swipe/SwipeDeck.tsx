@@ -94,13 +94,18 @@ interface Props {
   labels?: DeckLabels;
   /** A tap on the card (it becomes a button; not during or after a drag, nor while it flies off). */
   onTap?: (film: RoundFilm) => void;
+  /**
+   * Whether a touch or click starting on the card now may be a tap: false while the page under the deck is
+   * scrolling, or has only just stopped, so a touch that stops a scroll doesn't open the film.
+   */
+  canTap?: () => boolean;
   /** Plays the top film's trailer (a Trailer button beside like and pass). */
   onTrailer?: (film: RoundFilm) => void;
   /** Starts the deck's test ids ("swipe-card", "swipe-like"…): Discover's deck stays mounted under a round's. */
   testIDPrefix?: string;
 }
 
-type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width" | "onUndo" | "canUndo" | "onTap">;
+type Latest = Pick<Props, "films" | "index" | "onSwipe" | "width" | "onUndo" | "canUndo" | "onTap" | "canTap">;
 
 /** When a touch or mouse event happened, in milliseconds. */
 const stamp = (event: GestureResponderEvent) => event.nativeEvent.timestamp || Date.now();
@@ -116,6 +121,8 @@ class Deck {
   private dragging = false;
   /** When the finger or mouse went down on the card, to tell a tap from a press and hold. */
   private grantedAt = 0;
+  /** Whether the touch may be a tap: not one that came down while the page was scrolling (it stops the scroll). */
+  private tapAllowed = true;
   /** The furthest the touch went from where it started, each way: dragged out and back is a drag, not a tap. */
   private reach = { x: 0, y: 0 };
   /** The drag's latest positions, for how fast it was moving when let go. */
@@ -138,6 +145,9 @@ class Deck {
     onPanResponderGrant: (event, g) => {
       this.dragging = !this.busy;
       this.grantedAt = stamp(event);
+      // A touch that stops the page scrolling is no tap. (In the app the scroll view takes that touch itself; on the
+      // web the card keeps it, and canTap says.)
+      this.tapAllowed = this.latest.canTap?.() ?? true;
       this.reach = { x: 0, y: 0 };
       this.samples = addSample([], stamp(event), g.dx);
     },
@@ -159,7 +169,7 @@ class Deck {
       else {
         // Not a swipe: the card goes back to the middle (a finger's wobble moved it a little), and a tap opens the film.
         this.settle();
-        if (isTap(this.reach.x, this.reach.y, stamp(event) - this.grantedAt)) this.tap();
+        if (this.tapAllowed && isTap(this.reach.x, this.reach.y, stamp(event) - this.grantedAt)) this.tap();
       }
     },
     // The card keeps the touch until it's lifted, and the page underneath
@@ -242,6 +252,7 @@ export function SwipeDeck({
   canUndo = false,
   labels = ROUND_LABELS,
   onTap,
+  canTap,
   onTrailer,
   testIDPrefix: id = "swipe",
 }: Props) {
@@ -252,7 +263,7 @@ export function SwipeDeck({
   const arrows = withArrows && !fullBleed;
 
   useLayoutEffect(() => {
-    deck.update({ films, index, onSwipe, width, onUndo, canUndo, onTap });
+    deck.update({ films, index, onSwipe, width, onUndo, canUndo, onTap, canTap });
   });
   useLayoutEffect(() => {
     deck.reset();
@@ -395,7 +406,10 @@ function cardLabel(film: RoundFilm) {
 /** A film's card: its poster, with the title and a few facts over the foot of it. Square, it runs edge to edge: no rounded corners, no frame. */
 function FilmCard({ film, width, height, square, titleTestID }: { film: RoundFilm; width: number; height: number; square: boolean; titleTestID: string }) {
   const { colors } = useTheme();
-  const poster = tmdbImage(film.posterPath, "w500");
+  // TMDB's biggest poster short of the original: the card is up to 520 px wide, and on a phone the screen's whole
+  // width (about 1,080 pixels on a Pixel 7), where a w500 one looks soft. The cards behind load the same size, so
+  // the next card's poster is already there when it comes to the top.
+  const poster = tmdbImage(film.posterPath, "w780");
   const meta = [film.year ? String(film.year) : null, formatRuntime(film.runtime), film.voteAverage ? `★ ${film.voteAverage.toFixed(1)}` : null].filter(Boolean).join("  ·  ");
   return (
     <View style={[styles.card, { width, height, backgroundColor: colors.posterFallback, borderColor: colors.border }, square && styles.square]}>

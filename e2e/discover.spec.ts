@@ -152,7 +152,9 @@ test.describe("discovery", () => {
   test("runtime and age rating filters also apply to text search", async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto("/");
-    await page.getByTestId("search-input").fill("matrix"); // a search lists its results as a grid
+    // The search under the cards opens the grid with its field focused; a search lists its results there.
+    await page.getByTestId("open-search").click();
+    await page.getByTestId("search-input").fill("matrix");
     await expect(card(page, "The Matrix")).toBeVisible();
 
     // Both Matrix films run under 151 minutes.

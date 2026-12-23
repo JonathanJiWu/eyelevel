@@ -54,6 +54,8 @@ interface Props {
   onClearFilters: () => void;
   onShowGrid: () => void;
   onOpen: (movieId: number) => void;
+  /** Whether a touch on the card may be a tap now: not while the page scrolls, or just after (see SwipeDeck). */
+  canTap?: () => boolean;
 }
 
 /**
@@ -83,7 +85,7 @@ function toFilm(movie: MovieSummary, genreName: (id: number) => string | undefin
   };
 }
 
-export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bleed = 0, filtered, onClearFilters, onShowGrid, onOpen }: Props) {
+export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bleed = 0, filtered, onClearFilters, onShowGrid, onOpen, canTap }: Props) {
   const router = useRouter();
   const { showTab } = useTabNavigation();
   const { defaultList } = useLibrary();
@@ -150,6 +152,8 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bl
   };
 
   const listName = defaultList?.name ?? "your watchlist";
+  // A line over the button under the deck: the one explaining the swipes, until the first, or (signed out) what's kept on this device.
+  const withLine = !explore.hasSwiped || (!explore.signedIn && explore.keptOnDevice > 0);
   // The card (or its placeholder) reaches past the page's side padding.
   const bleedStyle = fullBleed ? { marginHorizontal: -bleed } : null;
   let body: React.ReactNode;
@@ -215,6 +219,7 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bl
           canUndo={explore.canUndo}
           labels={LABELS}
           onTap={(film) => onOpen(film.id)}
+          canTap={canTap}
           onTrailer={(film) => setTrailer({ id: film.id, title: film.title, year: film.year })}
           testIDPrefix="explore"
         />
@@ -225,8 +230,9 @@ export function ExploreDeck({ explore, feed, movies, ready, width, maxHeight, bl
   return (
     <View style={styles.wrap} testID="explore">
       {body}
-      {/* Until the first swipe the line's room is kept from the start, so what's below doesn't jump when it appears. */}
-      <View style={[styles.noteArea, explore.hasSwiped ? null : styles.noteRoom]}>
+      {/* The line and the button under the deck have their room from the start, so what's below doesn't jump when they
+          appear (for a returning visitor too, whose line has gone): the button's always, and the line's while there's one. */}
+      <View style={[styles.noteArea, withLine ? styles.lineRoom : null]}>
         {ready && loaded ? (
           explore.signedIn ? (
             <>
@@ -276,9 +282,10 @@ const styles = StyleSheet.create({
   wrap: { alignItems: "center", gap: spacing.md },
   note: { textAlign: "center", maxWidth: 420 },
   signedOut: { alignItems: "center", gap: 2 },
-  noteArea: { alignItems: "center", gap: 2, alignSelf: "stretch" },
+  // A small button (Sign in, or My lists).
+  noteArea: { alignItems: "center", gap: 2, alignSelf: "stretch", minHeight: 34 },
   // Two lines of caption and a small button.
-  noteRoom: { minHeight: 70 },
+  lineRoom: { minHeight: 70 },
   done: { alignItems: "center", gap: spacing.md, paddingVertical: spacing.lg },
   doneActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: spacing.sm },
   placeholder: { alignItems: "center", gap: spacing.lg },

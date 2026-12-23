@@ -64,6 +64,9 @@ test("Discover opens on swipe cards: right saves to your watchlist, left skips f
   const fourth = await topTitle(page).innerText();
   await page.reload();
   await expect(topTitle(page)).toHaveText(fourth);
+  // The line explaining the cards went with the first swipe, and this device remembers that.
+  await expect(visible(page.getByTestId("explore-my-lists"))).toBeVisible();
+  await expect(page.getByTestId("explore-note")).toHaveCount(0);
 
   // Undoing a save takes the film off the watchlist again.
   await swipe(page, "explore-like");
@@ -196,11 +199,11 @@ test("tapping Discover again switches between the cards and the grid", async ({ 
   await tab.click();
   await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
 
-  // The search field is under the cards; tapping it opens the grid (see below), where a search lists
+  // The search is under the cards; tapping it opens the grid (see below), where a search lists
   // its results. Cleared, the grid stays until the switch goes back to the cards.
   await page.getByTestId("discover-view-cards").click();
   await expect(card(page)).toBeVisible();
-  await visible(page.getByTestId("search-input")).click();
+  await visible(page.getByTestId("open-search")).click();
   await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
   const search = visible(page.getByTestId("search-input"));
   await search.fill("interstellar");
@@ -262,7 +265,10 @@ test("the search field and Filters sit under the cards; tapping the field shows 
   await page.goto("/");
   await expect(card(page)).toBeVisible();
   const pass = (await visible(page.getByTestId("explore-pass")).boundingBox())!;
-  const field = (await visible(page.getByTestId("search-input")).boundingBox())!;
+  // (Over the cards the field is a button that looks like it, Search movies.)
+  const search = visible(page.getByRole("button", { name: "Search movies", exact: true }));
+  await expect(search).toHaveAttribute("data-testid", "open-search");
+  const field = (await search.boundingBox())!;
   const filters = (await visible(page.getByTestId("open-filters")).boundingBox())!;
   const hero = (await visible(page.getByTestId("swipe-hero")).boundingBox())!;
   expect(field.y, "the field is under the buttons").toBeGreaterThanOrEqual(pass.y + pass.height);
@@ -271,7 +277,7 @@ test("the search field and Filters sit under the cards; tapping the field shows 
   expect(filters.y + filters.height, "Filters is above the hero").toBeLessThanOrEqual(hero.y);
 
   // Tapping the field shows the grid, and the field is at its top with the cursor in it.
-  await visible(page.getByTestId("search-input")).click();
+  await search.click();
   await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
   await expect(page).toHaveURL(/view=grid/);
   const top = visible(page.getByTestId("search-input"));
@@ -280,6 +286,107 @@ test("the search field and Filters sit under the cards; tapping the field shows 
   await page.keyboard.type("inception");
   await expect(visible(page.getByTestId("movie-grid")).getByTestId("movie-card-27205")).toBeVisible();
   await expect(page).toHaveURL(/q=inception/);
+  expect(errors).toEqual([]);
+});
+
+test("with the keyboard, Tab onto the cards' Search movies stays on the cards and goes on to the switch and Filters; Enter or Space on it opens the grid with the field at the top, focused", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await expect(topTitle(page)).toBeVisible();
+  const title = await topTitle(page).innerText();
+  /** What has the keyboard's focus: its name, and its test id (or the nearest one round it). */
+  const focused = () =>
+    page.evaluate(() => {
+      const element = document.activeElement;
+      return { name: element?.getAttribute("aria-label") ?? null, testID: element?.closest("[data-testid]")?.getAttribute("data-testid") ?? null };
+    });
+  const tabUntil = async (key: "Tab" | "Shift+Tab", reached: (now: { name: string | null; testID: string | null }) => boolean, most: number) => {
+    for (let i = 0; i < most && !reached(await focused()); i++) await page.keyboard.press(key);
+    return focused();
+  };
+
+  // From the card, through the deck's buttons, to the search under them.
+  await card(page).focus();
+  expect((await tabUntil("Tab", (now) => now.name === "Search movies", 12)).name, "Tab reaches Search movies").toBe("Search movies");
+  // Focus alone changes nothing (WCAG 3.2.1): still the cards, at the same address, with the same film on top.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(HOME);
+  await expect(topTitle(page)).toHaveText(title);
+
+  // The next Tab reaches the cards/grid switch, and Filters after it.
+  await page.keyboard.press("Tab");
+  expect((await focused()).testID, "the next Tab reaches the switch").toMatch(/^discover-view-(cards|grid)$/);
+  expect((await tabUntil("Tab", (now) => now.testID === "open-filters", 3)).testID, "then Filters").toBe("open-filters");
+  await expect(page).toHaveURL(HOME);
+  await expect(topTitle(page)).toHaveText(title);
+
+  // Back to it, and Enter opens the grid, where the real field is at the top with the cursor in it.
+  expect((await tabUntil("Shift+Tab", (now) => now.name === "Search movies", 4)).name).toBe("Search movies");
+  await page.keyboard.press("Enter");
+  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  await expect(page).toHaveURL(/\/\?view=grid$/);
+  const field = visible(page.getByTestId("search-input"));
+  await expect(field).toBeFocused();
+  expect((await field.boundingBox())!.y, "the field is at the top of the page").toBeLessThan(150);
+  await page.keyboard.type("inception");
+  await expect(visible(page.getByTestId("movie-grid")).getByTestId("movie-card-27205")).toBeVisible();
+
+  // Space does the same.
+  await page.getByTestId("discover-view-cards").click();
+  await expect(topTitle(page)).toBeVisible();
+  await visible(page.getByTestId("open-search")).focus();
+  await page.keyboard.press(" ");
+  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  await expect(visible(page.getByTestId("search-input"))).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("for a visitor who has swiped before, nothing under the deck moves as the cards load", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  // Where the search row under the deck is (its Filters), on every frame from the start of each load, and whether the deck
+  // has come yet: the card, or the button under it (Sign in), whichever is first.
+  await page.addInitScript(() => {
+    const samples: { y: number; deck: boolean }[] = [];
+    (window as unknown as { searchRowYs: typeof samples }).searchRowYs = samples;
+    const tick = () => {
+      const filters = document.querySelector('[data-testid="discover-cards"] [data-testid="open-filters"]');
+      if (filters) {
+        const y = Math.round(filters.getBoundingClientRect().y);
+        const deck = !!document.querySelector('[data-testid="explore-card"], [data-testid="explore-sign-in"]');
+        const last = samples[samples.length - 1];
+        if (!last || last.y !== y || last.deck !== deck) samples.push({ y, deck });
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  /** After a reload: where the row sat just before the deck came, and everywhere it was from then on. */
+  const reloadAndWatch = async () => {
+    await page.reload();
+    await expect(card(page)).toBeVisible();
+    await expect(visible(page.getByTestId("explore-sign-in"))).toBeVisible();
+    // And a while longer, for any move after the deck came.
+    await page.waitForTimeout(1500);
+    const samples = await page.evaluate(() => (window as unknown as { searchRowYs: { y: number; deck: boolean }[] }).searchRowYs);
+    const at = samples.findIndex((sample) => sample.deck);
+    expect(at, "the row was there before the deck came").toBeGreaterThan(0);
+    return { before: samples[at - 1].y, after: samples.slice(at).map((sample) => sample.y) };
+  };
+  await page.goto("/");
+  await expect(card(page)).toBeVisible();
+
+  // Swiped once, nothing kept: after a reload, Sign in comes with the deck, and the row stays where it was.
+  await swipe(page, "explore-pass");
+  const passed = await reloadAndWatch();
+  expect(passed.after, "the search row's top from the moment the deck came").toEqual(passed.after.map(() => passed.before));
+
+  // A film kept on this device: its line comes too, and still nothing moves.
+  await swipe(page, "explore-like");
+  const kept = await reloadAndWatch();
+  await expect(visible(page.getByTestId("explore-signed-out"))).toContainText("1 film kept on this device");
+  expect(kept.after, "the search row's top from the moment the deck came").toEqual(kept.after.map(() => kept.before));
   expect(errors).toEqual([]);
 });
 
@@ -293,6 +400,11 @@ test("the line about swiping goes after the first swipe, also after a reload; wh
   await swipe(page, "explore-pass");
   await expect(hint).toHaveCount(0);
   await expect(visible(page.getByTestId("explore-sign-in"))).toBeVisible();
+  // This device remembers the swipe: after a reload, with nothing kept (whose line would stand where the hint was), the hint stays gone.
+  await page.reload();
+  await expect(card(page)).toBeVisible();
+  await expect(visible(page.getByTestId("explore-sign-in"))).toBeVisible();
+  await expect(hint).toHaveCount(0);
   await swipe(page, "explore-like");
   await expect(hint).toHaveCount(0);
   await expect(visible(page.getByTestId("explore-signed-out"))).toContainText("1 film kept on this device");

@@ -456,7 +456,7 @@ test("on a phone the poster runs edge to edge, the lenses sit right above it, an
   const cardBox = await settledBox(card);
   const lensBox = (await lenses.boundingBox())!;
   const bannerBox = (await banner.boundingBox())!;
-  const searchBox = (await onScreen(page, "search-input").boundingBox())!;
+  const searchBox = (await onScreen(page, "open-search").boundingBox())!;
   // The card runs the screen's width, side to side, with no arrows beside it.
   expect.soft(cardBox.x, "the card's left edge").toBeCloseTo(0, 0);
   expect.soft(cardBox.x + cardBox.width, "the card's right edge").toBeCloseTo(width, 0);
@@ -507,6 +507,36 @@ test("on a Pixel 7 the like and pass buttons are fully on screen at rest, above 
     expect.soft(box.y, `${id}'s top`).toBeGreaterThanOrEqual(0);
     expect.soft(box.y + box.height, `${id}'s bottom, above the tab bar at ${tabs.y}`).toBeLessThanOrEqual(tabs.y);
   }
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("on a phone, scrolled down to the search under the cards (the top bars slid away), Search movies opens the grid with its search field and the title bar in view", async ({ browser }) => {
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await expect(onScreen(page, "explore-card").getByTestId("explore-card-title")).toBeVisible();
+  const header = visible(page.getByTestId("theme-toggle"));
+  const search = onScreen(page, "open-search");
+  const tabs = await settledBox(onScreen(page, "tab-discover"));
+  // At rest the search sits under the deck, at the foot of the screen: down the page until it's clear of the tab bar,
+  // which slides the title bar away.
+  await page.mouse.move(page.viewportSize()!.width / 2, (await onScreen(page, "lens-row").boundingBox())!.y + 10);
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(100);
+  }
+  await expect(header).not.toBeInViewport();
+  const box = await settledBox(search);
+  expect(box.y + box.height, `the search's bottom, above the tab bar at ${tabs.y}`).toBeLessThanOrEqual(tabs.y);
+
+  // Using it: the grid, with its search field at the top, focused, and the title bar back over it.
+  await search.tap();
+  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  const field = visible(page.getByTestId("search-input"));
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(header).toBeInViewport({ ratio: 1 });
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -611,6 +641,57 @@ test("on a phone a tap on the card opens the film, but not one right after a swi
   await touch("touchEnd");
   await expect(page).toHaveURL(/\/movie\/\d+$/);
   await expect(onScreen(page, "movie-title")).toHaveText(second);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("on a phone a tap that stops the page scrolling doesn't open the film, and once the page has stopped a tap does", async ({ browser }) => {
+  test.skip(browser.browserType().name() !== "chromium", "touch input goes through Chromium's DevTools protocol");
+  const { context, page } = await newPhonePage(browser, "Pixel 7");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  const card = onScreen(page, "explore-card");
+  const title = card.getByTestId("explore-card-title");
+  await expect(title).toBeVisible();
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+  /** The middle of the card's part on screen (and above 600 px, well clear of the tab bar), checked to be on the card. */
+  const onTheCard = async () => {
+    const box = (await card.boundingBox())!;
+    const top = Math.max(box.y, 0);
+    const at = { x: box.x + box.width / 2, y: (top + Math.min(box.y + box.height, 600)) / 2 };
+    expect(await underFinger(page, at), "the finger comes down on the card").toMatchObject({ onCard: true });
+    return at;
+  };
+  const first = await title.innerText();
+
+  // A quick flick up from the lenses: the page goes on moving after the finger lifts.
+  const lens = await settledBox(onScreen(page, "lenses").locator('[data-testid^="lens-"]').first());
+  const from = { x: lens.x + lens.width / 2, y: lens.y + lens.height / 2 };
+  expect(await underFinger(page, from), "the flick starts on the lens row, off the card").toMatchObject({ onCard: false, inLenses: true });
+  await touch("touchStart", from);
+  for (let i = 1; i <= 4; i++) await touch("touchMove", { x: from.x, y: from.y - 25 * i });
+  await touch("touchEnd");
+  // While it's still moving, a finger on the card stops it: that's stopping the page, not a tap on the film.
+  const moving = await cardsScrolled(page);
+  await page.waitForTimeout(25);
+  expect(await cardsScrolled(page), "the page is still moving when the finger comes down").not.toBe(moving);
+  const stop = await onTheCard();
+  await touch("touchStart", stop);
+  await page.waitForTimeout(60);
+  await touch("touchEnd");
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(title).toHaveText(first);
+
+  // Once the page has stopped, a plain tap opens the film.
+  await settled(() => cardsScrolled(page));
+  const tap = await onTheCard();
+  await touch("touchStart", tap);
+  await touch("touchEnd");
+  await expect(page).toHaveURL(/\/movie\/\d+$/);
+  await expect(onScreen(page, "movie-title")).toHaveText(first);
   expect(errors).toEqual([]);
   await context.close();
 });

@@ -2,10 +2,10 @@ import MaterialIcons from "@/src/components/ui/icons";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { BottomTabNavigationProp } from "expo-router/tabs";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TAB_HEADER_HEIGHT } from "@/src/components/AppChrome";
-import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
+import { AutoHideBar, BARS_SCROLL_THROTTLE, useHideBarsOnScroll, useShowBars } from "@/src/components/AutoHideBars";
 import { EditorsChoiceStrip } from "@/src/components/editorial/EditorsChoiceStrip";
 import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
 import { DiscoverHeading } from "@/src/components/movies/DiscoverHeading";
@@ -51,9 +51,11 @@ import { cleanSearchParams } from "@/src/lib/params";
 import { onDiscoverReset, useTabNavigation } from "@/src/lib/navigation";
 import { liveLenses, programmeHeading } from "@/src/lib/programme";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
+import { TAP_AFTER_SCROLL_MS } from "@/src/lib/swipeGesture";
 import { orList, titleCase } from "@/src/lib/text";
 import { namesLabel } from "@/src/lib/together";
 import { radius, spacing } from "@/src/theme/colors";
+import { fonts } from "@/src/theme/fonts";
 import { shadow } from "@/src/theme/shadow";
 import type { MovieSummary } from "@/src/types/movies";
 
@@ -62,6 +64,7 @@ const NO_MOVIES: MovieSummary[] = [];
 
 /** The height of the deck's buttons and the space round them, under the card. */
 const DECK_CHROME = 150;
+const SEARCH_PLACEHOLDER = "Search movies by title…";
 
 /** Discover's two ways to show films: one at a time to swipe (the default), or a grid. */
 type DiscoverView = "cards" | "grid";
@@ -358,10 +361,22 @@ export default function DiscoverScreen() {
     );
 
   // The search field, the cards/grid switch and Filters, with the filters in force under them. Over
-  // the cards (`inCards`) it sits under the deck, and tapping the field opens the grid, where the
-  // same field is at the top with the cursor in it.
+  // the cards (`inCards`) the row sits under the deck, with a button that looks like the field in its
+  // place: pressing it opens the grid, where the field is at the top with the cursor in it.
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusTopField = useRef(false);
+  const openSearch = () => {
+    focusTopField.current = true;
+    chooseView("grid");
+  };
+  // The cards and the grid each start with the top bars in view. Scrolled down to the search under
+  // the cards, they've slid away, and the grid keeps the path (?view=grid), so nothing else would
+  // bring them back in the app: the grid would open with no title bar and its field out of sight
+  // (on the web, focus moving into the field does).
+  const showBars = useShowBars();
+  useLayoutEffect(() => {
+    showBars();
+  }, [showGrid, showBars]);
   useLayoutEffect(() => {
     if (!showGrid || !focusTopField.current) return;
     focusTopField.current = false;
@@ -371,34 +386,34 @@ export default function DiscoverScreen() {
     <>
       <View style={styles.searchRow}>
         <View style={{ flex: 1 }}>
-          <TextField
-            ref={inputRef}
-            value={input}
-            onChangeText={setInput}
-            placeholder="Search movies by title…"
-            icon="search"
-            onClear={() => setInput("")}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            accessibilityLabel="Search movies"
-            onFocus={() => {
-              if (blurTimer.current) clearTimeout(blurTimer.current);
-              setFocused(true);
-              if (inCards) {
-                focusTopField.current = true;
-                chooseView("grid");
-              }
-            }}
-            onBlur={() => {
-              blurTimer.current = setTimeout(() => setFocused(false), 150);
-            }}
-            onSubmitEditing={() => {
-              setFocused(false);
-              inputRef.current?.blur();
-            }}
-            testID="search-input"
-          />
+          {inCards ? (
+            <SearchButton value={input} onPress={openSearch} />
+          ) : (
+            <TextField
+              ref={inputRef}
+              value={input}
+              onChangeText={setInput}
+              placeholder={SEARCH_PLACEHOLDER}
+              icon="search"
+              onClear={() => setInput("")}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+              accessibilityLabel="Search movies"
+              onFocus={() => {
+                if (blurTimer.current) clearTimeout(blurTimer.current);
+                setFocused(true);
+              }}
+              onBlur={() => {
+                blurTimer.current = setTimeout(() => setFocused(false), 150);
+              }}
+              onSubmitEditing={() => {
+                setFocused(false);
+                inputRef.current?.blur();
+              }}
+              testID="search-input"
+            />
+          )}
         </View>
         <ViewSwitch value={showGrid ? "grid" : "cards"} onChange={chooseView} />
         <Button
@@ -438,6 +453,16 @@ export default function DiscoverScreen() {
   // (on phones, edge to edge), and the rest of the front page under it.
   const [cardsHeight, setCardsHeight] = useState(0);
   const [aboveDeck, setAboveDeck] = useState(0);
+  // When the cards last moved: a touch that comes down on the card while the page scrolls (or just
+  // after) stops the scroll, and isn't a tap that opens the film. In the app the scroll view takes
+  // that touch itself; on the web the card keeps it, so the deck asks.
+  const cardsMoved = useRef({ y: 0, at: 0 });
+  const onCardsScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { y } = event.nativeEvent.contentOffset;
+    if (y !== cardsMoved.current.y) cardsMoved.current = { y, at: Date.now() };
+    hideBarsOnScroll?.(event);
+  };
+  const canTapCard = useCallback(() => Date.now() - cardsMoved.current.at >= TAP_AFTER_SCROLL_MS, []);
   const cardsViewport = cardsHeight || Math.max(0, windowHeight - 200);
   const cards = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
@@ -464,6 +489,7 @@ export default function DiscoverScreen() {
         onClearFilters={clearFilters}
         onShowGrid={() => chooseView("grid")}
         onOpen={openMovie}
+        canTap={canTapCard}
       />
       {searchRow(true)}
       {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
@@ -502,7 +528,7 @@ export default function DiscoverScreen() {
           style={{ flex: 1 }}
           // The floating title bar's room at the top: the lenses start just under it.
           contentContainerStyle={[styles.listContent, { width: contentWidth, paddingTop: headerRoom }]}
-          onScroll={hideBarsOnScroll}
+          onScroll={onCardsScroll}
           scrollEventThrottle={BARS_SCROLL_THROTTLE}
           // As for the grid: the top bars sliding away don't resize the card.
           onLayout={(e) => {
@@ -560,6 +586,33 @@ export default function DiscoverScreen() {
       ) : null}
       <FilterSheet visible={filtersOpen} filters={filters} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
     </View>
+  );
+}
+
+/**
+ * The search field's stand-in over the cards: a button that looks like the field. Pressing it (a tap,
+ * a click, Enter or Space) opens the grid with the field at the top and the cursor in it. A field here
+ * would vanish mid-typing when the search turned the cards into the grid, and focusing it must not
+ * switch the view by itself: Tab goes through it to the switch and Filters.
+ */
+function SearchButton({ value, onPress }: { value: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Search movies"
+      onPress={onPress}
+      testID="open-search"
+      style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
+        styles.searchButton,
+        { backgroundColor: colors.input, borderColor: hovered ? colors.primary : colors.border },
+      ]}
+    >
+      <MaterialIcons name="search" size={20} color={colors.textMuted} style={{ marginRight: 8 }} />
+      <AppText numberOfLines={1} color={value ? colors.text : colors.textMuted} style={styles.searchButtonText}>
+        {value || SEARCH_PLACEHOLDER}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -675,6 +728,9 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
 const styles = StyleSheet.create({
   searchArea: { paddingTop: spacing.md, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: 4 },
+  // As TextField's field looks.
+  searchButton: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, minHeight: 46 },
+  searchButtonText: { flex: 1, minWidth: 0, fontFamily: fonts.sans, fontSize: 16, lineHeight: 22 },
   suggestions: {
     position: "absolute",
     top: 52,

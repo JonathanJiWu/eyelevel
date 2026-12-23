@@ -15,8 +15,9 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
   await page.goto("/lists");
   await expect(page.getByTestId("list-card-Watchlist")).toContainText("0 movies");
 
-  // Quick add from Discover.
+  // Quick add from Discover (the search under the cards opens the grid, with its field).
   await page.goto("/");
+  await page.getByTestId("open-search").click();
   await page.getByTestId("search-input").fill("interstellar");
   await page.getByTestId(`quick-add-${INTERSTELLAR}`).click();
   await expect(toast(page)).toContainText('Added "Interstellar" to Watchlist');

@@ -85,3 +85,9 @@ const TAP_MS = 400;
 export function isTap(dx: number, dy: number, ms: number): boolean {
   return Math.abs(dx) < TAP_SLOP && Math.abs(dy) < TAP_SLOP && ms < TAP_MS;
 }
+
+/**
+ * A touch that comes down within this many milliseconds of the page moving is
+ * one that stops a scroll, not a tap (browsers don't count it as a click either).
+ */
+export const TAP_AFTER_SCROLL_MS = 150;

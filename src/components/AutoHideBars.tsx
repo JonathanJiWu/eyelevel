@@ -5,7 +5,9 @@
  * The root layout provides the state. The headers (of the tabs and of the
  * pages opened from them), Discover's search bar and the list editor's toolbar
  * wrap themselves in <AutoHideBar>, and scrolling screens report their
- * position through useHideBarsOnScroll(). Bigger screens keep their bars.
+ * position through useHideBarsOnScroll(). A screen that changes what it shows
+ * without navigating brings them back with useShowBars(). Bigger screens keep
+ * their bars.
  */
 import { usePathname } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -90,6 +92,17 @@ export function useHideBarsOnScroll(paused = false) {
     [control],
   );
   return control ? onScroll : undefined;
+}
+
+/**
+ * Brings the bars back into view, for a screen that changes what it shows
+ * without navigating (Discover's cards and grid share a path). By themselves
+ * they come back only on a new path, or as the screen scrolls up. Outside the
+ * provider it does nothing.
+ */
+export function useShowBars(): () => void {
+  const control = useContext(ControlContext);
+  return useCallback(() => control?.setHidden(false), [control]);
 }
 
 /** How often (ms) scroll views report their position for the bars. */
