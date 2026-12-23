@@ -188,12 +188,22 @@ async function countShown(page: Page, ids: string[]) {
 
 const DOCUMENTS = `projects/${PROJECT}/databases/(default)/documents`;
 
+/** A document as stored, read as an admin (the REST API's shape: { name, fields }). */
+async function adminDocument(path: string) {
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/${DOCUMENTS}/${path}`, { headers: { Authorization: "Bearer owner" } });
+  expect(res.ok, await res.clone().text()).toBe(true);
+  return (await res.json()) as { name: string; fields: Record<string, { stringValue?: string; timestampValue?: string; mapValue?: { fields: Record<string, { stringValue?: string }> } }> };
+}
+
+/** The id of fillCollections' collection `i`: a pick's token, as a collection's id is. */
+const fillerId = (i: number) => `Filler${String(i).padStart(14, "0")}`;
+
 /** Gives the account `count` collections (100 by default, as many as anyone can have) (written as an admin, as the app writes them). */
 async function fillCollections(uid: string, count = 100) {
   const now = new Date().toISOString();
   const writes = Array.from({ length: count }, (_, i) => ({
     update: {
-      name: `${DOCUMENTS}/users/${uid}/watchlists/FILLER${i}_x`,
+      name: `${DOCUMENTS}/users/${uid}/watchlists/${fillerId(i)}`,
       fields: {
         name: { stringValue: `Filler ${i}` },
         description: { stringValue: "" },
@@ -204,7 +214,7 @@ async function fillCollections(uid: string, count = 100) {
               with: { arrayValue: { values: [{ stringValue: "Someone" }] } },
               fromTitle: { stringValue: "Old list" },
               fromName: { stringValue: "Someone" },
-              source: { stringValue: `FILLER${i}_x` },
+              source: { stringValue: fillerId(i) },
             },
           },
         },
@@ -223,7 +233,7 @@ async function fillCollections(uid: string, count = 100) {
 
 /** Deletes one of fillCollections' collections (as an admin). */
 async function removeFiller(uid: string) {
-  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/${DOCUMENTS}/users/${uid}/watchlists/FILLER0_x`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/${DOCUMENTS}/users/${uid}/watchlists/${fillerId(0)}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
   expect(res.ok, await res.clone().text()).toBe(true);
 }
 
@@ -669,12 +679,21 @@ test("Alex sends the same list to Sam again; after Sam finishes, both have Alex 
 test("Sam sends Alex & Sam on to Jo; Jo keeps 1; Sam and Jo each have Sam & Jo with that film", async ({ browser }) => {
   test.setTimeout(240_000);
   const { alex, path } = await alexSends(browser);
+  const alexCode = path.split("/").pop()!;
   const sam = await startsPicking(browser, path);
   const collection = `${alex.user.displayName} & ${sam.user.displayName}`;
   await decideAll(sam.page, [DARK_KNIGHT, MATRIX], collection);
   await expectCollection(sam.page, collection, [DARK_KNIGHT, MATRIX]);
+  // Sam's collection is known by its pick's token, 20 letters and digits: nothing of Alex's link (C1).
+  const samCopy = new URL(sam.page.url()).pathname.split("/").pop()!;
+  expect(samCopy).toMatch(/^[A-Za-z0-9]{20}$/);
+  expect(samCopy).not.toContain(alexCode);
 
   const onward = await sendList(sam.page, "for you");
+  // All Jo can read of Sam's link (from.listId included) holds nothing of Alex's: the final review's leak probe.
+  const sent = await adminDocument(`sends/${onward.split("/").pop()}`);
+  expect(sent.fields.from.mapValue!.fields).toEqual({ kind: { stringValue: "collection" }, listId: { stringValue: samCopy } });
+  expect(JSON.stringify(sent)).not.toContain(alexCode);
   await sam.page.getByTestId("send-done").click();
   const jo = await newUserPage(browser, "jo");
   await jo.page.goto(onward);
@@ -694,6 +713,10 @@ test("Sam sends Alex & Sam on to Jo; Jo keeps 1; Sam and Jo each have Sam & Jo w
   await expect(alex.page.getByTestId(`list-card-${collection}`)).toBeVisible();
   await expect(alex.page.getByTestId(`list-card-${name}`)).toHaveCount(0);
   await expect(alex.page.getByTestId("collections-section").getByTestId(/^list-card-/)).toHaveCount(1);
+  // Alex's copy is known by the same pick's token.
+  await alex.page.getByTestId(`list-card-${collection}`).click();
+  await expect(alex.page.getByTestId("list-title")).toHaveText(collection);
+  expect(new URL(alex.page.url()).pathname).toBe(`/list/${samCopy}`);
   await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
 });
 

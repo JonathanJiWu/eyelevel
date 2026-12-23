@@ -28,7 +28,7 @@ import { refs } from "./refs";
 import { errorCode } from "@/src/lib/errors";
 import { assertAllowed } from "@/src/lib/moderation";
 import { newSendCode } from "@/src/lib/swipe";
-import { KEEP_FINISHED_DAYS, PICK_DAYS, SEND_OPEN_DAYS } from "@/src/lib/sends";
+import { KEEP_FINISHED_DAYS, newPickToken, PICK_DAYS, SEND_OPEN_DAYS } from "@/src/lib/sends";
 import { sanitizeText } from "@/src/lib/validation";
 import { LIMITS, type MovieSnapshot, type Send, type SendPick } from "./types";
 
@@ -120,6 +120,7 @@ export function toSendPick(snap: DocumentSnapshot): SendPick | null {
     sendCode: String(d.sendCode ?? ""),
     sendOwner: String(d.sendOwner ?? ""),
     name: String(d.name ?? ""),
+    token: typeof d.token === "string" ? d.token : "",
     kept: ids(d.kept),
     skipped: ids(d.skipped),
     done: d.done === true,
@@ -201,7 +202,7 @@ export async function getSend(db: Firestore, code: string): Promise<Send | null>
   return toSend(await getDoc(sendRefs.send(db, code)));
 }
 
-/** The sources of the collections you deleted: they aren't made again. */
+/** The sources (picks' tokens) of the collections you deleted: they aren't made again. */
 export function subscribeDismissed(db: Firestore, uid: string, onSources: (sources: Set<string>) => void, onError: (error: unknown) => void): Unsubscribe {
   return onSnapshot(refs.dismissed(db, uid), (snap) => onSources(new Set(snap.docs.map((d) => d.id))), onError);
 }
@@ -216,7 +217,11 @@ export function subscribeMySends(db: Firestore, uid: string, onSends: (sends: Se
   );
 }
 
-/** Starts going through a send: your picks, and the send's count of people, in one batch. */
+/**
+ * Starts going through a send: your picks, and the send's count of people, in
+ * one batch. Your picks get a new token, which both copies of the collection
+ * made from them are known by (never the send's code).
+ */
 export async function startPick(db: Firestore, send: Send, uid: string, name: string): Promise<void> {
   const clean = sanitizeText(name, 60);
   if (!clean) throw new Error("Give your name first.");
@@ -227,6 +232,7 @@ export async function startPick(db: Firestore, send: Send, uid: string, name: st
     sendCode: send.code,
     sendOwner: send.createdBy,
     name: clean,
+    token: newPickToken(),
     kept: [],
     skipped: [],
     done: false,

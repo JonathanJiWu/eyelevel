@@ -7,7 +7,7 @@ import { DEFAULT_GENRES } from "@/src/context/ReferenceDataContext";
 import { LIMITS, type CollectionInfo, type LibraryEntry, type MovieSnapshot, type Send, type SendPick } from "@/src/data/types";
 import { siteUrl } from "./api";
 import { siteOrigin } from "./invite";
-import type { RoundFilm } from "./swipe";
+import { randomUnit, type RoundFilm } from "./swipe";
 import { cutText } from "./validation";
 
 /** A send is open to new people this long. */
@@ -97,8 +97,26 @@ export function collectionShown(id: string, filmIds: readonly number[], entryFor
   });
 }
 
-/** What a collection is made from, so making it twice is a no-op. */
-export const collectionSource = (code: string, pickerUid: string) => `${code}_${pickerUid}`;
+const TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+const TOKEN_LENGTH = 20;
+const TOKEN_RE = new RegExp(`^[A-Za-z0-9]{${TOKEN_LENGTH}}$`);
+
+/**
+ * A pick's token: 20 random letters and digits, written on the pick when
+ * someone starts. Both copies of the collection made from the pick are known
+ * by it (it's their id and their `source`), so making one twice is a no-op,
+ * and a collection, shown to friends or sent on, says nothing of the send it
+ * came from (its code would open it).
+ */
+export function newPickToken(random: () => number = randomUnit): string {
+  let token = "";
+  for (let i = 0; i < TOKEN_LENGTH; i++) token += TOKEN_ALPHABET[Math.floor(random() * TOKEN_ALPHABET.length)];
+  return token;
+}
+
+export function isPickToken(value: unknown): value is string {
+  return typeof value === "string" && TOKEN_RE.test(value);
+}
 
 /**
  * How far someone is through a send: films decided (kept or skipped), and the

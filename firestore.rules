@@ -212,11 +212,20 @@ service cloud.firestore {
       return names.size() <= i || str(names[i], 1, 60);
     }
 
+    // A pick's token: 20 random letters and digits, written on the pick when
+    // someone starts going through a sent list (sends/{code}/pickers/{uid}).
+    // Both copies of the collection made from that pick are known by it (it's
+    // their id), so neither says which send it came from: a collection shown
+    // to friends, or sent on, never leads to the send.
+    function isPickToken(t) {
+      return t is string && t.matches('^[A-Za-z0-9]{20}$');
+    }
+
     // A collection: a list made from going through a sent list, in the
     // sender's lists and the picker's. Who it's with (names), where it came
     // from (the send's title and its sender's name), and the pick it was made
-    // from (`<code>_<picker uid>`), so it's never made twice. Plain lists have
-    // no `collection`.
+    // from (its token, also the list's id), so it's never made twice. Plain
+    // lists have no `collection`.
     function validCollection(c) {
       return c is map
         && c.keys().hasOnly(['with', 'fromTitle', 'fromName', 'source'])
@@ -226,7 +235,7 @@ service cloud.firestore {
         && nameAt(c.with, 5) && nameAt(c.with, 6) && nameAt(c.with, 7) && nameAt(c.with, 8) && nameAt(c.with, 9)
         && str(c.fromTitle, 1, 60)
         && str(c.fromName, 1, 60)
-        && str(c.source, 1, 80);
+        && isPickToken(c.source);
     }
 
     function validEntry(d, movieId) {
@@ -351,12 +360,12 @@ service cloud.firestore {
       }
 
       // The collections made from sent lists that the owner deleted (by their
-      // source, `<code>_<picker uid>`), so the app doesn't make them again
-      // from the finished pick it still has for 90 days. Never changed.
-      match /dismissed/{source} {
+      // source, the pick's token), so the app doesn't make them again from
+      // the finished pick it still has for 90 days. Never changed.
+      match /dismissed/{token} {
         allow read, delete: if isOwner(userId);
         allow create: if isOwner(userId)
-          && source.size() <= 80
+          && isPickToken(token)
           && request.resource.data.keys().hasOnly(['dismissedAt'])
           && request.resource.data.dismissedAt == request.time;
         allow update: if false;
@@ -919,17 +928,20 @@ service cloud.firestore {
             && existsAfter(pickPath(code, uid())));
     }
 
-    // Someone's picks: their name, and the films they've kept and skipped so
-    // far. Only the send's films, and no more decisions than it has films (so
-    // at most 200 of each).
+    // Someone's picks: their name, their token (what both copies of the
+    // collection are known by; written when they start, and never changed, as
+    // going through it and finishing change only their decisions and times),
+    // and the films they've kept and skipped so far. Only the send's films,
+    // and no more decisions than it has films (so at most 200 of each).
     function validPick(d, send, code, pickerId) {
-      return d.keys().hasOnly(['uid', 'sendCode', 'sendOwner', 'name', 'kept', 'skipped', 'done',
+      return d.keys().hasOnly(['uid', 'sendCode', 'sendOwner', 'name', 'token', 'kept', 'skipped', 'done',
                                 'startedAt', 'finishedAt', 'updatedAt', 'expiresAt'])
-        && d.size() == 11
+        && d.size() == 12
         && d.uid == pickerId
         && d.sendCode == code
         && d.sendOwner == send.createdBy
         && str(d.name, 1, 60)
+        && isPickToken(d.token)
         && d.kept is list && d.kept.hasOnly(send.filmIds)
         && d.skipped is list && d.skipped.hasOnly(send.filmIds)
         && d.kept.size() + d.skipped.size() <= send.filmCount

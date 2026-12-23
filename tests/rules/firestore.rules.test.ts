@@ -791,28 +791,32 @@ describe("watchlists", () => {
   });
 
   test("a list with a valid collection marker can be created and updated; unknown keys in it, an empty `with` or a 61-character fromTitle are refused", async () => {
-    const marker = { with: ["Sam"], fromTitle: "Watchlist", fromName: "Alex", source: "K7P4QX_sam" };
+    // Its source is the pick's token: 20 letters and digits.
+    const marker = { with: ["Sam"], fromTitle: "Watchlist", fromName: "Alex", source: "Tk7p4QxMn23aB9cD5eF1" };
     await assertSucceeds(setDoc(ref(), listData({ name: "Alex & Sam", visibility: "private", collection: marker })));
     await assertSucceeds(updateDoc(ref(), { name: "Alex & Sam: Friday", visibility: "friends", updatedAt: Timestamp.now() }));
     expect((await readAsAdmin("users/alice/watchlists/list1"))?.collection).toEqual(marker);
     await assertFails(updateDoc(ref(), { "collection.with": [], updatedAt: Timestamp.now() }));
 
     const other = (id: string) => doc(userDb("alice"), `users/alice/watchlists/${id}`);
-    const longest = { with: Array.from({ length: 10 }, (_, i) => `Person ${i}`), fromTitle: "t".repeat(60), fromName: "n".repeat(60), source: "s".repeat(80) };
+    const longest = { with: Array.from({ length: 10 }, (_, i) => `Person ${i}`), fromTitle: "t".repeat(60), fromName: "n".repeat(60), source: "s".repeat(20) };
     await assertSucceeds(setDoc(other("list2"), listData({ collection: longest })));
     await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, extra: true } })));
     await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, with: [] } })));
     await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, fromTitle: "t".repeat(61) } })));
     await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, with: [...longest.with, "One more"] } })));
     await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, fromName: "n".repeat(61) } })));
-    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, source: "s".repeat(81) } })));
+    // A source that isn't a pick's token: a send's code and a uid (C1), one too long or short, other characters, not a string.
+    for (const source of ["K7P4QXMN23_sam", "s".repeat(21), "s".repeat(19), "s".repeat(80), "Tk7p4QxMn23aB9cD5eF-", 12345]) {
+      await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, source } })));
+    }
     await assertFails(setDoc(other("list3"), listData({ collection: without(marker, "source") })));
     await assertFails(setDoc(other("list3"), listData({ collection: true })));
   });
 
   test("a collection's `with` holds only names of 1–60 characters, all ten checked (probe A6)", async () => {
     const at = (id: string) => doc(userDb("alice"), `users/alice/watchlists/${id}`);
-    const withNames = (names: unknown[]) => listData({ collection: { with: names, fromTitle: "Watchlist", fromName: "Alex", source: "K7P4QXMN23_sam" } });
+    const withNames = (names: unknown[]) => listData({ collection: { with: names, fromTitle: "Watchlist", fromName: "Alex", source: "Tk7p4QxMn23aB9cD5eF1" } });
     await assertFails(setDoc(at("list2"), withNames([{ a: "x".repeat(5000) }, 5, null])));
     const ten = Array.from({ length: 10 }, (_, i) => `Person ${i} `.padEnd(60, "x"));
     await assertFails(setDoc(at("list2"), withNames([""])));

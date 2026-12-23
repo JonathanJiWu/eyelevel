@@ -25,7 +25,7 @@ import { useResponsive } from "@/src/hooks/useResponsive";
 import { getFirebase } from "@/src/lib/firebase";
 import { tmdbImage } from "@/src/lib/images";
 import { PICK_METADATA } from "@/src/lib/pageMetadata";
-import { collectionSource, toRoundFilm } from "@/src/lib/sends";
+import { toRoundFilm } from "@/src/lib/sends";
 import { radius, spacing } from "@/src/theme/colors";
 
 /**
@@ -58,7 +58,7 @@ export default function PickScreen() {
   const { user } = useAuth();
   const { contentWidth } = useResponsive();
   const { send, pick, status, error, isSender, closed, recheck } = usePick(code);
-  const finishing = useFinishPick(send, user?.uid ?? null, recheck);
+  const finishing = useFinishPick(send, pick?.token ?? null, user?.uid ?? null, recheck);
   const [reporting, setReporting] = useState(false);
 
   let body: React.ReactNode;
@@ -82,7 +82,7 @@ export default function PickScreen() {
       </Intro>
     );
   } else if (!pick) body = <Start send={send} />;
-  else if (pick.done) body = <Done send={send} pick={pick} uid={user.uid} finishing={finishing} />;
+  else if (pick.done) body = <Done send={send} pick={pick} finishing={finishing} />;
   else {
     picking = true;
     body = <Picking send={send} pick={pick} uid={user.uid} finishing={finishing} recheck={recheck} width={Math.min(contentWidth, PICKING_WIDTH)} />;
@@ -270,15 +270,15 @@ function Picking({
 }
 
 /**
- * Finished: what you kept, and your collection of it. If it isn't in your
- * lists (making it failed, or the page closed first), it can be made here.
+ * Finished: what you kept, and your collection of it (known by your picks'
+ * token). If it isn't in your lists (making it failed, the page closed first,
+ * or you deleted it), it can be made here.
  */
-function Done({ send, pick, uid, finishing }: { send: Send; pick: SendPick; uid: string; finishing: Finishing }) {
+function Done({ send, pick, finishing }: { send: Send; pick: SendPick; finishing: Finishing }) {
   const router = useRouter();
   const { colors } = useTheme();
   const library = useLibrary();
-  const source = collectionSource(send.code, uid);
-  const collection = library.lists.find((l) => l.collection?.source === source) ?? null;
+  const collection = library.lists.find((l) => l.id === pick.token || l.collection?.source === pick.token) ?? null;
   const name = collection?.name ?? finishing.made;
   const keptFilms = send.films.filter((f) => pick.kept.includes(f.movieId));
   const count = keptFilms.length;
@@ -299,7 +299,7 @@ function Done({ send, pick, uid, finishing }: { send: Send; pick: SendPick; uid:
             <AppText>{`${count === 1 ? "It's" : "They're"} in your lists now, as “${name}”.`}</AppText>
             <Button
               title="Open your collection"
-              onPress={() => router.push({ pathname: "/list/[id]", params: { id: collection?.id ?? source } })}
+              onPress={() => router.push({ pathname: "/list/[id]", params: { id: collection?.id ?? pick.token } })}
               testID="pick-open-collection"
               style={styles.alignStart}
             />

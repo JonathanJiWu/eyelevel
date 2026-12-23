@@ -7,7 +7,8 @@
  * open and the next time it's opened.
  *
  * It's safe on several devices at once and across restarts: a collection's id
- * is its source (`<code>_<picker uid>`), so making it twice is a no-op.
+ * is its source, the pick's token (never the send's code), so making it twice
+ * is a no-op.
  */
 import type { Firestore } from "firebase/firestore";
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
@@ -17,7 +18,7 @@ import { useSocial } from "@/src/context/SocialContext";
 import { getSend, subscribeDismissed, subscribeFinishedPicksForMe } from "@/src/data/sends";
 import { LIMITS, type SendPick } from "@/src/data/types";
 import { withFirebase } from "@/src/lib/firebase";
-import { collectionName, collectionShown, collectionSource } from "@/src/lib/sends";
+import { collectionName, collectionShown, isPickToken } from "@/src/lib/sends";
 
 // How many collections are held back for lack of room, for the Lists tab.
 let waitingCount = 0;
@@ -85,8 +86,10 @@ export function useCollectSends() {
       const missing = () => {
         const { library: lib, isBlocked: blocked } = latest.current;
         return list.filter((p) => {
-          const source = collectionSource(p.sendCode, p.uid);
+          // The collection's source and id: the pick's token.
+          const source = p.token;
           return (
+            isPickToken(source) &&
             p.kept.length > 0 &&
             !blocked(p.uid) &&
             !failed.current.has(source) &&
@@ -102,7 +105,7 @@ export function useCollectSends() {
           return;
         }
         const pick = todo[0];
-        const source = collectionSource(pick.sendCode, pick.uid);
+        const source = pick.token;
         try {
           const send = await withFirebaseOnce((db) => getSend(db, pick.sendCode));
           if (!send) {

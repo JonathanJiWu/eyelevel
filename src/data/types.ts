@@ -116,7 +116,7 @@ export interface Watchlist {
 /**
  * What makes a list a collection: who it's with (names), where it came from
  * (the send's title and its sender's name), and the pick it was made from
- * (`<code>_<picker uid>`), so it's never made twice.
+ * (the pick's token, also the list's id), so it's never made twice.
  */
 export interface CollectionInfo {
   with: string[];
@@ -150,6 +150,8 @@ export interface SendPick {
   sendCode: string;
   sendOwner: string;
   name: string;
+  /** Written when they start, never changed: the id of both copies of the collection made from it (see newPickToken). */
+  token: string;
   kept: number[];
   skipped: number[];
   done: boolean;

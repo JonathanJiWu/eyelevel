@@ -1,7 +1,7 @@
 import { Timestamp } from "firebase/firestore";
 import type { LibraryEntry, MovieSnapshot, Send, SendPick } from "@/src/data/types";
 import { newSendCode, CODE_ALPHABET } from "@/src/lib/swipe";
-import { collectionName, collectionShown, collectionSource, pickProgress, pickUrl, sendFilms, sendSizeNote, sendState, toRoundFilm } from "@/src/lib/sends";
+import { collectionName, collectionShown, isPickToken, newPickToken, pickProgress, pickUrl, sendFilms, sendSizeNote, sendState, toRoundFilm } from "@/src/lib/sends";
 
 const entry = (id: number, addedAt: number | null): LibraryEntry => ({
   movieId: id,
@@ -45,7 +45,7 @@ function send(extra: Partial<Send> = {}): Send {
 }
 
 function pick(kept: number[], skipped: number[]): SendPick {
-  return { uid: "sam", sendCode: "ABCDEFGHJK", sendOwner: "alex", name: "Sam", kept, skipped, done: false, startedAt: null, finishedAt: null, updatedAt: null, expiresAt: null };
+  return { uid: "sam", sendCode: "ABCDEFGHJK", sendOwner: "alex", name: "Sam", token: "SamToken000000000001", kept, skipped, done: false, startedAt: null, finishedAt: null, updatedAt: null, expiresAt: null };
 }
 
 describe("sendFilms", () => {
@@ -118,8 +118,23 @@ describe("collectionShown", () => {
   });
 });
 
-test("collectionSource and pickUrl", () => {
-  expect(collectionSource("ABCDEFGHJK", "sam")).toBe("ABCDEFGHJK_sam");
+describe("a pick's token (what both copies of its collection are known by)", () => {
+  test("newPickToken is 20 random letters and digits, from the given random source", () => {
+    const token = newPickToken();
+    expect(token).toMatch(/^[A-Za-z0-9]{20}$/);
+    expect(newPickToken()).not.toBe(token);
+    expect(newPickToken(() => 0)).toBe("A".repeat(20));
+    expect(newPickToken(() => 0.9999999)).toBe("9".repeat(20));
+  });
+  test("isPickToken takes exactly that, and never a send's code with a uid (C1)", () => {
+    expect(isPickToken(newPickToken())).toBe(true);
+    for (const value of ["ABCDEFGHJK_sam", "ABCDEFGHJK", "a".repeat(19), "a".repeat(21), "aaaaaaaaaaaaaaaaaaa-", "", null, undefined, 12345]) {
+      expect(isPickToken(value)).toBe(false);
+    }
+  });
+});
+
+test("pickUrl", () => {
   expect(pickUrl("ABCDEFGHJK")).toMatch(/\/pick\/ABCDEFGHJK$/);
 });
 

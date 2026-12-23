@@ -207,6 +207,8 @@ export interface CollectionInput {
  * snapshots for films not yet in the library). A film already in the most
  * lists a film can be in is left out. Returns null, writing nothing, if a
  * list was already made from `info.source` (its id), however many calls run at once.
+ * The source is the pick's token, so the collection's id says nothing of the
+ * send it came from.
  */
 export async function createCollection(db: Firestore, uid: string, state: LibraryState, input: CollectionInput): Promise<string | null> {
   if (state.lists.some((l) => l.collection?.source === input.info.source)) return null;
@@ -253,8 +255,8 @@ export async function updateList(db: Firestore, uid: string, state: LibraryState
 }
 
 /**
- * A deleted collection is remembered by its source, so it isn't made again
- * from the finished pick it came from (those are kept 90 days).
+ * A deleted collection is remembered by its source (the pick's token), so it
+ * isn't made again from the finished pick it came from (those are kept 90 days).
  */
 function dismissCollection(batch: ReturnType<typeof writeBatch>, db: Firestore, uid: string, list: Watchlist) {
   if (list.collection) batch.set(refs.dismissedSource(db, uid, list.collection.source), { dismissedAt: serverTimestamp() });

@@ -80,6 +80,7 @@ import {
 import {
   createSend,
   finishPick,
+  getSend,
   removePick,
   savePick,
   SendsOffError,
@@ -1321,8 +1322,8 @@ describe("deleteUserData", () => {
     await adminSet("sends/BOBSENDAAA/pickers/alice", pick("alice", "bob", "BOBSENDAAA"));
     await adminSet("sends/BOBSENDAAA/pickers/carol", pick("carol", "bob", "BOBSENDAAA"));
     await adminSet("sends/BOBSENDAAA/removed/dave", { sendOwner: "bob", removedAt: at(-1) });
-    await adminSet("users/alice/dismissed/ALICESENDA_bob", { dismissedAt: at(-1) });
-    await adminSet("users/alice/dismissed/BOBSENDAAA_alice", { dismissedAt: at(-1) });
+    await adminSet("users/alice/dismissed/BobPickToken00000000", { dismissedAt: at(-1) });
+    await adminSet("users/alice/dismissed/AlicePickToken000000", { dismissedAt: at(-1) });
     await deleteUserData(alice.db, "alice", "alice");
     for (const path of ["sends/ALICESENDA", "sends/ALICESENDB"]) expect(await adminGet(path)).toBeUndefined();
     expect(await adminIds("sends/ALICESENDA/pickers")).toEqual([]);
@@ -1677,6 +1678,8 @@ describe("sends", () => {
   const input = { senderName: "Alex", title: "Date night", note: "No horror", films, from: { kind: "list" as const, listId: "l1" } };
   const DAY = 24 * 3600 * 1000;
   const CODE = "K7P4QXMN23";
+  /** A pick's token, as startPick makes them: a collection's source and id. */
+  const TOKEN = "SamToken000000000001";
 
   /** The next value from `onSnapshot`-style subscribers that matches. */
   function waitFor<T>(subscribe: (cb: (value: T) => void, onError: (e: unknown) => void) => () => void, ok: (value: T) => boolean): Promise<T> {
@@ -1746,7 +1749,7 @@ describe("sends", () => {
     await startPick(sam.db, send, "sam", "Sam");
     expect((await adminGet(`sends/${CODE}`))!.pickerCount).toBe(1);
     const started = (await adminGet(`sends/${CODE}/pickers/sam`))!;
-    expect(started).toMatchObject({ uid: "sam", sendCode: CODE, sendOwner: "alex", name: "Sam", kept: [], skipped: [], done: false, finishedAt: null });
+    expect(started).toMatchObject({ uid: "sam", sendCode: CODE, sendOwner: "alex", name: "Sam", token: expect.stringMatching(/^[A-Za-z0-9]{20}$/), kept: [], skipped: [], done: false, finishedAt: null });
     expect((started.expiresAt.toMillis() - Date.now()) / DAY).toBeGreaterThan(29.9);
 
     await savePick(sam.db, CODE, "sam", [603, 603], [348]);
@@ -1761,6 +1764,44 @@ describe("sends", () => {
 
     // The sender can't pick their own send.
     await expect(startPick(alex.db, send, "alex", "Alex")).rejects.toBeInstanceOf(SendsOffError);
+  });
+
+  // The final review's leak probe (C1): a collection's id was `<code>_<picker uid>`, so Sam sending
+  // his copy of "Alex & Sam" on handed Jo Alex's code (from.listId), and Jo could open and start Alex's send.
+  test("both copies of a collection are known by the pick's token, never the send's code, so Jo, sent Sam's copy, can't learn Alex's code", async () => {
+    const alex = await signUp("alex");
+    const sam = await signUp("sam");
+    const jo = await signUp("jo", { username: "joanna" });
+    const code = await createSend(alex.db, "alex", input, () => CODE);
+    const send = (await getSend(sam.db, code))!;
+    await startPick(sam.db, send, "sam", "Sam");
+    await finishPick(sam.db, code, "sam", [603, 348], [949]);
+    const pick = (await waitFor<SendPick | null>((cb, err) => subscribePick(sam.db, code, "sam", cb, err), (p) => p?.done === true))!;
+    expect(pick.token).toMatch(/^[A-Za-z0-9]{20}$/);
+    const [finished] = await waitFor<SendPick[]>((cb, err) => subscribeFinishedPicksForMe(alex.db, "alex", cb, err), (p) => p.length === 1);
+    expect(finished.token).toBe(pick.token);
+
+    // Sam's collection, and Alex's copy, made as the app makes them: from the pick's token.
+    const info = (withName: string, token: string) => ({ with: [withName], fromTitle: send.title, fromName: send.senderName, source: token });
+    const samCopy = (await withState(sam, (s) => createCollection(sam.db, "sam", s, { name: "Alex & Sam", info: info("Alex", pick.token), films: [matrix, alien] })))!;
+    const alexCopy = (await withState(alex, (s) => createCollection(alex.db, "alex", s, { name: "Alex & Sam", info: info("Sam", finished.token), films: [matrix, alien] })))!;
+    for (const [uid, id] of [
+      ["sam", samCopy],
+      ["alex", alexCopy],
+    ] as const) {
+      expect(id).toBe(pick.token);
+      expect(JSON.stringify(await adminGet(`users/${uid}/watchlists/${id}`))).not.toContain(code);
+    }
+
+    // Sam sends his copy on to Jo, as the Send sheet does: from the collection, by its id.
+    const onward = await createSend(sam.db, "sam", { senderName: "Sam", title: "Alex & Sam", note: "", films: [matrix, alien], from: { kind: "collection", listId: samCopy } }, () => "MN23XYPQ45");
+    const fromSam = (await assertSucceeds(getDoc(doc(jo.db, `sends/${onward}`)))).data()!;
+    expect(fromSam.from).toEqual({ kind: "collection", listId: samCopy });
+    // Nothing Jo can read of Sam's link holds Alex's code, so what the probe did fails: reading Alex's send by it.
+    expect(JSON.stringify(fromSam)).not.toContain(code);
+    const guess = String(fromSam.from.listId).split("_")[0];
+    expect(guess).not.toBe(code);
+    await assertFails(getDoc(doc(jo.db, `sends/${guess}`)));
   });
 
   test("the sender sees picks and finished picks, stops sharing and removes people; a removed person is out", async () => {
@@ -1808,9 +1849,9 @@ describe("sends", () => {
     const planId = await withState(alice, (s) => createList(alice.db, "alice", s, { name: "Plans", visibility: "friends" }, { movie: heat, listIds: [] }));
     await withState(alice, (s) => setRating(alice.db, "alice", s, heat, 4));
 
-    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: "K7P4QXMN23_sam" };
+    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: TOKEN };
     const id = (await withState(alice, (s) => createCollection(alice.db, "alice", s, { name: "Alex & Sam", info, films: [matrix, alien, heat, matrix] })))!;
-    expect(id).toEqual(expect.any(String));
+    expect(id).toBe(TOKEN);
 
     const state = await loadState(alice.db, "alice");
     const list = state.lists.find((l) => l.id === id)!;
@@ -1833,20 +1874,20 @@ describe("sends", () => {
         name: `Collection ${i}`,
         description: "",
         visibility: "private",
-        collection: { with: ["X"], fromTitle: "T", fromName: "N", source: `S_${i}` },
+        collection: { with: ["X"], fromTitle: "T", fromName: "N", source: `Filler${String(i).padStart(14, "0")}` },
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       });
     }
     const full = await loadState(alice.db, "alice");
     expect(full.lists.filter((l) => l.collection)).toHaveLength(100);
-    await expect(createCollection(alice.db, "alice", full, { name: "One too many", info: { ...info, source: "S_new" }, films: [up] })).rejects.toBeInstanceOf(LibraryError);
+    await expect(createCollection(alice.db, "alice", full, { name: "One too many", info: { ...info, source: "NewToken000000000000" }, films: [up] })).rejects.toBeInstanceOf(LibraryError);
     // 100 collections and 1 plain list: a plain list is still allowed (the 50 limit counts plain lists).
     await expect(createList(alice.db, "alice", full, { name: "Plain", visibility: "private" })).resolves.toEqual(expect.any(String));
     // A film already in 150 lists is skipped.
     const crowded = { ...full, lists: full.lists.slice(0, 1), library: [{ ...entryOf(full, heat)!, listIds: Array.from({ length: LIMITS.listIdsPerMovie }, (_, i) => `x${i}`) }] };
     const small = { ...crowded, lists: [] as typeof full.lists };
-    const sid = await createCollection(alice.db, "alice", small, { name: "Crowded", info: { ...info, source: "S_crowded" }, films: [heat, up] });
+    const sid = await createCollection(alice.db, "alice", small, { name: "Crowded", info: { ...info, source: "CrowdedToken00000000" }, films: [heat, up] });
     expect(sid).toEqual(expect.any(String));
     expect(await adminGet("users/alice/library/949")).toMatchObject({ listIds: expect.not.arrayContaining([sid]) });
     expect((await adminGet("users/alice/library/14160"))!.listIds).toEqual([sid]);
@@ -1855,23 +1896,23 @@ describe("sends", () => {
   test("deleting a collection remembers its source in dismissed; deleting a plain list doesn't", async () => {
     const alice = await signUp("alice");
     const planId = await withState(alice, (s) => createList(alice.db, "alice", s, { name: "Plans", visibility: "private" }, { movie: heat, listIds: [] }));
-    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: "K7P4QXMN23_sam" };
+    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: TOKEN };
     const id = (await withState(alice, (s) => createCollection(alice.db, "alice", s, { name: "Alex & Sam", info, films: [matrix, heat] })))!;
 
     await withState(alice, (s) => deleteList(alice.db, "alice", s, planId));
-    expect(await adminGet("users/alice/dismissed/K7P4QXMN23_sam")).toBeUndefined();
+    expect(await adminGet(`users/alice/dismissed/${TOKEN}`)).toBeUndefined();
 
     await withState(alice, (s) => deleteList(alice.db, "alice", s, id));
     expect(await adminGet(`users/alice/watchlists/${id}`)).toBeUndefined();
-    expect(await adminGet("users/alice/dismissed/K7P4QXMN23_sam")).toEqual({ dismissedAt: expect.anything() });
-    const sources = await waitFor<Set<string>>((cb, err) => subscribeDismissed(alice.db, "alice", cb, err), (set) => set.has("K7P4QXMN23_sam"));
-    expect([...sources]).toEqual(["K7P4QXMN23_sam"]);
+    expect(await adminGet(`users/alice/dismissed/${TOKEN}`)).toEqual({ dismissedAt: expect.anything() });
+    const sources = await waitFor<Set<string>>((cb, err) => subscribeDismissed(alice.db, "alice", cb, err), (set) => set.has(TOKEN));
+    expect([...sources]).toEqual([TOKEN]);
   });
 
   test("two createCollection calls with the same source at once (Promise.all) leave exactly one collection, and one call returns null", async () => {
     const alice = await signUp("alice");
     const state = await loadState(alice.db, "alice");
-    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: "K7P4QXMN23_sam" };
+    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: TOKEN };
     const make = () => createCollection(alice.db, "alice", state, { name: "Alex & Sam", info, films: [matrix, alien] });
     const results = await Promise.all([make(), make()]);
     expect(results.filter((r) => r === null)).toHaveLength(1);

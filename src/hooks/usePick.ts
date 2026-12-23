@@ -11,7 +11,7 @@ import { finishPick, savePick, SendsOffError, subscribePick, subscribeSend } fro
 import { LIMITS, type Send, type SendPick } from "@/src/data/types";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase, withFirebase } from "@/src/lib/firebase";
-import { collectionName, collectionSource, pickProgress, sendState } from "@/src/lib/sends";
+import { collectionName, pickProgress, sendState } from "@/src/lib/sends";
 import { useNow } from "./useNow";
 
 export type PickStatus = "loading" | "ready" | "missing" | "error";
@@ -272,11 +272,11 @@ export function usePickDecisions(send: Send, pick: SendPick, uid: string, rechec
 
 /**
  * Finishing a send: your picks are done for good, then the films you kept
- * become your collection, "<sender> & <you>" (none when you kept none). Kept
- * above the cards and the done page, as finishing swaps one for the other
- * before the collection is made.
+ * become your collection, "<sender> & <you>" (none when you kept none), known
+ * by your picks' token. Kept above the cards and the done page, as finishing
+ * swaps one for the other before the collection is made.
  */
-export function useFinishPick(send: Send | null, uid: string | null, recheck: () => Promise<boolean>) {
+export function useFinishPick(send: Send | null, token: string | null, uid: string | null, recheck: () => Promise<boolean>) {
   const { profile } = useAuth();
   const library = useLibrary();
   const { toast } = useFeedback();
@@ -302,7 +302,7 @@ export function useFinishPick(send: Send | null, uid: string | null, recheck: ()
    */
   const make = useCallback(
     async (kept: readonly number[]) => {
-      if (!send || !uid) return;
+      if (!send || !uid || !token) return;
       const { library: lists, profile: me } = latest.current;
       const name = collectionName(send.senderName, me?.displayName ?? "", lists.lists.map((l) => l.name));
       setBusy(true);
@@ -310,7 +310,7 @@ export function useFinishPick(send: Send | null, uid: string | null, recheck: ()
       try {
         const id = await lists.createCollection({
           name,
-          info: { with: [send.senderName], fromTitle: send.title, fromName: send.senderName, source: collectionSource(send.code, uid) },
+          info: { with: [send.senderName], fromTitle: send.title, fromName: send.senderName, source: token },
           films: send.films.filter((f) => kept.includes(f.movieId)),
         });
         // (Null: it was made already, and your lists show it.)
@@ -323,7 +323,7 @@ export function useFinishPick(send: Send | null, uid: string | null, recheck: ()
         setBusy(false);
       }
     },
-    [send, uid],
+    [send, token, uid],
   );
 
   /**

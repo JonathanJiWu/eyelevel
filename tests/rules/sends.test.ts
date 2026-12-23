@@ -102,12 +102,16 @@ function send(overrides: DocumentData = {}): DocumentData {
 
 const sendIt = (overrides: DocumentData = {}) => assertSucceeds(setDoc(doc(member("alex"), SEND), send(overrides)));
 
+/** A pick's token, as the app makes one: 20 letters and digits (here from the uid, so each person's differs). */
+const tokenOf = (uid: string) => `${uid}Token`.padEnd(20, "0");
+
 /** Someone's picks as they start: nothing decided yet, 30 days to finish. */
 const pick = (uid: string, overrides: DocumentData = {}): DocumentData => ({
   uid,
   sendCode: CODE,
   sendOwner: "alex",
   name: uid.charAt(0).toUpperCase() + uid.slice(1),
+  token: tokenOf(uid),
   kept: [],
   skipped: [],
   done: false,
@@ -386,6 +390,38 @@ describe("picks", () => {
     expect((await adminGet(SEND))!.pickerCount).toBe(2);
   });
 
+  it("a pick's token is 20 letters and digits, written when starting and never changed; only the picker and the sender can read it, and nobody can look a pick up by it (C1)", async () => {
+    const sam = member("sam");
+    // Starting without one, or with one that isn't 20 letters and digits (a send's code and a uid among them), is refused.
+    const { token: _none, ...untokened } = pick("sam");
+    const withoutToken = writeBatch(sam);
+    withoutToken.set(doc(sam, pickerPath("sam")), untokened);
+    withoutToken.update(doc(sam, SEND), { pickerCount: increment(1) });
+    await assertFails(withoutToken.commit());
+    for (const token of [`${CODE}_sam`, "samToken000000000000".slice(0, 19), "samToken0000000000000", "samToken00000000000-", "samToken 00000000000", 12345678901234567890, null]) {
+      await assertFails(start(sam, "sam", { token }));
+    }
+    await assertSucceeds(start(sam, "sam"));
+    expect((await adminGet(pickerPath("sam")))!.token).toBe(tokenOf("sam"));
+
+    // Going through it and finishing keep it as it is.
+    await assertFails(decide(sam, "sam", [1], [2], { token: tokenOf("other") }));
+    await assertSucceeds(decide(sam, "sam", [1], [2]));
+    await assertFails(finish(sam, "sam", [1], [2, 3], { token: tokenOf("other") }));
+    await assertSucceeds(finish(sam, "sam", [1], [2, 3]));
+    expect(await adminGet(pickerPath("sam"))).toMatchObject({ done: true, token: tokenOf("sam") });
+
+    // The sender reads it (their copy of the collection is known by it); nobody else does, or finds a pick by it.
+    expect((await assertSucceeds(getDoc(doc(member("alex"), pickerPath("sam"))))).data()!.token).toBe(tokenOf("sam"));
+    await start(member("jo"), "jo");
+    await assertFails(getDoc(doc(member("jo"), pickerPath("sam"))));
+    await assertFails(getDoc(doc(nobody(), pickerPath("sam"))));
+    for (const db of [member("jo"), member("alex"), nobody()]) {
+      await assertFails(getDocs(query(collectionGroup(db, "pickers"), where("token", "==", tokenOf("sam")))));
+      await assertFails(pickersOf(db, where("token", "==", tokenOf("sam"))));
+    }
+  });
+
   it("continuing: I can update my own kept/skipped while not done and before my expiresAt, and not someone else's; ids outside the send's filmIds, or more decisions than filmCount, are refused", async () => {
     const sam = member("sam");
     await start(sam, "sam");
@@ -625,29 +661,32 @@ describe("picks", () => {
   });
 });
 
-describe("dismissed collections (users/{uid}/dismissed/{source})", () => {
-  const path = (uid: string, source = "K7P4QXMN23_sam") => `users/${uid}/dismissed/${source}`;
+describe("dismissed collections (users/{uid}/dismissed/{token})", () => {
+  const path = (uid: string, token = tokenOf("sam")) => `users/${uid}/dismissed/${token}`;
 
   it("only the owner can create, get, list and delete; it holds exactly dismissedAt = request.time", async () => {
     const alex = member("alex");
     await assertSucceeds(setDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
     await assertSucceeds(getDoc(doc(alex, path("alex"))));
-    expect((await assertSucceeds(getDocs(collection(alex, "users/alex/dismissed")))).docs.map((d) => d.id)).toEqual(["K7P4QXMN23_sam"]);
+    expect((await assertSucceeds(getDocs(collection(alex, "users/alex/dismissed")))).docs.map((d) => d.id)).toEqual([tokenOf("sam")]);
 
     // Others, guests and signed-out visitors can do none of it, on Alex's or in their own name for Alex.
     for (const other of [member("sam"), guest("alex"), nobody()]) {
       await assertFails(getDoc(doc(other, path("alex"))));
       await assertFails(getDocs(collection(other, "users/alex/dismissed")));
-      await assertFails(setDoc(doc(other, path("alex", "X_other")), { dismissedAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(other, path("alex", tokenOf("other"))), { dismissedAt: serverTimestamp() }));
       await assertFails(deleteDoc(doc(other, path("alex"))));
     }
 
-    // Extra keys, a made-up time, a missing key and a long source are refused; it's never changed.
-    await assertFails(setDoc(doc(alex, path("alex", "A_b")), { dismissedAt: serverTimestamp(), extra: 1 }));
-    await assertFails(setDoc(doc(alex, path("alex", "A_c")), { dismissedAt: Timestamp.fromMillis(1000) }));
-    await assertFails(setDoc(doc(alex, path("alex", "A_d")), {}));
-    await assertFails(setDoc(doc(alex, path("alex", "x".repeat(81))), { dismissedAt: serverTimestamp() }));
-    await assertSucceeds(setDoc(doc(alex, path("alex", "x".repeat(80))), { dismissedAt: serverTimestamp() }));
+    // Extra keys, a made-up time and a missing key are refused, and so is an id that isn't a pick's
+    // token (20 letters and digits: never a send's code); it's never changed.
+    await assertFails(setDoc(doc(alex, path("alex", tokenOf("b"))), { dismissedAt: serverTimestamp(), extra: 1 }));
+    await assertFails(setDoc(doc(alex, path("alex", tokenOf("c"))), { dismissedAt: Timestamp.fromMillis(1000) }));
+    await assertFails(setDoc(doc(alex, path("alex", tokenOf("d"))), {}));
+    for (const id of [`${CODE}_sam`, "x".repeat(21), "x".repeat(19), "x".repeat(80)]) {
+      await assertFails(setDoc(doc(alex, path("alex", id)), { dismissedAt: serverTimestamp() }));
+    }
+    await assertSucceeds(setDoc(doc(alex, path("alex", "x".repeat(20))), { dismissedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
 
     await assertSucceeds(deleteDoc(doc(alex, path("alex"))));
