@@ -1,4 +1,4 @@
-/** A list's "Sent" section: its sends, each with who started and finished, Stop sharing, and a way to open it. */
+/** A list's "Sent" section: its sends, each with when it was sent, who started and finished, Stop sharing, and a way to open it. */
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -52,8 +52,11 @@ function SentRow({ send }: { send: Send }) {
   const { colors } = useTheme();
   const picks = useSendPicks(send);
   const { stop, stopping } = useStopSharing(send);
-  const state = sendState(send, new Date(useNow()));
+  const now = useNow();
+  const state = sendState(send, new Date(now));
   const finished = picks?.filter((p) => p.done) ?? [];
+  // (Being written, it has no time from the server yet: it's today.)
+  const sentOn = (send.createdAt?.toDate() ?? new Date(now)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   return (
     <Card testID={`list-send-${send.code}`}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
@@ -66,7 +69,7 @@ function SentRow({ send }: { send: Send }) {
           <AppText variant="heading">
             {STATE_LABEL[state]} · {send.filmCount} film{send.filmCount === 1 ? "" : "s"}
           </AppText>
-          <AppText variant="caption">{peopleCounts(picks, send)}</AppText>
+          <AppText variant="caption">{`Sent ${sentOn} · ${peopleCounts(picks, send)}`}</AppText>
           {finished.length ? (
             <AppText variant="caption">{finished.map((p) => `${p.name} ${keptText(p.kept.length)}`).join(" · ")}</AppText>
           ) : null}

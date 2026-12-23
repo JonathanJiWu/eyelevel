@@ -65,6 +65,10 @@ test("Send on a list makes a link and shows it with the share panel; the list's 
   await expect(sent).toContainText("0 started");
   await expect(sent).toContainText("0 finished");
   await expect(sent).toContainText("Open");
+  // When it was sent: the send's own time, as the page writes a date.
+  const createdAt = (await adminDocument(`sends/${path.split("/").pop()}`)).fields.createdAt.timestampValue!;
+  const day = await ana.page.evaluate((at) => new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }), createdAt);
+  await expect(sent).toContainText(`Sent ${day}`);
   await sent.getByRole("link").click();
   await expect(ana.page).toHaveURL(new RegExp(`${path}$`));
   await ana.context.close();
@@ -85,6 +89,15 @@ test("a note with a slur is refused with the filter's message", async ({ browser
   await ana.context.close();
 });
 
+/** Stop sharing can't be undone, so it asks first, saying that people already in can still finish. */
+async function confirmStop(page: Page) {
+  const dialog = page.getByTestId("confirm-dialog");
+  await expect(dialog).toContainText("Stop sharing?");
+  await expect(dialog).toContainText("New people can't start going through it. Anyone already going through it can still finish.");
+  await page.getByTestId("confirm-dialog-confirm").click();
+  await expect(dialog).toHaveCount(0);
+}
+
 test("Stop sharing marks the send stopped in the Sent section", async ({ browser }) => {
   test.setTimeout(120_000);
   const ana = await newUserPage(browser, "stopper");
@@ -93,7 +106,14 @@ test("Stop sharing marks the send stopped in the Sent section", async ({ browser
   await ana.page.getByTestId("send-done").click();
   const sent = ana.page.getByTestId("list-sends");
   await expect(sent).toContainText("Open");
+  // Asked first: Cancel leaves it open.
   await sent.getByRole("button", { name: "Stop sharing" }).click();
+  await expect(ana.page.getByTestId("confirm-dialog")).toContainText("Stop sharing?");
+  await ana.page.getByTestId("confirm-dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(ana.page.getByTestId("confirm-dialog")).toHaveCount(0);
+  await expect(sent).toContainText("Open");
+  await sent.getByRole("button", { name: "Stop sharing" }).click();
+  await confirmStop(ana.page);
   await expect(sent).toContainText("Stopped");
   await expect(sent.getByRole("button", { name: "Stop sharing" })).toHaveCount(0);
   await ana.context.close();
@@ -109,6 +129,7 @@ test("the sender opening their own link sees who started (none yet) and Stop sha
   await expect(ana.page.getByTestId("send-status")).toContainText("Nobody has started yet");
   await expect(ana.page.getByTestId("send-status").getByTestId("round-qr")).toBeVisible();
   await ana.page.getByTestId("send-stop").click();
+  await confirmStop(ana.page);
   await expect(ana.page.getByTestId("send-status")).toContainText("Sharing is stopped");
   await expect(ana.page.getByTestId("send-stop")).toHaveCount(0);
   await ana.context.close();
@@ -514,6 +535,7 @@ test("after Alex stops sharing, Sam (already started) can still finish, while Jo
 
   await alex.page.goto(path);
   await alex.page.getByTestId("send-stop").click();
+  await confirmStop(alex.page);
   await expect(alex.page.getByTestId("send-status")).toContainText("Sharing is stopped");
 
   const jo = await newUserPage(browser, "jo");
@@ -679,6 +701,16 @@ test("with Alex's page open, Alex & Sam appears in Alex's Collections when Sam f
   await expectCollection(alex.page, name, [DARK_KNIGHT, MATRIX]);
   await expect(alex.page.getByTestId("collection-from")).toContainText(`with ${sam.user.displayName} · from ${alex.user.displayName}'s Noir`);
   await expect(alex.page.getByTestId("list-visibility")).toContainText("Private");
+
+  // Alex's own link shows who went through it and their collections: Sam's, by name, opening it.
+  const { localId: samUid } = await lookupAccount(sam.user.email);
+  await alex.page.goto(path);
+  await expect(alex.page.getByTestId(`send-person-${samUid}`)).toContainText("Finished · kept 2 films");
+  const collection = alex.page.getByTestId(`send-collection-${samUid}`);
+  await expect(collection).toHaveText(name);
+  await collection.click();
+  await expect(alex.page.getByTestId("list-title")).toHaveText(name);
+  await expect(alex.page.getByTestId(/^list-item-\d+$/)).toHaveCount(2);
   await Promise.all([alex.context.close(), sam.context.close()]);
 });
 

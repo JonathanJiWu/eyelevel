@@ -1,16 +1,20 @@
 /**
  * A send as its sender sees it: who has started and finished going through
- * it and how many films each kept, Remove for anyone, Stop sharing, and the
- * link's share panel while it's open to new people.
+ * it, how many films each kept and your collection with each, Remove for
+ * anyone, Stop sharing, and the link's share panel while it's open to new
+ * people.
  */
+import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { ShareLinkPanel } from "@/src/components/share/ShareLinkPanel";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Card } from "@/src/components/ui/Layout";
+import { TextLink } from "@/src/components/ui/LinkPressable";
 import { Notice } from "@/src/components/ui/States";
 import { useFeedback } from "@/src/context/FeedbackContext";
+import { useLibrary } from "@/src/context/LibraryContext";
 import { useNow } from "@/src/hooks/useNow";
 import { removePick, stopSend, subscribeSendPicks } from "@/src/data/sends";
 import type { Send, SendPick } from "@/src/data/types";
@@ -39,11 +43,21 @@ export const peopleCounts = (picks: SendPick[] | null, send: Send) =>
 
 export const keptText = (kept: number) => (kept === 0 ? "kept nothing" : `kept ${kept} film${kept === 1 ? "" : "s"}`);
 
-/** Stops sharing, saying so on failure (the send's own live listener shows the result). */
+/**
+ * Stops sharing, once asked (it can't be undone), saying so on failure (the
+ * send's own live listener shows the result).
+ */
 export function useStopSharing(send: Send) {
-  const { toast } = useFeedback();
+  const { toast, confirm } = useFeedback();
   const [stopping, setStopping] = useState(false);
   const stop = async () => {
+    const ok = await confirm({
+      title: "Stop sharing?",
+      message: "New people can't start going through it. Anyone already going through it can still finish.",
+      confirmLabel: "Stop sharing",
+      destructive: true,
+    });
+    if (!ok) return;
     setStopping(true);
     try {
       await stopSend(getFirebase().db, send.code);
@@ -57,7 +71,9 @@ export function useStopSharing(send: Send) {
 }
 
 export function SendStatus({ send }: { send: Send }) {
+  const router = useRouter();
   const { toast, confirm } = useFeedback();
+  const library = useLibrary();
   const picks = useSendPicks(send);
   const now = useNow();
   const { stop, stopping } = useStopSharing(send);
@@ -91,19 +107,35 @@ export function SendStatus({ send }: { send: Send }) {
       </View>
 
       {picks && picks.length === 0 ? <AppText variant="muted">Nobody has started yet.</AppText> : null}
-      {picks?.map((pick) => (
-        <Card key={pick.uid} testID={`send-person-${pick.uid}`}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-            <View style={{ flex: 1 }}>
-              <AppText variant="heading">{pick.name}</AppText>
-              <AppText variant="caption">
-                {pick.done ? "Finished" : "Still going"} · {keptText(pick.kept.length)}
-              </AppText>
+      {picks?.map((pick) => {
+        // Your collection with them, once your app has made it (known by their picks' token).
+        const collection = pick.done && pick.kept.length ? library.lists.find((l) => l.id === pick.token || l.collection?.source === pick.token) : undefined;
+        return (
+          <Card key={pick.uid} testID={`send-person-${pick.uid}`}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <AppText variant="heading">{pick.name}</AppText>
+                <AppText variant="caption">
+                  {pick.done ? "Finished" : "Still going"} · {keptText(pick.kept.length)}
+                </AppText>
+                {collection ? (
+                  <AppText variant="caption">
+                    {"Your collection: "}
+                    <TextLink
+                      href={`/list/${collection.id}`}
+                      onPress={() => router.push({ pathname: "/list/[id]", params: { id: collection.id } })}
+                      testID={`send-collection-${pick.uid}`}
+                    >
+                      {collection.name}
+                    </TextLink>
+                  </AppText>
+                ) : null}
+              </View>
+              <Button title="Remove" variant="outline" size="sm" onPress={() => remove(pick)} testID={`send-remove-${pick.uid}`} />
             </View>
-            <Button title="Remove" variant="outline" size="sm" onPress={() => remove(pick)} testID={`send-remove-${pick.uid}`} />
-          </View>
-        </Card>
-      ))}
+          </Card>
+        );
+      })}
 
       {state === "open" ? (
         <>
