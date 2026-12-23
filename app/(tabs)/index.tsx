@@ -14,6 +14,7 @@ import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { LensRow } from "@/src/components/movies/LensRow";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { SwipeHero } from "@/src/components/swipe/SwipeHero";
+import { ViewSwitch, type ViewSwitchChoice } from "@/src/components/ViewSwitch";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Container } from "@/src/components/ui/Layout";
@@ -633,57 +634,6 @@ function SearchButton({ value, onPress }: { value: string; onPress: () => void }
   );
 }
 
-const VIEWS: { value: DiscoverView; icon: React.ComponentProps<typeof MaterialIcons>["name"]; label: string }[] = [
-  { value: "cards", icon: "style", label: "Swipe cards" },
-  { value: "grid", icon: "grid-view", label: "Grid" },
-];
-
-type ViewSwitchChoice = { focus?: () => void };
-
-/** Cards or grid. Tapping the Discover tab again switches too. `choices` collects the choices' elements, to focus one. */
-function ViewSwitch({
-  value,
-  onChange,
-  choices,
-}: {
-  value: DiscoverView;
-  onChange: (view: DiscoverView) => void;
-  choices: React.MutableRefObject<Partial<Record<DiscoverView, ViewSwitchChoice | null>>>;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View
-      style={[styles.viewSwitch, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-      accessibilityRole="radiogroup"
-      accessibilityLabel="Show films as"
-      testID="discover-view"
-    >
-      {VIEWS.map((option) => {
-        const active = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            ref={(element: ViewSwitchChoice | null) => {
-              choices.current[option.value] = element;
-            }}
-            accessibilityRole="radio"
-            aria-checked={active}
-            accessibilityLabel={option.label}
-            onPress={() => onChange(option.value)}
-            testID={`discover-view-${option.value}`}
-            style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
-              styles.viewOption,
-              { backgroundColor: active ? colors.primary : hovered ? colors.primarySoft : "transparent" },
-            ]}
-          >
-            <MaterialIcons name={option.icon} size={20} color={active ? colors.primaryText : colors.textMuted} />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /**
  * Films your friends want (most-wanted first), with who wants each and a way
  * into Watch together, where they're matched against your own lists.
@@ -777,6 +727,4 @@ const styles = StyleSheet.create({
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },
   friendsHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.sm },
-  viewSwitch: { flexDirection: "row", borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, padding: 3, gap: 2 },
-  viewOption: { width: 38, height: 34, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
 });

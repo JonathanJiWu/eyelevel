@@ -1,17 +1,32 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import type { Metadata } from "expo-server";
-import React, { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
+import { personTarget, ReportSheet } from "@/src/components/safety/ReportSheet";
+import { PickGrid } from "@/src/components/send/PickGrid";
 import { SendStatus } from "@/src/components/send/SendStatus";
+import { SwipeDeck, swipeArrowRoom, useFinePointer, type DeckLabels } from "@/src/components/swipe/SwipeDeck";
+import { TrailerPlayer, type TrailerFilm } from "@/src/components/trailers/TrailerPlayer";
+import { ViewSwitch, type FilmView, type ViewSwitchChoice } from "@/src/components/ViewSwitch";
 import { AppText } from "@/src/components/ui/AppText";
-import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
+import { Button } from "@/src/components/ui/Button";
+import { Card } from "@/src/components/ui/Layout";
+import { LiveText } from "@/src/components/ui/LiveText";
+import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
-import { subscribeSend } from "@/src/data/sends";
-import type { Send } from "@/src/data/types";
-import { errorCode, friendlyError } from "@/src/lib/errors";
-import { canUseFirebase, withFirebase } from "@/src/lib/firebase";
+import { useFeedback } from "@/src/context/FeedbackContext";
+import { useLibrary } from "@/src/context/LibraryContext";
+import { useReferenceData } from "@/src/context/ReferenceDataContext";
+import { useTheme } from "@/src/context/ThemeContext";
+import { startPick } from "@/src/data/sends";
+import type { MovieSnapshot, Send, SendPick } from "@/src/data/types";
+import { sendError, useFinishPick, usePick, usePickDecisions } from "@/src/hooks/usePick";
+import { useResponsive } from "@/src/hooks/useResponsive";
+import { getFirebase } from "@/src/lib/firebase";
+import { tmdbImage } from "@/src/lib/images";
 import { PICK_METADATA } from "@/src/lib/pageMetadata";
-import { spacing } from "@/src/theme/colors";
+import { collectionSource, toRoundFilm } from "@/src/lib/sends";
+import { radius, spacing } from "@/src/theme/colors";
 
 /**
  * What a send's link shows when it's shared in a chat app. Every send has the
@@ -21,66 +36,315 @@ export function generateMetadata(): Metadata {
   return PICK_METADATA;
 }
 
-type State = { status: "loading" } | { status: "ready"; send: Send } | { status: "unavailable" } | { status: "error"; message: string };
+/** Right keeps a film, left skips it. */
+const LABELS: DeckLabels = { like: "Keep", pass: "Skip", likeIcon: "check", likeStamp: "KEEP", passStamp: "SKIP" };
+/** The page's widest while going through the films (the grid's room); 640 otherwise. */
+const PICKING_WIDTH = 760;
+
+type Finishing = ReturnType<typeof useFinishPick>;
 
 /**
  * A list sent by link (/pick/<code>). Its sender sees who is going through it
- * and can stop sharing. A link that's stopped, expired, unknown, or closed to
- * you reads the same: "This link isn't available".
+ * and can stop sharing. Anyone else sees who sent what and goes through it,
+ * signed in: each film as a card to swipe or in a grid, keeping or skipping
+ * it, then a collection of the films they kept. A link that's stopped,
+ * expired, unknown, or closed to you reads the same: "This link isn't
+ * available".
  */
 export default function PickScreen() {
   const params = useLocalSearchParams<{ code: string }>();
   const code = typeof params.code === "string" ? params.code.toUpperCase() : "";
-  const { user, initializing } = useAuth();
-  const uid = user?.uid ?? null;
-  const [state, setState] = useState<State>({ status: "loading" });
+  const router = useRouter();
+  const { user } = useAuth();
+  const { contentWidth } = useResponsive();
+  const { send, pick, status, error, isSender, closed } = usePick(code);
+  const finishing = useFinishPick(send, user?.uid ?? null);
+  const [reporting, setReporting] = useState(false);
 
-  // Wait for the sign-in to be restored: what you may read depends on who you are.
-  useEffect(() => {
-    if (initializing) return;
-    setState({ status: "loading" });
-    if (!code) {
-      setState({ status: "unavailable" });
-      return;
-    }
-    if (!canUseFirebase()) {
-      setState({ status: "error", message: "Sent lists need the app's database, which isn't set up here." });
-      return;
-    }
-    const failed = (e: unknown) => setState({ status: "error", message: friendlyError(e, "We couldn't open this link.") });
-    return withFirebase(
-      ({ db }) =>
-        subscribeSend(
-          db,
-          code,
-          (send) => setState(send ? { status: "ready", send } : { status: "unavailable" }),
-          // The rules refuse a send that's stopped, expired, unknown or blocked alike.
-          (e) => (errorCode(e) === "permission-denied" ? setState({ status: "unavailable" }) : failed(e)),
-        ),
-      failed,
+  let body: React.ReactNode;
+  let picking = false;
+  if (status === "loading") body = <LoadingState label="Opening the link…" />;
+  else if (status === "missing" || closed) {
+    body = <EmptyState icon="link-off" title="This link isn't available" message="It may have been stopped, or it has expired." testID="pick-unavailable" />;
+  } else if (status === "error" || !send) body = <ErrorState message={error ?? undefined} />;
+  else if (isSender) body = <SendStatus send={send} />;
+  else if (!user) {
+    body = (
+      <Intro send={send} testID="pick-preview">
+        <Button
+          title="Sign in to pick"
+          icon="login"
+          size="lg"
+          onPress={() => router.push({ pathname: "/login", params: { redirect: `/pick/${code}` } })}
+          testID="pick-sign-in"
+        />
+        <AppText variant="caption">Sign in or create an account to go through it: it&apos;s how your collection reaches your lists.</AppText>
+      </Intro>
     );
-  }, [code, uid, initializing]);
+  } else if (!pick) body = <Start send={send} />;
+  else if (pick.done) body = <Done send={send} pick={pick} uid={user.uid} finishing={finishing} />;
+  else {
+    picking = true;
+    body = <Picking send={send} pick={pick} uid={user.uid} finishing={finishing} width={Math.min(contentWidth, PICKING_WIDTH)} />;
+  }
+  // Anyone signed in whom the link is open to can report its sender.
+  const reportable = user && send && status === "ready" && !closed && !isSender ? send : null;
 
   return (
     <ScrollView contentContainerStyle={styles.page} testID="pick-screen">
-      <View style={styles.column}>
-        {state.status === "loading" ? <LoadingState label="Opening the link…" /> : null}
-        {state.status === "unavailable" ? (
-          <EmptyState icon="link-off" title="This link isn't available" message="It may have been stopped, or it has expired." testID="pick-unavailable" />
-        ) : null}
-        {state.status === "error" ? <ErrorState message={state.message} /> : null}
-        {state.status === "ready" && uid === state.send.createdBy ? <SendStatus send={state.send} /> : null}
-        {state.status === "ready" && uid !== state.send.createdBy ? (
-          <AppText variant="heading" testID="pick-intro">
-            {state.send.senderName} sent you “{state.send.title}”
-          </AppText>
+      <View style={[styles.column, { maxWidth: picking ? PICKING_WIDTH : 640 }]}>
+        {body}
+        {reportable ? (
+          <Button title="Report" icon="outlined-flag" variant="ghost" size="sm" onPress={() => setReporting(true)} testID="pick-report" style={styles.alignStart} />
         ) : null}
       </View>
+      <ReportSheet
+        target={reporting && reportable ? personTarget({ uid: reportable.createdBy, displayName: reportable.senderName }) : null}
+        onClose={() => setReporting(false)}
+      />
     </ScrollView>
   );
 }
 
+/** Who sent what, the note, and the first posters, over the way in (`children`). */
+function Intro({ send, testID, children }: { send: Send; testID: string; children: React.ReactNode }) {
+  const { colors } = useTheme();
+  const count = send.films.length;
+  return (
+    <Card testID={testID}>
+      <View style={{ gap: spacing.md }}>
+        <AppText variant="eyebrow" color={colors.primary}>
+          Sent to you
+        </AppText>
+        <AppText variant="title" accessibilityRole="header">
+          {`${send.senderName} sent you “${send.title}” · ${count} film${count === 1 ? "" : "s"}`}
+        </AppText>
+        {send.note ? <AppText style={styles.note}>{`“${send.note}”`}</AppText> : null}
+        <PosterStrip films={send.films} />
+        <AppText variant="muted">
+          {`Keep the films you'd watch and skip the rest, as cards or in a grid. The films you keep become a collection in your lists, and in ${send.senderName}'s.`}
+        </AppText>
+        {children}
+      </View>
+    </Card>
+  );
+}
+
+/** Signed in and not started yet. */
+function Start({ send }: { send: Send }) {
+  const { user, profile, accountReady } = useAuth();
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const start = async () => {
+    if (!user || !profile) return;
+    setStarting(true);
+    setError(null);
+    try {
+      await startPick(getFirebase().db, send, user.uid, profile.displayName);
+    } catch (e) {
+      setError(sendError(e, "We couldn't start. Try again."));
+    } finally {
+      setStarting(false);
+    }
+  };
+  return (
+    <Intro send={send} testID="pick-intro">
+      <Button title="Start" icon="start" size="lg" loading={starting} disabled={!accountReady} onPress={start} testID="pick-start" />
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+    </Intro>
+  );
+}
+
+/** Going through the films: as cards or in a grid, with how many are decided and Finish. */
+function Picking({ send, pick, uid, finishing, width }: { send: Send; pick: SendPick; uid: string; finishing: Finishing; width: number }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { confirm } = useFeedback();
+  const library = useLibrary();
+  const { genreName } = useReferenceData();
+  const { height: windowHeight } = useResponsive();
+  const fine = useFinePointer();
+  const { decided, progress, choose, undo, canUndo, close, reopen } = usePickDecisions(send, pick, uid);
+  const [view, setView] = useState<FilmView>("cards");
+  const choices = useRef<Partial<Record<FilmView, ViewSwitchChoice | null>>>({});
+  const [trailer, setTrailer] = useState<TrailerFilm | null>(null);
+  const films = useMemo(() => send.films.map((film) => toRoundFilm(film, genreName)), [send.films, genreName]);
+  const undecided = useMemo(() => films.filter((film) => decided[film.id] === undefined), [films, decided]);
+
+  // Finishing takes the decisions as they are then, final from then on.
+  const { finish, busy } = finishing;
+  const end = useCallback(async () => {
+    const { kept, skipped } = close();
+    if (!(await finish(kept, skipped))) reopen();
+  }, [close, finish, reopen]);
+  // Once every film is decided it finishes on its own (when your lists have
+  // loaded: the collection's name mustn't be one you have).
+  const allDecided = progress.total > 0 && progress.decided === progress.total;
+  useEffect(() => {
+    if (allDecided && library.ready) void end();
+  }, [allDecided, library.ready, end]);
+
+  const finishNow = async () => {
+    const left = progress.total - progress.decided;
+    const ok = await confirm({
+      title: "Finish now?",
+      message: `The ${left === 1 ? "film" : `${left} films`} you haven't decided won't be kept. You can't come back to this link after, but you can change your collection like any list.`,
+      confirmLabel: "Finish",
+    });
+    if (ok) void end();
+  };
+
+  // The cards as big as fit in the window, with the page's top and the deck's
+  // buttons (and with a mouse, the line about the keys) round them.
+  const arrowRoom = 2 * swipeArrowRoom(fine);
+  const arrows = width - arrowRoom >= 220;
+  const cardRoom = width - (arrows ? arrowRoom : 0);
+  const deckHeight = Math.round(Math.max(300, Math.min(cardRoom * 1.5, windowHeight - (fine ? 340 : 300))));
+  const deckWidth = Math.min(cardRoom, Math.round(deckHeight / 1.5));
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      <View style={styles.row}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText variant="eyebrow" color={colors.primary} numberOfLines={1}>
+            {`${send.senderName} sent you`}
+          </AppText>
+          <AppText variant="title" numberOfLines={1}>
+            {send.title}
+          </AppText>
+        </View>
+        <LiveText variant="subtitle" testID="pick-progress">{`${progress.decided} of ${progress.total}`}</LiveText>
+      </View>
+      <View style={styles.row}>
+        <ViewSwitch value={view} onChange={setView} choices={choices} />
+        <Button title="Finish" icon="done" variant="outline" size="sm" loading={busy} disabled={!library.ready} onPress={finishNow} testID="pick-finish" />
+      </View>
+      {view === "grid" ? (
+        <PickGrid films={films} decided={decided} onDecide={(film, keep) => choose(film.id, keep)} />
+      ) : undecided.length ? (
+        <SwipeDeck
+          films={undecided}
+          index={0}
+          onSwipe={(film, keep) => choose(film.id, keep)}
+          width={deckWidth}
+          height={deckHeight}
+          showKeys={fine}
+          arrows={arrows}
+          onUndo={undo}
+          canUndo={canUndo}
+          labels={LABELS}
+          onTap={(film) => router.push({ pathname: "/movie/[id]", params: { id: String(film.id) } })}
+          onTrailer={(film) => setTrailer({ id: film.id, title: film.title, year: film.year })}
+          testIDPrefix="pick"
+        />
+      ) : (
+        <EmptyState icon="done-all" title="That's every film" message={busy ? "Finishing…" : "Finish to make your collection."} />
+      )}
+      <AppText variant="caption" center>
+        Finish whenever you like: the films you haven&apos;t decided aren&apos;t kept.
+      </AppText>
+      <TrailerPlayer film={trailer} onClose={() => setTrailer(null)} />
+    </View>
+  );
+}
+
+/**
+ * Finished: what you kept, and your collection of it. If it isn't in your
+ * lists (making it failed, or the page closed first), it can be made here.
+ */
+function Done({ send, pick, uid, finishing }: { send: Send; pick: SendPick; uid: string; finishing: Finishing }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const library = useLibrary();
+  const source = collectionSource(send.code, uid);
+  const collection = library.lists.find((l) => l.collection?.source === source) ?? null;
+  const name = collection?.name ?? finishing.made;
+  const keptFilms = send.films.filter((f) => pick.kept.includes(f.movieId));
+  const count = keptFilms.length;
+  return (
+    <Card testID="pick-done">
+      <View style={{ gap: spacing.md }}>
+        <AppText variant="eyebrow" color={colors.primary}>
+          {`${send.senderName}’s “${send.title}”`}
+        </AppText>
+        <AppText variant="title" accessibilityRole="header">
+          {count ? `You kept ${count} film${count === 1 ? "" : "s"}` : "You kept nothing"}
+        </AppText>
+        {count ? <PosterStrip films={keptFilms} /> : null}
+        {!count ? (
+          <AppText variant="muted">{`So there's no collection this time. ${send.senderName} can see that you went through it.`}</AppText>
+        ) : name ? (
+          <>
+            <AppText>{`${count === 1 ? "It's" : "They're"} in your lists now, as “${name}”.`}</AppText>
+            <Button
+              title="Open your collection"
+              onPress={() => router.push({ pathname: "/list/[id]", params: { id: collection?.id ?? source } })}
+              testID="pick-open-collection"
+              style={styles.alignStart}
+            />
+          </>
+        ) : finishing.busy ? (
+          <LoadingState label="Making your collection…" />
+        ) : !library.ready ? (
+          <LoadingState label="Loading your lists…" />
+        ) : (
+          <>
+            {finishing.error ? <Notice tone="danger">{finishing.error}</Notice> : <AppText variant="muted">There&apos;s no collection of them in your lists.</AppText>}
+            <Button
+              title={finishing.error ? "Try again" : "Make your collection"}
+              variant="outline"
+              onPress={() => finishing.make(keptFilms.map((f) => f.movieId))}
+              testID="pick-make-collection"
+              style={styles.alignStart}
+            />
+          </>
+        )}
+      </View>
+    </Card>
+  );
+}
+
+/** The first few posters, fanned out, and how many more. */
+function PosterStrip({ films }: { films: MovieSnapshot[] }) {
+  const { colors } = useTheme();
+  const shown = films.slice(0, 5);
+  return (
+    <View style={styles.strip} accessibilityLabel={`Films in it include ${shown.slice(0, 3).map((f) => f.title).join(", ")}`}>
+      {shown.map((film, i) => {
+        const poster = tmdbImage(film.posterPath, "w154");
+        return (
+          <View
+            key={film.movieId}
+            testID={`pick-poster-${film.movieId}`}
+            style={[
+              styles.poster,
+              {
+                backgroundColor: colors.posterFallback,
+                borderColor: colors.border,
+                marginLeft: i ? -18 : 0,
+                transform: [{ rotate: `${(i - (shown.length - 1) / 2) * 4}deg` }],
+              },
+            ]}
+          >
+            {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+          </View>
+        );
+      })}
+      {films.length > shown.length ? (
+        <AppText variant="caption" style={{ marginLeft: spacing.md }}>
+          {`+ ${films.length - shown.length} more`}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  page: { padding: spacing.lg, alignItems: "center" },
-  column: { width: "100%", maxWidth: 640, gap: spacing.lg },
+  page: { padding: spacing.lg, paddingBottom: spacing.xxl * 2, alignItems: "center" },
+  column: { width: "100%", gap: spacing.lg },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
+  note: { fontStyle: "italic" },
+  strip: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.sm, paddingLeft: spacing.sm },
+  poster: { width: 64, height: 96, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
+  alignStart: { alignSelf: "flex-start" },
 });
