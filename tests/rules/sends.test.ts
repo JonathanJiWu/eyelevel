@@ -1,9 +1,10 @@
 /**
  * Sending a list by link, against the Firestore emulator with the real rules:
  * the send anyone with the link can read while it's open (sends/{code}), each
- * person's picks under it (sends/{code}/pickers/{uid}), and the queries across
- * sends that the sender's and the picker's apps make. Raw allow/deny checks;
- * the app's data layer comes with src/data/sends.ts.
+ * person's picks under it (sends/{code}/pickers/{uid}), the people its sender
+ * removed (sends/{code}/removed/{uid}), and the queries across sends that the
+ * sender's and the picker's apps make. Raw allow/deny checks; the app's data
+ * layer comes with src/data/sends.ts.
  *
  * Needs the Firestore emulator: run with `npm run test:rules`.
  */
@@ -11,7 +12,6 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import {
-  arrayUnion,
   collection,
   collectionGroup,
   deleteDoc,
@@ -62,6 +62,7 @@ const adminUpdate = (path: string, data: DocumentData) => asAdmin((db) => update
 const CODE = "K7P4QX";
 const SEND = `sends/${CODE}`;
 const pickerPath = (uid: string) => `${SEND}/pickers/${uid}`;
+const removedPath = (uid: string) => `${SEND}/removed/${uid}`;
 const DAY = 24 * 3600 * 1000;
 const fromNow = (days: number) => Timestamp.fromMillis(Date.now() + days * DAY);
 const past = () => Timestamp.fromMillis(Date.now() - 60_000);
@@ -95,7 +96,6 @@ function send(overrides: DocumentData = {}): DocumentData {
     expiresAt: fromNow(30),
     stoppedAt: null,
     pickerCount: 0,
-    removed: [],
     ...overrides,
   };
 }
@@ -142,10 +142,10 @@ const finish = (db: Firestore, uid: string, kept: number[], skipped: number[], e
     ...extra,
   });
 
-/** Remove: the sender adds the person to `removed` and deletes their picks, in one batch. */
+/** Remove: the sender marks the person removed and deletes their picks, in one batch. */
 function remove(db: Firestore, uid: string) {
   const batch = writeBatch(db);
-  batch.update(doc(db, SEND), { removed: arrayUnion(uid) });
+  batch.set(doc(db, removedPath(uid)), { removedAt: serverTimestamp() });
   batch.delete(doc(db, pickerPath(uid)));
   return batch.commit();
 }
@@ -182,7 +182,8 @@ describe("a send", () => {
     await assertFails(setDoc(at(CODE), send({ createdAt: past() })));
     await assertFails(setDoc(at(CODE), send({ stoppedAt: serverTimestamp() })));
     await assertFails(setDoc(at(CODE), send({ pickerCount: 1 })));
-    await assertFails(setDoc(at(CODE), send({ removed: ["sam"] })));
+    // Who's removed is never on the send: anyone with the link can read it.
+    await assertFails(setDoc(at(CODE), send({ removed: [] })));
     await assertFails(setDoc(at(CODE), send({ extra: true })));
 
     await assertSucceeds(setDoc(at(CODE), send()));
@@ -258,13 +259,15 @@ describe("a send", () => {
       { createdAt: Timestamp.now() },
       { expiresAt: fromNow(60) },
       { pickerCount: 3 },
+      // Who's removed isn't kept on the send (see "removed docs" below).
+      { removed: ["jo"] },
     ]) {
       await assertFails(updateDoc(doc(alex, SEND), change));
     }
     await assertFails(updateDoc(doc(sam, SEND), { createdBy: "sam" }));
 
-    // The first exception: someone starting adds exactly 1 to pickerCount, in
-    // the batch that creates their picks; never more, never without them.
+    // The one other change: someone starting adds exactly 1 to pickerCount,
+    // in the batch that creates their picks; never more, never without them.
     await assertFails(updateDoc(doc(sam, SEND), { pickerCount: increment(1) }));
     await assertFails(start(sam, "sam", {}, 2));
     await assertSucceeds(start(sam, "sam"));
@@ -272,18 +275,13 @@ describe("a send", () => {
     await assertFails(updateDoc(doc(sam, SEND), { pickerCount: increment(1) }));
     await assertFails(updateDoc(doc(alex, SEND), { pickerCount: increment(1) }));
 
-    // The second: the sender changes who is removed, up to 50 people.
-    await assertFails(updateDoc(doc(sam, SEND), { removed: ["jo"] }));
-    await assertFails(updateDoc(doc(alex, SEND), { removed: Array.from({ length: 51 }, (_, i) => `p${i}`) }));
-    await assertFails(updateDoc(doc(alex, SEND), { removed: ["jo"], title: "Renamed" }));
-    await assertSucceeds(updateDoc(doc(alex, SEND), { removed: Array.from({ length: 50 }, (_, i) => `p${i}`) }));
-    await assertSucceeds(updateDoc(doc(alex, SEND), { removed: ["jo"] }));
-
     // Stop sharing: once.
     await assertSucceeds(stopSharing(alex));
     await assertFails(stopSharing(alex));
     await assertFails(updateDoc(doc(alex, SEND), { stoppedAt: null }));
-    expect((await adminGet(SEND))!).toMatchObject({ title: "Watchlist", createdBy: "alex", pickerCount: 1, removed: ["jo"] });
+    const after = (await adminGet(SEND))!;
+    expect(after).toMatchObject({ title: "Watchlist", createdBy: "alex", pickerCount: 1 });
+    expect(after).not.toHaveProperty("removed");
   });
 
   it("only the sender can delete it, as deleting their account does", async () => {
@@ -434,18 +432,45 @@ describe("picks", () => {
     await assertFails(remove(member("jo"), "sam"));
     await assertSucceeds(remove(member("alex"), "sam"));
     expect(await adminGet(pickerPath("sam"))).toBeUndefined();
-    expect((await adminGet(SEND))!.removed).toEqual(["sam"]);
+    expect(await adminGet(removedPath("sam"))).toEqual({ removedAt: expect.any(Timestamp) });
+    expect(await adminGet(SEND)).not.toHaveProperty("removed");
     // Sam can't start again while the link is open; Kim, new, can.
     await assertFails(start(sam, "sam"));
     await assertSucceeds(start(member("kim"), "kim"));
-    // Nor carry on: Jo, taken out with `removed` alone, picks still there,
-    // can't change them.
-    await assertSucceeds(updateDoc(doc(member("alex"), SEND), { removed: arrayUnion("jo") }));
+    // Nor carry on: Jo, marked removed alone, picks still there, can't
+    // change them.
+    await assertSucceeds(setDoc(doc(member("alex"), removedPath("jo")), { removedAt: serverTimestamp() }));
     await assertFails(decide(member("jo"), "jo", [1], []));
     await assertFails(finish(member("jo"), "jo", [1], []));
     // Once the link is closed, Sam can't read it either.
     await assertSucceeds(stopSharing(member("alex")));
     await assertFails(readSend(sam));
+  });
+
+  it("only the sender can read or write removed docs; the removed person and other pickers can't", async () => {
+    await start(member("sam"), "sam");
+    await start(member("jo"), "jo");
+    await remove(member("alex"), "sam");
+    const alex = member("alex");
+    const removed = (db: Firestore) => getDocs(collection(db, `${SEND}/removed`));
+    const all = await assertSucceeds(removed(alex));
+    expect(all.docs.map((d) => d.id)).toEqual(["sam"]);
+    await assertSucceeds(getDoc(doc(alex, removedPath("sam"))));
+    // Sam (removed), Jo (another picker), anyone else: not even to take Sam
+    // back, or to remove someone.
+    for (const db of [member("sam"), member("jo"), member("kim"), guest("gus"), nobody()]) {
+      await assertFails(getDoc(doc(db, removedPath("sam"))));
+      await assertFails(removed(db));
+      await assertFails(deleteDoc(doc(db, removedPath("sam"))));
+      await assertFails(setDoc(doc(db, removedPath("jo")), { removedAt: serverTimestamp() }));
+    }
+    // Only when, stamped now, and never changed.
+    await assertFails(setDoc(doc(alex, removedPath("kim")), { removedAt: past() }));
+    await assertFails(setDoc(doc(alex, removedPath("kim")), { removedAt: serverTimestamp(), name: "Kim" }));
+    await assertFails(setDoc(doc(alex, removedPath("kim")), {}));
+    await assertFails(updateDoc(doc(alex, removedPath("sam")), { removedAt: serverTimestamp() }));
+    // The sender can delete one (their account's deletion does).
+    await assertSucceeds(deleteDoc(doc(alex, removedPath("sam"))));
   });
 
   it("the sender can list and delete the send's pickers; a picker can get and delete only their own", async () => {

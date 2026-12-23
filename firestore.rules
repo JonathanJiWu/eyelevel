@@ -256,11 +256,13 @@ service cloud.firestore {
         && d.createdAt == request.time;
     }
 
+    // Lists: up to 50 lists and 100 collections, if all are visible to
+    // friends.
     function validSharedIndex(d) {
       return d.keys().hasOnly(['version', 'movies', 'lists', 'updatedAt'])
         && d.version == 1
         && d.movies is map && d.movies.size() <= 4000
-        && d.lists is map && d.lists.size() <= 50
+        && d.lists is map && d.lists.size() <= 150
         && d.updatedAt == request.time;
     }
 
@@ -831,6 +833,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/sends/$(code)/pickers/$(pickerId);
     }
 
+    function removedPath(code, personId) {
+      return /databases/$(database)/documents/sends/$(code)/removed/$(personId);
+    }
+
     // `days` days after this request, give or take an hour for the phone's
     // clock.
     function daysFromNow(t, days) {
@@ -843,8 +849,8 @@ service cloud.firestore {
     // of 200 would run past the rules' 1,000-expression limit.
     function validSend(d) {
       return d.keys().hasOnly(['createdBy', 'senderName', 'title', 'note', 'films', 'filmIds', 'filmCount', 'from',
-                                'createdAt', 'expiresAt', 'stoppedAt', 'pickerCount', 'removed'])
-        && d.size() == 13
+                                'createdAt', 'expiresAt', 'stoppedAt', 'pickerCount'])
+        && d.size() == 12
         && d.createdBy == uid()
         && str(d.senderName, 1, 60)
         && str(d.title, 1, 60)
@@ -857,8 +863,7 @@ service cloud.firestore {
         && d.createdAt == request.time
         && daysFromNow(d.expiresAt, 30)
         && d.stoppedAt == null
-        && d.pickerCount == 0
-        && d.removed is list && d.removed.size() == 0;
+        && d.pickerCount == 0;
     }
 
     // Open to new people: not stopped, and not past its 30 days. (Full is
@@ -869,19 +874,17 @@ service cloud.firestore {
 
     // Still in it: not removed by the sender, and neither has blocked the
     // other.
-    function stillIn(send) {
-      return !(uid() in send.removed) && !eitherBlocked(uid(), send.createdBy);
+    function stillIn(code, send) {
+      return !exists(removedPath(code, uid())) && !eitherBlocked(uid(), send.createdBy);
     }
 
-    // The sender stops sharing, once, or changes who's removed (the app's
-    // Remove also deletes that person's picks, in the same batch). Someone
-    // starting adds exactly 1 to the count, in the batch that creates their
-    // picks (whose rule checks they may start). Nothing else changes.
+    // The sender stops sharing, once. Someone starting adds exactly 1 to the
+    // count, in the batch that creates their picks (whose rule checks they
+    // may start). Nothing else changes.
     function validSendUpdate(code, before, after) {
       let changed = after.diff(before).affectedKeys();
       return (before.createdBy == uid()
-              && ((changed.hasOnly(['stoppedAt']) && before.stoppedAt == null && after.stoppedAt == request.time)
-                  || (changed.hasOnly(['removed']) && after.removed is list && after.removed.size() <= 50)))
+              && changed.hasOnly(['stoppedAt']) && before.stoppedAt == null && after.stoppedAt == request.time)
         || (changed.hasOnly(['pickerCount'])
             && after.pickerCount == before.pickerCount + 1
             && !exists(pickPath(code, uid()))
@@ -909,11 +912,11 @@ service cloud.firestore {
     // Starting: the send is open to new people and not full, they aren't its
     // sender and are still in it, and they add themselves to its count in the
     // same batch. Not finished, with 30 days to finish.
-    function startsPick(d, send, after) {
+    function startsPick(code, d, send, after) {
       return send.createdBy != uid()
         && sendOpen(send)
         && send.pickerCount < 50
-        && stillIn(send)
+        && stillIn(code, send)
         && after.pickerCount == send.pickerCount + 1
         && d.done == false
         && d.startedAt == request.time
@@ -953,17 +956,28 @@ service cloud.firestore {
         allow list: if signedIn() && get(sendPath(code)).data.createdBy == uid();
         allow create: if signedIn() && pickerId == uid()
           && validPick(request.resource.data, get(sendPath(code)).data, code, pickerId)
-          && startsPick(request.resource.data, get(sendPath(code)).data, getAfter(sendPath(code)).data);
+          && startsPick(code, request.resource.data, get(sendPath(code)).data, getAfter(sendPath(code)).data);
         // Until they finish or their own 30 days are up, whether or not the
         // send is still open to new people.
         allow update: if signedIn() && pickerId == uid()
           && resource.data.done == false
           && request.time < resource.data.expiresAt
-          && stillIn(get(sendPath(code)).data)
+          && stillIn(code, get(sendPath(code)).data)
           && validPick(request.resource.data, get(sendPath(code)).data, code, pickerId)
           && continuesPick(request.resource.data, resource.data);
         // Their own, or the sender's Remove.
         allow delete: if signedIn() && (pickerId == uid() || get(sendPath(code)).data.createdBy == uid());
+      }
+
+      // The people the sender removed, who can't start again or carry on.
+      // Kept off the send, which anyone with the link can read: only the
+      // sender sees who. Remove is one batch: this, and deleting their picks.
+      match /removed/{personId} {
+        allow get, list, delete: if signedIn() && get(sendPath(code)).data.createdBy == uid();
+        allow create: if signedIn() && get(sendPath(code)).data.createdBy == uid()
+          && request.resource.data.keys().hasOnly(['removedAt'])
+          && request.resource.data.removedAt == request.time;
+        allow update: if false;
       }
     }
 

@@ -465,12 +465,20 @@ describe("users/{uid}/shared/index", () => {
     ["no version", () => without(sharedIndexData(), "version")],
     ["movies as a list", () => sharedIndexData({ movies: ["603"] })],
     ["lists as a string", () => sharedIndexData({ lists: "list1" })],
-    ["51 lists", () => sharedIndexData({ lists: Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`l${i}`, { n: "x", d: "", c: 0, u: 0 }])) })],
     ["a client-side updatedAt", () => sharedIndexData({ updatedAt: Timestamp.now() })],
     ["no updatedAt", () => without(sharedIndexData(), "updatedAt")],
     ["an extra key", () => sharedIndexData({ owner: "alice" })],
   ])("rejects an index with %s", async (_label, data) => {
     await assertFails(setDoc(doc(userDb("alice"), INDEX), data()));
+  });
+
+  // Up to 50 lists and 100 collections, every one of them visible to friends.
+  test("a shared index with 150 friends-visible lists is accepted; 151 is refused", async () => {
+    const lists = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`l${i}`, { n: `List ${i}`, d: "", c: 0, u: 0 }]));
+    const ref = doc(userDb("alice"), INDEX);
+    await assertFails(setDoc(ref, sharedIndexData({ lists: lists(151) })));
+    await assertSucceeds(setDoc(ref, sharedIndexData({ lists: lists(150) })));
+    await assertFails(setDoc(ref, sharedIndexData({ lists: lists(151) })));
   });
 });
 
