@@ -1,5 +1,20 @@
 import type { Browser, Page } from "@playwright/test";
-import { addToLists, createList, expect, lookupAccount, newPage, newUserPage, register, signIn, test, toast, trackErrors, uniqueUser } from "./helpers";
+import {
+  addToLists,
+  createList,
+  expect,
+  FIRESTORE_EMULATOR,
+  lookupAccount,
+  newPage,
+  newUserPage,
+  PROJECT,
+  register,
+  signIn,
+  test,
+  toast,
+  trackErrors,
+  uniqueUser,
+} from "./helpers";
 import { escapeRegExp } from "./swipe-helpers";
 
 const INCEPTION = 27205;
@@ -140,6 +155,76 @@ const showGrid = (page: Page) => page.getByTestId("pick-screen").getByRole("radi
 async function finishNow(page: Page) {
   await page.getByTestId("pick-finish").click();
   await page.getByTestId("confirm-dialog-confirm").click();
+}
+
+/** Lets the test set this page's clock ahead (window.__clockAhead, in milliseconds), as on a phone whose clock is wrong. */
+function adjustableClock() {
+  const now = Date.now.bind(Date);
+  const page = window as unknown as { __clockAhead: number };
+  page.__clockAhead = 0;
+  Date.now = () => now() + page.__clockAhead;
+}
+
+const setClockAhead = (page: Page, ms: number) => page.evaluate((ahead) => ((window as unknown as { __clockAhead: number }).__clockAhead = ahead), ms);
+
+/** From now on, counts how many times elements with these test ids are put on the page; returns a way to read the counts. */
+async function countShown(page: Page, ids: string[]) {
+  await page.evaluate((watched) => {
+    const counts = Object.fromEntries(watched.map((id) => [id, 0]));
+    (window as unknown as { __shown: Record<string, number> }).__shown = counts;
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          for (const id of watched) {
+            const selector = `[data-testid="${id}"]`;
+            counts[id] += (node.matches(selector) ? 1 : 0) + node.querySelectorAll(selector).length;
+          }
+        }
+    }).observe(document.body, { childList: true, subtree: true });
+  }, ids);
+  return () => page.evaluate(() => (window as unknown as { __shown: Record<string, number> }).__shown);
+}
+
+const DOCUMENTS = `projects/${PROJECT}/databases/(default)/documents`;
+
+/** Gives the account 100 collections, as many as anyone can have (written as an admin, as the app writes them). */
+async function fillCollections(uid: string) {
+  const now = new Date().toISOString();
+  const writes = Array.from({ length: 100 }, (_, i) => ({
+    update: {
+      name: `${DOCUMENTS}/users/${uid}/watchlists/FILLER${i}_x`,
+      fields: {
+        name: { stringValue: `Filler ${i}` },
+        description: { stringValue: "" },
+        visibility: { stringValue: "private" },
+        collection: {
+          mapValue: {
+            fields: {
+              with: { arrayValue: { values: [{ stringValue: "Someone" }] } },
+              fromTitle: { stringValue: "Old list" },
+              fromName: { stringValue: "Someone" },
+              source: { stringValue: `FILLER${i}_x` },
+            },
+          },
+        },
+        createdAt: { timestampValue: now },
+        updatedAt: { timestampValue: now },
+      },
+    },
+  }));
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/${DOCUMENTS}:commit`, {
+    method: "POST",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({ writes }),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+}
+
+/** Deletes one of fillCollections' collections (as an admin). */
+async function removeFiller(uid: string) {
+  const res = await fetch(`${FIRESTORE_EMULATOR}/v1/${DOCUMENTS}/users/${uid}/watchlists/FILLER0_x`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
+  expect(res.ok, await res.clone().text()).toBe(true);
 }
 
 /** The collection in the person's lists: named `name`, with exactly these films. */
@@ -297,6 +382,75 @@ test("after finishing, the link offers to make Sam's collection again when it is
   await Promise.all([alex.context.close(), sam.context.close()]);
 });
 
+test("a finish the database refuses isn't tried again on its own, and Finish tries again without asking", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await newUserPage(browser, "sam");
+  await sam.context.addInitScript(adjustableClock);
+  await sam.page.goto(path);
+  await sam.page.getByTestId("pick-start").click();
+  const progress = sam.page.getByTestId("pick-progress");
+  await expect(progress).toHaveText("0 of 4");
+  await decideCard(sam.page, DARK_KNIGHT, true);
+  await decideCard(sam.page, MATRIX, true);
+  await decideCard(sam.page, INTERSTELLAR, false);
+  await expect(progress).toHaveText("3 of 4");
+
+  // Two hours fast: decisions still save, but the rules refuse the finish, whose 90 days run from the phone's clock.
+  await setClockAhead(sam.page, 2 * 3600 * 1000);
+  const shown = await countShown(sam.page, ["pick-done", "toast"]);
+  await decideCard(sam.page, INCEPTION, false);
+  await expect(toast(sam.page)).toContainText("Sending lists is coming soon");
+  await expect(sam.page.getByTestId("pick-finish")).toBeVisible();
+  await expect(progress).toHaveText("4 of 4");
+  // It tried once: no more finishes (each shows the done page for a moment) and no more refusals.
+  await sam.page.waitForTimeout(3000);
+  const counts = await shown();
+  expect(counts["pick-done"]).toBeLessThanOrEqual(1);
+  expect(counts.toast).toBe(1);
+  await expect(sam.page.getByTestId("pick-done")).toHaveCount(0);
+
+  // With the clock right again, Finish finishes, with nothing to ask as every film is decided.
+  await setClockAhead(sam.page, 0);
+  await sam.page.getByTestId("pick-finish").click();
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  const done = sam.page.getByTestId("pick-done");
+  await expect(done).toContainText("You kept 2 films");
+  await expect(done).toContainText(name);
+  await expect(sam.page.getByTestId("confirm-dialog")).toHaveCount(0);
+  await expectCollection(sam.page, name, [DARK_KNIGHT, MATRIX]);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("with 100 collections already, the done page says to remove one, and Try again makes it once there's room", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await newUserPage(browser, "sam");
+  const { localId } = await lookupAccount(sam.user.email);
+  await fillCollections(localId);
+  await sam.page.goto(path);
+  await sam.page.getByTestId("pick-start").click();
+  await decideCard(sam.page, DARK_KNIGHT, true);
+  await expect(sam.page.getByTestId("pick-progress")).toHaveText("1 of 4");
+  await finishNow(sam.page);
+
+  const done = sam.page.getByTestId("pick-done");
+  await expect(done).toContainText("You kept 1 film");
+  await expect(done).toContainText("Remove a collection to add this one");
+  const again = sam.page.getByTestId("pick-make-collection");
+  await expect(again).toHaveText("Try again");
+
+  await removeFiller(localId);
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  // (Your lists hear of the room a moment later.)
+  await expect(async () => {
+    await again.click({ timeout: 2000 });
+    await expect(done).toContainText(name, { timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+  await expectCollection(sam.page, name, [DARK_KNIGHT]);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
 test("Sam reloads mid-way and continues at the first undecided film, with earlier decisions kept", async ({ browser }) => {
   test.setTimeout(180_000);
   const { alex, path } = await alexSends(browser);
@@ -379,6 +533,26 @@ test("a person Alex has blocked sees This link isn't available", async ({ browse
   await Promise.all([alex.context.close(), sam.context.close()]);
 });
 
+test("Alex blocks Sam part-way through: Sam's next decision shows This link isn't available, without a reload", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  await decideCard(sam.page, DARK_KNIGHT, true);
+  await expect(sam.page.getByTestId("pick-progress")).toHaveText("1 of 4");
+
+  const { localId } = await lookupAccount(sam.user.email);
+  await alex.page.goto(`/user/${localId}`);
+  await alex.page.getByTestId("user-block").click();
+  await alex.page.getByTestId("confirm-dialog-confirm").click();
+  await expect(toast(alex.page)).toContainText(`Blocked ${sam.user.displayName}`);
+
+  await decideCard(sam.page, MATRIX, true);
+  await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
+  // (Not "coming soon": the link is closed to Sam, which the page says.)
+  await expect(sam.page.getByText("Sending lists is coming soon")).toHaveCount(0);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
 test("Alex's Remove takes Sam out, and Sam's link becomes unavailable", async ({ browser }) => {
   test.setTimeout(180_000);
   const { alex, path } = await alexSends(browser);
@@ -414,6 +588,9 @@ test("Report on the link reports Alex, and blocking Alex there too closes the li
   await sheet.getByTestId("report-send").click();
   await expect(toast(sam.page)).toContainText("Thanks for telling us.");
 
+  // On the page already open, at the next decision, and on opening the link again.
+  await decideCard(sam.page, DARK_KNIGHT, true);
+  await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
   await sam.page.reload();
   await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
   await Promise.all([alex.context.close(), sam.context.close()]);

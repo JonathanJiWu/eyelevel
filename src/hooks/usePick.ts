@@ -8,7 +8,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { finishPick, savePick, SendsOffError, subscribePick, subscribeSend } from "@/src/data/sends";
-import type { Send, SendPick } from "@/src/data/types";
+import { LIMITS, type Send, type SendPick } from "@/src/data/types";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { canUseFirebase, getFirebase, withFirebase } from "@/src/lib/firebase";
 import { collectionName, collectionSource, pickProgress, sendState } from "@/src/lib/sends";
@@ -38,30 +38,62 @@ export function usePick(code: string) {
   const now = useNow();
   const [sendRead, setSendRead] = useState<SendRead>({ status: "loading" });
   const [pickRead, setPickRead] = useState<PickRead | null>(null);
-  // Counts reads of the send: one more reads it again (see your picks, below).
+  // Reads of the send: one more reads it afresh. The rules are asked once per
+  // read, not again while it's open (a block or a removal since doesn't end it).
   const [reads, setReads] = useState(0);
+  const lastRead = useRef(0);
+  // Those waiting to hear whether the rules still let you read it, with the read that will tell them.
+  const waiting = useRef<{ read: number; answer: (readable: boolean) => void }[]>([]);
+  // Whose read of which link is shown: reading the same one again keeps it on screen meanwhile.
+  const shownFor = useRef<string | null>(null);
+
+  /** Reads the send afresh; resolves whether you may still read it (if not, it's "missing" now). */
+  const recheck = useCallback(() => {
+    const read = ++lastRead.current;
+    setReads(read);
+    return new Promise<boolean>((answer) => waiting.current.push({ read, answer }));
+  }, []);
 
   // Wait for the sign-in to be restored: what you may read depends on who you are.
   useEffect(() => {
     if (initializing) return;
-    setSendRead({ status: "loading" });
+    const key = `${code} ${uid}`;
+    if (shownFor.current !== key) setSendRead({ status: "loading" });
+    shownFor.current = key;
+    const answer = (readable: boolean) => {
+      const due = waiting.current.filter((w) => w.read <= reads);
+      waiting.current = waiting.current.filter((w) => w.read > reads);
+      due.forEach((w) => w.answer(readable));
+    };
     if (!code) {
       setSendRead({ status: "missing" });
+      answer(false);
       return;
     }
     if (!canUseFirebase()) {
       setSendRead({ status: "error", error: "Sent lists need the app's database, which isn't set up here." });
+      answer(true);
       return;
     }
-    const failed = (e: unknown) => setSendRead({ status: "error", error: friendlyError(e, OPEN_FAILED) });
+    const failed = (e: unknown) => {
+      setSendRead({ status: "error", error: friendlyError(e, OPEN_FAILED) });
+      answer(true);
+    };
     return withFirebase(
       ({ db }) =>
         subscribeSend(
           db,
           code,
-          (send) => setSendRead(send ? { status: "ready", send } : { status: "missing" }),
-          // The rules refuse a send that's stopped, expired, unknown or blocked alike.
-          (e) => (errorCode(e) === "permission-denied" ? setSendRead({ status: "missing" }) : failed(e)),
+          (send) => {
+            setSendRead(send ? { status: "ready", send } : { status: "missing" });
+            answer(send !== null);
+          },
+          (e) => {
+            // The rules refuse a send that's stopped, expired, unknown or blocked alike.
+            if (errorCode(e) !== "permission-denied") return failed(e);
+            setSendRead({ status: "missing" });
+            answer(false);
+          },
         ),
       failed,
     );
@@ -72,8 +104,7 @@ export function usePick(code: string) {
     if (initializing || !uid || !code || !canUseFirebase()) return;
     const failed = (e: unknown) => setPickRead({ uid, pick: null, error: friendlyError(e, OPEN_FAILED) });
     // Picks that go while you're here mean the sender removed you, and the
-    // rules may now refuse you the send. They're asked again only by a new
-    // read (the one open keeps going), so read it again.
+    // rules may now refuse you the send: read it again (loading meanwhile).
     let had = false;
     return withFirebase(
       ({ db }) =>
@@ -82,7 +113,10 @@ export function usePick(code: string) {
           code,
           uid,
           (pick) => {
-            if (had && !pick) setReads((n) => n + 1);
+            if (had && !pick) {
+              setSendRead({ status: "loading" });
+              void recheck();
+            }
             had = pick !== null;
             setPickRead({ uid, pick });
           },
@@ -90,7 +124,7 @@ export function usePick(code: string) {
         ),
       failed,
     );
-  }, [code, uid, initializing]);
+  }, [code, uid, initializing, recheck]);
 
   const send = sendRead.status === "ready" ? sendRead.send : null;
   const pickLoaded = pickRead !== null && pickRead.uid === uid;
@@ -109,7 +143,19 @@ export function usePick(code: string) {
   // Closed to you: you hadn't started when it stopped, expired or filled up,
   // or your own 30 days to finish ran out. Its sender always gets in.
   const closed = !!send && !isSender && (pick ? !pick.done && !!pick.expiresAt && pick.expiresAt.toMillis() <= now : state !== "open");
-  return { send, pick, state, status, error, isSender, closed };
+  return { send, pick, state, status, error, isSender, closed, recheck };
+}
+
+type Toast = ReturnType<typeof useFeedback>["toast"];
+
+/**
+ * Says that saving to the send failed. When the rules refused it, the send is
+ * read again first: if it's closed to you now (a block either way, or the
+ * sender removed you), the page says the link isn't available instead.
+ */
+async function sayFailed(error: unknown, fallback: string, recheck: () => Promise<boolean>, toast: Toast) {
+  if (error instanceof SendsOffError && !(await recheck())) return;
+  toast(sendError(error, fallback), { type: "error" });
 }
 
 /** Each decided film's choice: true kept, false skipped. */
@@ -139,7 +185,7 @@ function split(send: Send, decided: Decisions) {
  * back this visit's decisions, last first. Finishing closes them (`close`):
  * from then on they're final, and a card still flying off changes nothing.
  */
-export function usePickDecisions(send: Send, pick: SendPick, uid: string) {
+export function usePickDecisions(send: Send, pick: SendPick, uid: string, recheck: () => Promise<boolean>) {
   const { toast } = useFeedback();
   // Decisions on their way to the database, so the next card shows at once.
   const [pending, setPendingState] = useState<Pending>({});
@@ -185,10 +231,10 @@ export function usePickDecisions(send: Send, pick: SendPick, uid: string) {
         // Back to what's saved, and say so.
         const { [filmId]: _failed, ...rest } = pendingRef.current;
         setPending(rest);
-        toast(sendError(e, "That didn't save. Try again."), { type: "error" });
+        void sayFailed(e, "That didn't save. Try again.", recheck, toast);
       });
     },
-    [send, uid, setPending, toast],
+    [send, uid, setPending, recheck, toast],
   );
 
   /** Keeps (true) or skips (false) a film. */
@@ -230,7 +276,7 @@ export function usePickDecisions(send: Send, pick: SendPick, uid: string) {
  * above the cards and the done page, as finishing swaps one for the other
  * before the collection is made.
  */
-export function useFinishPick(send: Send | null, uid: string | null) {
+export function useFinishPick(send: Send | null, uid: string | null, recheck: () => Promise<boolean>) {
   const { profile } = useAuth();
   const library = useLibrary();
   const { toast } = useFeedback();
@@ -244,6 +290,10 @@ export function useFinishPick(send: Send | null, uid: string | null) {
   // Why the collection couldn't be made.
   const [error, setError] = useState<string | null>(null);
   const finishing = useRef(false);
+  // Finishing on its own happens once on this page. A finish the database
+  // refuses shows the cards again as its "done" is taken back, and those would
+  // finish again, and again; Finish is how to try again.
+  const triedOnItsOwn = useRef(false);
 
   /**
    * Makes your collection of these films (once: a collection is made from
@@ -266,7 +316,9 @@ export function useFinishPick(send: Send | null, uid: string | null) {
         // (Null: it was made already, and your lists show it.)
         if (id) setMade(name);
       } catch (e) {
-        setError(friendlyError(e, "We couldn't make your collection."));
+        // With as many collections as anyone can have, it waits for room.
+        const full = latest.current.library.collections.length >= LIMITS.collectionsPerUser;
+        setError(full ? "Remove a collection to add this one" : friendlyError(e, "We couldn't make your collection."));
       } finally {
         setBusy(false);
       }
@@ -275,13 +327,18 @@ export function useFinishPick(send: Send | null, uid: string | null) {
   );
 
   /**
-   * Finishes with these decisions, once at a time. Resolves false if the
-   * picks couldn't be finished (it can be tried again), true otherwise.
+   * Finishes with these decisions, once at a time (`onItsOwn`: because every
+   * film is decided, once per page). Resolves false if the picks weren't
+   * finished (Finish can try again), true otherwise.
    */
   const finish = useCallback(
-    async (kept: number[], skipped: number[]) => {
+    async (kept: number[], skipped: number[], onItsOwn = false) => {
       if (!send || !uid) return false;
       if (finishing.current) return true;
+      if (onItsOwn) {
+        if (triedOnItsOwn.current) return false;
+        triedOnItsOwn.current = true;
+      }
       finishing.current = true;
       setBusy(true);
       try {
@@ -289,14 +346,14 @@ export function useFinishPick(send: Send | null, uid: string | null) {
       } catch (e) {
         finishing.current = false;
         setBusy(false);
-        toast(sendError(e, "We couldn't finish. Try again."), { type: "error" });
+        void sayFailed(e, "We couldn't finish. Try again.", recheck, toast);
         return false;
       }
       if (kept.length) await make(kept);
       else setBusy(false);
       return true;
     },
-    [send, uid, make, toast],
+    [send, uid, make, recheck, toast],
   );
 
   return { finish, make, busy, made, error };

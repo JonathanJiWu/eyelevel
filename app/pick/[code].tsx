@@ -57,8 +57,8 @@ export default function PickScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { contentWidth } = useResponsive();
-  const { send, pick, status, error, isSender, closed } = usePick(code);
-  const finishing = useFinishPick(send, user?.uid ?? null);
+  const { send, pick, status, error, isSender, closed, recheck } = usePick(code);
+  const finishing = useFinishPick(send, user?.uid ?? null, recheck);
   const [reporting, setReporting] = useState(false);
 
   let body: React.ReactNode;
@@ -85,7 +85,7 @@ export default function PickScreen() {
   else if (pick.done) body = <Done send={send} pick={pick} uid={user.uid} finishing={finishing} />;
   else {
     picking = true;
-    body = <Picking send={send} pick={pick} uid={user.uid} finishing={finishing} width={Math.min(contentWidth, PICKING_WIDTH)} />;
+    body = <Picking send={send} pick={pick} uid={user.uid} finishing={finishing} recheck={recheck} width={Math.min(contentWidth, PICKING_WIDTH)} />;
   }
   // Anyone signed in whom the link is open to can report its sender.
   const reportable = user && send && status === "ready" && !closed && !isSender ? send : null;
@@ -156,7 +156,21 @@ function Start({ send }: { send: Send }) {
 }
 
 /** Going through the films: as cards or in a grid, with how many are decided and Finish. */
-function Picking({ send, pick, uid, finishing, width }: { send: Send; pick: SendPick; uid: string; finishing: Finishing; width: number }) {
+function Picking({
+  send,
+  pick,
+  uid,
+  finishing,
+  recheck,
+  width,
+}: {
+  send: Send;
+  pick: SendPick;
+  uid: string;
+  finishing: Finishing;
+  recheck: () => Promise<boolean>;
+  width: number;
+}) {
   const router = useRouter();
   const { colors } = useTheme();
   const { confirm } = useFeedback();
@@ -164,7 +178,7 @@ function Picking({ send, pick, uid, finishing, width }: { send: Send; pick: Send
   const { genreName } = useReferenceData();
   const { height: windowHeight } = useResponsive();
   const fine = useFinePointer();
-  const { decided, progress, choose, undo, canUndo, close, reopen } = usePickDecisions(send, pick, uid);
+  const { decided, progress, choose, undo, canUndo, close, reopen } = usePickDecisions(send, pick, uid, recheck);
   const [view, setView] = useState<FilmView>("cards");
   const choices = useRef<Partial<Record<FilmView, ViewSwitchChoice | null>>>({});
   const [trailer, setTrailer] = useState<TrailerFilm | null>(null);
@@ -173,25 +187,32 @@ function Picking({ send, pick, uid, finishing, width }: { send: Send; pick: Send
 
   // Finishing takes the decisions as they are then, final from then on.
   const { finish, busy } = finishing;
-  const end = useCallback(async () => {
-    const { kept, skipped } = close();
-    if (!(await finish(kept, skipped))) reopen();
-  }, [close, finish, reopen]);
+  const end = useCallback(
+    async (onItsOwn: boolean) => {
+      const { kept, skipped } = close();
+      if (!(await finish(kept, skipped, onItsOwn))) reopen();
+    },
+    [close, finish, reopen],
+  );
   // Once every film is decided it finishes on its own (when your lists have
   // loaded: the collection's name mustn't be one you have).
   const allDecided = progress.total > 0 && progress.decided === progress.total;
   useEffect(() => {
-    if (allDecided && library.ready) void end();
+    if (allDecided && library.ready) void end(true);
   }, [allDecided, library.ready, end]);
 
   const finishNow = async () => {
     const left = progress.total - progress.decided;
-    const ok = await confirm({
-      title: "Finish now?",
-      message: `The ${left === 1 ? "film" : `${left} films`} you haven't decided won't be kept. You can't come back to this link after, but you can change your collection like any list.`,
-      confirmLabel: "Finish",
-    });
-    if (ok) void end();
+    // With every film decided, nothing is lost by finishing: nothing to ask.
+    if (left > 0) {
+      const ok = await confirm({
+        title: "Finish now?",
+        message: `The ${left === 1 ? "film" : `${left} films`} you haven't decided won't be kept. You can't come back to this link after, but you can change your collection like any list.`,
+        confirmLabel: "Finish",
+      });
+      if (!ok) return;
+    }
+    void end(false);
   };
 
   // The cards as big as fit in the window, with the page's top and the deck's
