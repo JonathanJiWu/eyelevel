@@ -1843,6 +1843,38 @@ describe("sends", () => {
     await expect(savePick(kim.db, CODE, "kim", [], [])).rejects.toBeDefined();
   });
 
+  // I2: with the list gone, nothing would show its open links, to stop them or remove people.
+  test("deleting a list stops its sends that are still open (full ones too); stopped and expired ones, and another list's, are left as they are; people already in can finish", async () => {
+    const alice = await signUp("alice");
+    const sam = await signUp("sam");
+    const kim = await signUp("kim");
+    const plans = await withState(alice, (s) => createList(alice.db, "alice", s, { name: "Plans", visibility: "private" }, { movie: heat, listIds: [] }));
+    const from = { kind: "list" as const, listId: plans };
+    const open = await createSend(alice.db, "alice", { ...input, from }, () => "AAAAAAAAAA");
+    const full = await createSend(alice.db, "alice", { ...input, from }, () => "BBBBBBBBBB");
+    await asAdmin((db) => updateDoc(doc(db, `sends/${full}`), { pickerCount: LIMITS.pickersPerSend }));
+    const stopped = await createSend(alice.db, "alice", { ...input, from }, () => "CCCCCCCCCC");
+    await stopSend(alice.db, stopped);
+    const stoppedAt = (await adminGet(`sends/${stopped}`))!.stoppedAt;
+    const expired = await createSend(alice.db, "alice", { ...input, from }, () => "DDDDDDDDDD");
+    await asAdmin((db) => updateDoc(doc(db, `sends/${expired}`), { expiresAt: Timestamp.fromMillis(Date.now() - 60_000) }));
+    const elsewhere = await createSend(alice.db, "alice", { ...input, from: { kind: "list", listId: "another" } }, () => "EEEEEEEEEE");
+    // Sam started the open one before the list went.
+    const send = (await getSend(sam.db, open))!;
+    await startPick(sam.db, send, "sam", "Sam");
+
+    await withState(alice, (s) => deleteList(alice.db, "alice", s, plans));
+    expect(await adminGet(`users/alice/watchlists/${plans}`)).toBeUndefined();
+    for (const code of [open, full]) expect((await adminGet(`sends/${code}`))!.stoppedAt).toBeInstanceOf(Timestamp);
+    expect((await adminGet(`sends/${stopped}`))!.stoppedAt).toEqual(stoppedAt);
+    for (const code of [expired, elsewhere]) expect((await adminGet(`sends/${code}`))!.stoppedAt).toBeNull();
+
+    // Closed to new people; Sam, already in, finishes.
+    await expect(startPick(kim.db, send, "kim", "Kim")).rejects.toBeInstanceOf(SendsOffError);
+    await finishPick(sam.db, open, "sam", [603], [348, 949]);
+    expect(await adminGet(`sends/${open}/pickers/sam`)).toMatchObject({ done: true, kept: [603] });
+  });
+
   test("createCollection writes the list with its marker and the films' membership, returns null for the same source, and refuses the 101st collection while the 50-list limit ignores collections", async () => {
     const alice = await signUp("alice");
     // Alice already has Heat in a list of her own, rated.

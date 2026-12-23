@@ -536,6 +536,38 @@ test("after Alex stops sharing, Sam (already started) can still finish, while Jo
   await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
 });
 
+test("deleting a list Alex sent stops its open link: a newcomer sees This link isn't available, and Sam, already in, can still finish", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  await decideCard(sam.page, DARK_KNIGHT, true);
+  await expect(sam.page.getByTestId("pick-progress")).toHaveText("1 of 4");
+
+  // Alex deletes Noir from its page; the question says what happens to the open link.
+  await alex.page.getByTestId("delete-list").click();
+  await expect(alex.page.getByTestId("confirm-dialog")).toContainText("Its open link stops taking new people. Anyone already going through it can finish.");
+  await alex.page.getByTestId("confirm-dialog-confirm").click();
+  await expect(toast(alex.page)).toContainText("Deleted “Noir”");
+
+  // The link is stopped: Alex's own page says so, and Jo, new, can't start.
+  await alex.page.goto(path);
+  await expect(alex.page.getByTestId("send-status")).toContainText("Sharing is stopped");
+  const jo = await newUserPage(browser, "jo");
+  await jo.page.goto(path);
+  await expect(jo.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
+  await expect(jo.page.getByTestId("pick-start")).toHaveCount(0);
+
+  // Sam carries on and finishes: both collections are made.
+  await decideCard(sam.page, MATRIX, true);
+  await decideCard(sam.page, INTERSTELLAR, false);
+  await decideCard(sam.page, INCEPTION, false);
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await expect(sam.page.getByTestId("pick-done")).toContainText(name);
+  await expectCollection(sam.page, name, [DARK_KNIGHT, MATRIX]);
+  await expectCollection(alex.page, name, [DARK_KNIGHT, MATRIX]);
+  await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
+});
+
 test("a person Alex has blocked sees This link isn't available", async ({ browser }) => {
   test.setTimeout(180_000);
   const { alex, path } = await alexSends(browser);

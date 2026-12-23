@@ -28,7 +28,7 @@ import { refs } from "./refs";
 import { errorCode } from "@/src/lib/errors";
 import { assertAllowed } from "@/src/lib/moderation";
 import { newSendCode } from "@/src/lib/swipe";
-import { KEEP_FINISHED_DAYS, newPickToken, PICK_DAYS, SEND_OPEN_DAYS } from "@/src/lib/sends";
+import { KEEP_FINISHED_DAYS, newPickToken, PICK_DAYS, SEND_OPEN_DAYS, stillOpen } from "@/src/lib/sends";
 import { sanitizeText } from "@/src/lib/validation";
 import { LIMITS, type MovieSnapshot, type Send, type SendPick } from "./types";
 
@@ -205,6 +205,25 @@ export async function getSend(db: Firestore, code: string): Promise<Send | null>
 /** The sources (picks' tokens) of the collections you deleted: they aren't made again. */
 export function subscribeDismissed(db: Firestore, uid: string, onSources: (sources: Set<string>) => void, onError: (error: unknown) => void): Unsubscribe {
   return onSnapshot(refs.dismissed(db, uid), (snap) => onSources(new Set(snap.docs.map((d) => d.id))), onError);
+}
+
+/**
+ * The codes of your sends of a list or collection that are still open (not
+ * stopped, not past their 30 days; full ones too), as the database has them
+ * now. None where the rules for sends aren't published (reading them is refused).
+ */
+export async function openSendsOf(db: Firestore, uid: string, listId: string, now = new Date()): Promise<string[]> {
+  let mine;
+  try {
+    mine = await getDocs(query(sendRefs.sends(db), where("createdBy", "==", uid)));
+  } catch (error) {
+    if (denied(error)) return [];
+    throw error;
+  }
+  return mine.docs
+    .map(toSend)
+    .filter((s): s is Send => s !== null && s.from.listId === listId && stillOpen(s, now))
+    .map((s) => s.code);
 }
 
 /** The sends you made, newest first (sorted here, so no index is needed). */

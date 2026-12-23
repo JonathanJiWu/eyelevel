@@ -16,8 +16,8 @@ import { sendState } from "@/src/lib/sends";
 import { useNow } from "@/src/hooks/useNow";
 import { spacing } from "@/src/theme/colors";
 
-/** The sends made from this list or collection, newest first. */
-function useSentFrom(listId: string): Send[] {
+/** The sends made from this list or collection, newest first (for its page: the Sent section, and what deleting it stops). */
+export function useSentFrom(listId: string): Send[] {
   const { user } = useAuth();
   const uid = user?.uid;
   const [sends, setSends] = useState<Send[]>([]);
@@ -32,8 +32,8 @@ function useSentFrom(listId: string): Send[] {
   return sends.filter((s) => s.from.listId === listId);
 }
 
-export function SentSection({ listId }: { listId: string }) {
-  const sends = useSentFrom(listId);
+/** A list's sends (useSentFrom), each with who started and finished. */
+export function SentSection({ sends }: { sends: Send[] }) {
   if (!sends.length) return null;
   return (
     <View style={{ gap: spacing.sm }} testID="list-sends">

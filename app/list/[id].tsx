@@ -6,7 +6,7 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { HalfStarRating } from "@/src/components/diary/Stars";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
 import { SendSheet } from "@/src/components/send/SendSheet";
-import { SentSection } from "@/src/components/send/SentSection";
+import { SentSection, useSentFrom } from "@/src/components/send/SentSection";
 import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
 import { Poster } from "@/src/components/movies/Poster";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
@@ -23,7 +23,7 @@ import { useSaveMovie } from "@/src/context/SaveMovieContext";
 import { useStreaming } from "@/src/context/StreamingContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { offersOn, useAvailability } from "@/src/hooks/useWatch";
-import { collectionLine } from "@/src/lib/sends";
+import { collectionLine, stillOpen } from "@/src/lib/sends";
 import { friendlyError } from "@/src/lib/errors";
 import { radius, spacing } from "@/src/theme/colors";
 
@@ -80,6 +80,7 @@ function ListContent() {
   const [sending, setSending] = useState(false);
   const [busyMovie, setBusyMovie] = useState<number | null>(null);
   const list = library.lists.find((l) => l.id === id);
+  const sends = useSentFrom(id ?? "");
   const streaming = useStreaming();
 
   const entries = useMemo(() => library.library.filter((e) => e.listIds.includes(id ?? "")), [library.library, id]);
@@ -141,9 +142,17 @@ function ListContent() {
   };
 
   const deleteList = async () => {
+    // Deleting it stops its open links too (only this page shows them).
+    const open = sends.filter((s) => stillOpen(s, new Date())).length;
+    const links =
+      open === 0
+        ? ""
+        : open === 1
+          ? " Its open link stops taking new people. Anyone already going through it can finish."
+          : ` Its ${open} open links stop taking new people. Anyone already going through one can finish.`;
     const ok = await confirm({
       title: `Delete “${list.name}”?`,
-      message: `This removes the list and its ${entries.length} movie${entries.length === 1 ? "" : "s"} from it. Movies in your other lists, your ratings and watched history are kept.`,
+      message: `This removes the list and its ${entries.length} movie${entries.length === 1 ? "" : "s"} from it. Movies in your other lists, your ratings and watched history are kept.${links}`,
       confirmLabel: "Delete list",
       destructive: true,
     });
@@ -289,7 +298,7 @@ function ListContent() {
 
       {entries.length && Object.keys(watch.availability).length ? <JustWatchCredit /> : null}
 
-      <SentSection listId={list.id} />
+      <SentSection sends={sends} />
 
       <Button title="Back to my lists" variant="ghost" icon="arrow-back" onPress={() => router.dismissTo("/lists")} style={{ alignSelf: "flex-start" }} />
 

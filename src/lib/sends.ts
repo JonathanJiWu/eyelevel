@@ -54,6 +54,12 @@ export function sendState(send: Send, now: Date): "open" | "stopped" | "expired"
   return "open";
 }
 
+/** Not stopped and not past its 30 days (full or not): what deleting the list it was sent from stops. */
+export function stillOpen(send: Send, now: Date): boolean {
+  const state = sendState(send, now);
+  return state === "open" || state === "full";
+}
+
 /**
  * A collection's name: "<sender> & <picker>", with " 2", " 3"… when the sender
  * has one by that name already (case aside). At most 60 characters: long names

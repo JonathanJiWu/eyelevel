@@ -12,6 +12,7 @@ import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { sanitizeMultiline, sanitizeText } from "@/src/lib/validation";
 import type { MovieSummary } from "@/src/types/movies";
 import { refs } from "./refs";
+import { openSendsOf, sendRefs } from "./sends";
 import {
   LIMITS,
   type ActivityType,
@@ -263,10 +264,22 @@ function dismissCollection(batch: ReturnType<typeof writeBatch>, db: Firestore, 
   if (list.collection) batch.set(refs.dismissedSource(db, uid, list.collection.source), { dismissedAt: serverTimestamp() });
 }
 
-/** Deletes a list. Movies stay in your other lists; ratings/watched status are kept. */
+/**
+ * Deletes a list. Movies stay in your other lists; ratings/watched status are kept.
+ * Its sends that are still open stop taking new people (people already going
+ * through one can finish): only the list's page shows them, to stop them or to
+ * take someone out. They stop first, so a delete that fails part-way never
+ * leaves an open link with no page.
+ */
 export async function deleteList(db: Firestore, uid: string, state: LibraryState, listId: string) {
   const list = state.lists.find((l) => l.id === listId);
   if (!list) throw new LibraryError("That list no longer exists.");
+  const open = await openSendsOf(db, uid, listId);
+  for (let i = 0; i < open.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const code of open.slice(i, i + BATCH_LIMIT)) batch.update(sendRefs.send(db, code), { stoppedAt: serverTimestamp() });
+    await batch.commit();
+  }
   const affected = state.library.filter((e) => e.listIds.includes(listId));
   let library = state.library;
   const lists = state.lists.filter((l) => l.id !== listId);
