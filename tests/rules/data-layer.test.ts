@@ -1820,4 +1820,16 @@ describe("sends", () => {
     expect(await adminGet("users/alice/library/949")).toMatchObject({ listIds: expect.not.arrayContaining([sid]) });
     expect((await adminGet("users/alice/library/14160"))!.listIds).toEqual([sid]);
   });
+
+  test("two createCollection calls with the same source at once (Promise.all) leave exactly one collection, and one call returns null", async () => {
+    const alice = await signUp("alice");
+    const state = await loadState(alice.db, "alice");
+    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: "K7P4QXMN23_sam" };
+    const make = () => createCollection(alice.db, "alice", state, { name: "Alex & Sam", info, films: [matrix, alien] });
+    const results = await Promise.all([make(), make()]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    const after = await loadState(alice.db, "alice");
+    expect(after.lists.filter((l) => l.collection)).toHaveLength(1);
+    expect(after.lists.find((l) => l.collection)!.id).toBe(info.source);
+  });
 });

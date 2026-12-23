@@ -4,7 +4,7 @@
  * index (what friends can see), so the shared view never drifts from the
  * owner's privacy choices.
  */
-import { deleteDoc, doc, getDocs, serverTimestamp, Timestamp, writeBatch } from "@/src/lib/firestore";
+import { deleteDoc, doc, getDocs, runTransaction, serverTimestamp, Timestamp, writeBatch } from "@/src/lib/firestore";
 import type { Firestore, WriteBatch } from "firebase/firestore";
 import { isRating } from "@/src/lib/ratings";
 import { assertAllowed } from "@/src/lib/moderation";
@@ -203,10 +203,10 @@ export interface CollectionInput {
 
 /**
  * Makes a collection: a private list with a `collection` marker, holding
- * `films`, in one batch with the films' library entries (made from the
+ * `films`, in one transaction with the films' library entries (made from the
  * snapshots for films not yet in the library). A film already in the most
  * lists a film can be in is left out. Returns null, writing nothing, if a
- * list was already made from `info.source`.
+ * list was already made from `info.source` (its id), however many calls run at once.
  */
 export async function createCollection(db: Firestore, uid: string, state: LibraryState, input: CollectionInput): Promise<string | null> {
   if (state.lists.some((l) => l.collection?.source === input.info.source)) return null;
@@ -215,22 +215,24 @@ export async function createCollection(db: Firestore, uid: string, state: Librar
   }
   const name = sanitizeText(input.name, LIMITS.listName);
   if (!name) throw new LibraryError("Give your collection a name.");
-  const ref = doc(refs.watchlists(db, uid));
+  // The list's id is its source, and a transaction creates it only if it isn't
+  // there: two runs at once (a snapshot that fires twice) make one.
+  const ref = refs.watchlist(db, uid, input.info.source);
   const now = Timestamp.now();
-  const batch = writeBatch(db);
-  batch.set(ref, { name, description: "", visibility: "private", collection: input.info, createdAt: now, updatedAt: now });
-  logActivity(batch, db, uid, "list_created", { listId: ref.id, listName: name });
   const seen = new Set<number>();
-  for (const movie of input.films) {
-    if (seen.has(movie.movieId)) continue;
-    seen.add(movie.movieId);
-    const current = state.library.find((e) => e.movieId === movie.movieId) ?? newEntry(movie);
-    if (current.listIds.length >= LIMITS.listIdsPerMovie) continue;
-    batch.set(refs.libraryEntry(db, uid, movie.movieId), entryData({ ...current, listIds: [...current.listIds, ref.id] }));
-  }
-  // Private, so nothing in the friends-visible index changes.
-  await batch.commit();
-  return ref.id;
+  const films = input.films.filter((m) => !seen.has(m.movieId) && seen.add(m.movieId));
+  return runTransaction(db, async (tx) => {
+    if ((await tx.get(ref)).exists()) return null;
+    tx.set(ref, { name, description: "", visibility: "private", collection: input.info, createdAt: now, updatedAt: now });
+    tx.set(doc(refs.activity(db, uid)), { type: "list_created", movieId: null, title: null, listId: ref.id, listName: name, rating: null, createdAt: serverTimestamp() });
+    for (const movie of films) {
+      const current = state.library.find((e) => e.movieId === movie.movieId) ?? newEntry(movie);
+      if (current.listIds.length >= LIMITS.listIdsPerMovie) continue;
+      // Private, so nothing in the friends-visible index changes.
+      tx.set(refs.libraryEntry(db, uid, movie.movieId), entryData({ ...current, listIds: [...current.listIds, ref.id] }));
+    }
+    return ref.id;
+  });
 }
 
 export async function updateList(db: Firestore, uid: string, state: LibraryState, listId: string, input: ListInput) {
