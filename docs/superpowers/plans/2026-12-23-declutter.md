@@ -200,7 +200,7 @@ EOF
   - `requestDiscoverFilters(section: "streaming"): void` and `onDiscoverFilters(listener: (section: "streaming") => void): () => void`. A request made before Discover subscribed is delivered once, on subscribe.
 - **Produces `src/components/About.tsx`: `AboutBlock({ appearance = true }: { appearance?: boolean })`**, testID `about-card`, holding:
   - a `SectionHeader` "About";
-  - the developer's two lines, as exact copy: "Hi, I’m Jonathan. I built eyelevel mostly for my wife." and "It’s my answer to finding a film we both want to watch: less time picking, more time with my wife.";
+  - the developer's own words, verbatim, all three paragraphs as `AboutCard` has them today ("Hi, I'm Jonathan. I built eyelevel mostly for my wife.", "We love spending time together watching movies. …", "eyelevel is my engineering answer to that: less time picking, more time with my wife."). Ruling D5 (controller): they are the owner's voice, so the declutter changes their layout, never their words;
   - "Questions or problems? Email me at" with `about-contact`;
   - Quiet links: Community rules (`about-rules`, `/rules`), Privacy (`about-privacy`, `/privacy`), Website, LinkedIn and GitHub (`about-website`, `about-linkedin`, `about-github`);
   - Buy me a coffee (`about-coffee`) as Secondary. It shows only with `TIP_URL`, and not on iOS.
@@ -574,7 +574,7 @@ EOF
   - Rows: `RowCard`, with a neutral "⋯".
   - The list's title is a `PageTitle` and "Sent" is a `SectionHeader`, so both get the heading role they lack today.
   - The Send sheet gets one line of explanation. `ShareLinkPanel` is used as it is.
-  - On the pick page, "Finish whenever you like…" under the deck is muted sans. It is outside the frozen deck.
+  - On the pick page, "Finish whenever you like…" under the deck stays as it is (ruling D6, controller: like Discover's line under the deck, it belongs to the cards view, which is frozen).
   - `screens.audit.ts` shot 66 opens `edit-list`, then `delete-list`.
 - [ ] **Step 4: Run the Step 2 command plus `e2e/streaming.spec.ts` and `e2e/social.spec.ts`; `npm run typecheck && npm run lint`; and the frozen guard.** Expected: all pass, `pick-deck` included.
 - [ ] **Step 5: Commit.** Subject: "Declutter: My Lists, a list, a collection, Send, and a sent list's page".
@@ -795,7 +795,6 @@ EOF
     - `borderStrong`'s dark value nudged from `#6A6156` to `#6B6257`;
     - anything Step 3 or Step 5 couldn't fix;
     - decisions the owner may want to revisit:
-      - the About copy;
       - the header's Sign in as Main;
       - Discover's 16 px desktop edge;
       - the grid's search bar now drawn with the new buttons and chips, while the frozen row over the cards keeps the old ones.
