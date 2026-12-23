@@ -201,8 +201,9 @@ export default function PrivacyScreen() {
           Your browser keeps your sign-in session, your light or dark theme and, when you’re signed out, your streaming services. While you sign up,
           it also holds the name and username you chose until your account is ready. If you swipe together, it remembers the first name you gave and
           the codes of the rounds you joined in the last day. On Discover’s cards it keeps the films you swiped left on, so they don’t come back,
-          and, while you’re signed out, the ones you swiped right on, until you sign in and they go on your watchlist. People nearby keeps which
-          areas it last put you in until it has deleted them. Clearing this site’s data removes all of these.
+          and, while you’re signed out, the ones you swiped right on, until you sign in and they go on your watchlist; it also notes that you’ve
+          swiped, so the line explaining the cards goes after your first swipe. People nearby keeps which areas it last put you in until it has
+          deleted them. Clearing this site’s data removes all of these.
         </Item>
       </Section>
 
