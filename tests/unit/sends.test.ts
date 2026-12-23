@@ -1,7 +1,7 @@
 import { Timestamp } from "firebase/firestore";
 import type { LibraryEntry, MovieSnapshot, Send, SendPick } from "@/src/data/types";
 import { newSendCode, CODE_ALPHABET } from "@/src/lib/swipe";
-import { collectionName, collectionSource, pickProgress, pickUrl, sendFilms, sendSizeNote, sendState, toRoundFilm } from "@/src/lib/sends";
+import { collectionName, collectionShown, collectionSource, pickProgress, pickUrl, sendFilms, sendSizeNote, sendState, toRoundFilm } from "@/src/lib/sends";
 
 const entry = (id: number, addedAt: number | null): LibraryEntry => ({
   movieId: id,
@@ -103,6 +103,18 @@ describe("collectionName", () => {
     expect(second.length).toBeLessThanOrEqual(60);
     expect(second.endsWith(" 2")).toBe(true);
     expect(second).not.toBe(taken[0]);
+  });
+});
+
+describe("collectionShown", () => {
+  const entries: Record<number, { listIds: string[] }> = { 1: { listIds: ["c1"] }, 2: { listIds: ["other"] } };
+  const entryFor = (id: number) => entries[id];
+  test("every film has an entry that lists the collection", () => expect(collectionShown("c1", [1], entryFor)).toBe(true));
+  test("an entry without the collection isn't settled", () => expect(collectionShown("c1", [1, 2], entryFor)).toBe(false));
+  test("a film with no entry yet isn't settled: the library hasn't caught up", () => expect(collectionShown("c1", [1, 3], entryFor)).toBe(false));
+  test("a film already in as many lists as it can be was left out, so it's settled", () => {
+    const full = { listIds: Array.from({ length: 150 }, (_, i) => `x${i}`) };
+    expect(collectionShown("c1", [1, 4], (id) => (id === 4 ? full : entries[id]))).toBe(true);
   });
 });
 

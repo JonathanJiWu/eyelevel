@@ -252,6 +252,14 @@ export async function updateList(db: Firestore, uid: string, state: LibraryState
   await batch.commit();
 }
 
+/**
+ * A deleted collection is remembered by its source, so it isn't made again
+ * from the finished pick it came from (those are kept 90 days).
+ */
+function dismissCollection(batch: ReturnType<typeof writeBatch>, db: Firestore, uid: string, list: Watchlist) {
+  if (list.collection) batch.set(refs.dismissedSource(db, uid, list.collection.source), { dismissedAt: serverTimestamp() });
+}
+
 /** Deletes a list. Movies stay in your other lists; ratings/watched status are kept. */
 export async function deleteList(db: Firestore, uid: string, state: LibraryState, listId: string) {
   const list = state.lists.find((l) => l.id === listId);
@@ -273,6 +281,7 @@ export async function deleteList(db: Firestore, uid: string, state: LibraryState
     }
     if (last) {
       batch.delete(refs.watchlist(db, uid, listId));
+      dismissCollection(batch, db, uid, list);
       logActivity(batch, db, uid, "list_deleted", { listId, listName: list.name });
     }
     writeSharedIndex(batch, db, uid, { ...state, lists: last ? lists : state.lists, library });
@@ -281,6 +290,7 @@ export async function deleteList(db: Firestore, uid: string, state: LibraryState
   if (affected.length === 0) {
     const batch = writeBatch(db);
     batch.delete(refs.watchlist(db, uid, listId));
+    dismissCollection(batch, db, uid, list);
     logActivity(batch, db, uid, "list_deleted", { listId, listName: list.name });
     writeSharedIndex(batch, db, uid, { ...state, lists, library });
     await batch.commit();

@@ -350,6 +350,18 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt;
       }
 
+      // The collections made from sent lists that the owner deleted (by their
+      // source, `<code>_<picker uid>`), so the app doesn't make them again
+      // from the finished pick it still has for 90 days. Never changed.
+      match /dismissed/{source} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && source.size() <= 80
+          && request.resource.data.keys().hasOnly(['dismissedAt'])
+          && request.resource.data.dismissedAt == request.time;
+        allow update: if false;
+      }
+
       match /library/{movieId} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId) && validEntry(request.resource.data, movieId);

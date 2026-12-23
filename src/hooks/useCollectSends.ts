@@ -14,10 +14,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore }
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSocial } from "@/src/context/SocialContext";
-import { getSend, subscribeFinishedPicksForMe } from "@/src/data/sends";
+import { getSend, subscribeDismissed, subscribeFinishedPicksForMe } from "@/src/data/sends";
 import { LIMITS, type SendPick } from "@/src/data/types";
 import { withFirebase } from "@/src/lib/firebase";
-import { collectionName, collectionSource } from "@/src/lib/sends";
+import { collectionName, collectionShown, collectionSource } from "@/src/lib/sends";
 
 // How many collections are held back for lack of room, for the Lists tab.
 let waitingCount = 0;
@@ -55,6 +55,8 @@ export function useCollectSends() {
   const again = useRef(false);
   // Sources that couldn't be made (the send is gone or unreadable): not tried again until eyelevel restarts.
   const failed = useRef(new Set<string>());
+  // The sources of collections you deleted (null until known): those aren't made again.
+  const dismissed = useRef<Set<string> | null>(null);
   useLayoutEffect(() => {
     latest.current = { library, isBlocked, blocksLoaded };
   });
@@ -78,14 +80,18 @@ export function useCollectSends() {
     /** The finished picks that need a collection, one at a time. */
     async function makeWhatIsMissing() {
       const list = picks.current;
-      // Not before your lists and blocks are known: a collection might be there already, or the person blocked.
-      if (!list || !latest.current.library.ready || !latest.current.blocksLoaded) return;
+      // Not before your lists, blocks and deleted collections are known: a collection might be there already, or wanted gone.
+      if (!list || !dismissed.current || !latest.current.library.ready || !latest.current.blocksLoaded) return;
       const missing = () => {
         const { library: lib, isBlocked: blocked } = latest.current;
         return list.filter((p) => {
           const source = collectionSource(p.sendCode, p.uid);
           return (
-            p.kept.length > 0 && !blocked(p.uid) && !failed.current.has(source) && !lib.lists.some((l) => l.id === source || l.collection?.source === source)
+            p.kept.length > 0 &&
+            !blocked(p.uid) &&
+            !failed.current.has(source) &&
+            !dismissed.current?.has(source) &&
+            !lib.lists.some((l) => l.id === source || l.collection?.source === source)
           );
         });
       };
@@ -138,24 +144,35 @@ export function useCollectSends() {
       const until = Date.now() + SETTLE_MS;
       while (Date.now() < until) {
         const { library: lib } = latest.current;
-        if (
-          lib.lists.some((l) => l.id === id) &&
-          films.every((m) => !lib.entryFor(m) || lib.entryFor(m)!.listIds.includes(id) || lib.entryFor(m)!.listIds.length >= LIMITS.listIdsPerMovie)
-        )
-          return;
+        if (lib.lists.some((l) => l.id === id) && collectionShown(id, films, lib.entryFor)) return;
         await sleep(50);
       }
+      console.warn(`[collections] your library didn't show collection ${id} within ${SETTLE_MS / 1000} s; going on`);
     }
   }, []);
 
   useEffect(() => {
     picks.current = null;
+    dismissed.current = null;
     failed.current = new Set();
     setWaiting(0);
     if (!uid || !accountReady) return;
     const stop = withFirebase(
-      ({ db }) =>
-        subscribeFinishedPicksForMe(
+      ({ db }) => {
+        const stopDismissed = subscribeDismissed(
+          db,
+          uid,
+          (sources) => {
+            dismissed.current = sources;
+            void pass();
+          },
+          // Refused until the rules that allow it are published: none deleted.
+          () => {
+            dismissed.current = new Set();
+            void pass();
+          },
+        );
+        const stopPicks = subscribeFinishedPicksForMe(
           db,
           uid,
           (found) => {
@@ -166,12 +183,18 @@ export function useCollectSends() {
           () => {
             picks.current = [];
           },
-        ),
+        );
+        return () => {
+          stopDismissed();
+          stopPicks();
+        };
+      },
       () => undefined,
     );
     return () => {
       stop();
       picks.current = null;
+      dismissed.current = null;
       setWaiting(0);
     };
   }, [uid, accountReady, pass]);

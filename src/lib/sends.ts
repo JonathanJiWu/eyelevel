@@ -84,6 +84,19 @@ export function collectionName(senderName: string, pickerName: string, taken: re
 /** What a collection says of where it's from: "with Sam · from Alex's Noir". */
 export const collectionLine = (info: CollectionInfo) => `with ${info.with.join(", ")} · from ${info.fromName}'s ${info.fromTitle}`;
 
+/**
+ * Whether your library shows collection `id` with these films in it: each film
+ * has an entry that lists it (or is in as many lists as a film can be, so the
+ * film was left out). A film with no entry yet means the library hasn't caught
+ * up with the write, so it isn't settled.
+ */
+export function collectionShown(id: string, filmIds: readonly number[], entryFor: (movieId: number) => Pick<LibraryEntry, "listIds"> | undefined): boolean {
+  return filmIds.every((movieId) => {
+    const entry = entryFor(movieId);
+    return !!entry && (entry.listIds.includes(id) || entry.listIds.length >= LIMITS.listIdsPerMovie);
+  });
+}
+
 /** What a collection is made from, so making it twice is a no-op. */
 export const collectionSource = (code: string, pickerUid: string) => `${code}_${pickerUid}`;
 

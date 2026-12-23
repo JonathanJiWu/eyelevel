@@ -624,3 +624,33 @@ describe("picks", () => {
     await assertFails(pickers(nobody(), where("sendOwner", "==", "alex"), where("done", "==", true)));
   });
 });
+
+describe("dismissed collections (users/{uid}/dismissed/{source})", () => {
+  const path = (uid: string, source = "K7P4QXMN23_sam") => `users/${uid}/dismissed/${source}`;
+
+  it("only the owner can create, get, list and delete; it holds exactly dismissedAt = request.time", async () => {
+    const alex = member("alex");
+    await assertSucceeds(setDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(alex, path("alex"))));
+    expect((await assertSucceeds(getDocs(collection(alex, "users/alex/dismissed")))).docs.map((d) => d.id)).toEqual(["K7P4QXMN23_sam"]);
+
+    // Others, guests and signed-out visitors can do none of it, on Alex's or in their own name for Alex.
+    for (const other of [member("sam"), guest("alex"), nobody()]) {
+      await assertFails(getDoc(doc(other, path("alex"))));
+      await assertFails(getDocs(collection(other, "users/alex/dismissed")));
+      await assertFails(setDoc(doc(other, path("alex", "X_other")), { dismissedAt: serverTimestamp() }));
+      await assertFails(deleteDoc(doc(other, path("alex"))));
+    }
+
+    // Extra keys, a made-up time, a missing key and a long source are refused; it's never changed.
+    await assertFails(setDoc(doc(alex, path("alex", "A_b")), { dismissedAt: serverTimestamp(), extra: 1 }));
+    await assertFails(setDoc(doc(alex, path("alex", "A_c")), { dismissedAt: Timestamp.fromMillis(1000) }));
+    await assertFails(setDoc(doc(alex, path("alex", "A_d")), {}));
+    await assertFails(setDoc(doc(alex, path("alex", "x".repeat(81))), { dismissedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(alex, path("alex", "x".repeat(80))), { dismissedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
+
+    await assertSucceeds(deleteDoc(doc(alex, path("alex"))));
+  });
+});
+

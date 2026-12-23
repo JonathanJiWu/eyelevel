@@ -85,6 +85,7 @@ import {
   SendsOffError,
   startPick,
   stopSend,
+  subscribeDismissed,
   subscribeFinishedPicksForMe,
   subscribeMySends,
   subscribePick,
@@ -1819,6 +1820,22 @@ describe("sends", () => {
     expect(sid).toEqual(expect.any(String));
     expect(await adminGet("users/alice/library/949")).toMatchObject({ listIds: expect.not.arrayContaining([sid]) });
     expect((await adminGet("users/alice/library/14160"))!.listIds).toEqual([sid]);
+  });
+
+  test("deleting a collection remembers its source in dismissed; deleting a plain list doesn't", async () => {
+    const alice = await signUp("alice");
+    const planId = await withState(alice, (s) => createList(alice.db, "alice", s, { name: "Plans", visibility: "private" }, { movie: heat, listIds: [] }));
+    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: "K7P4QXMN23_sam" };
+    const id = (await withState(alice, (s) => createCollection(alice.db, "alice", s, { name: "Alex & Sam", info, films: [matrix, heat] })))!;
+
+    await withState(alice, (s) => deleteList(alice.db, "alice", s, planId));
+    expect(await adminGet("users/alice/dismissed/K7P4QXMN23_sam")).toBeUndefined();
+
+    await withState(alice, (s) => deleteList(alice.db, "alice", s, id));
+    expect(await adminGet(`users/alice/watchlists/${id}`)).toBeUndefined();
+    expect(await adminGet("users/alice/dismissed/K7P4QXMN23_sam")).toEqual({ dismissedAt: expect.anything() });
+    const sources = await waitFor<Set<string>>((cb, err) => subscribeDismissed(alice.db, "alice", cb, err), (set) => set.has("K7P4QXMN23_sam"));
+    expect([...sources]).toEqual(["K7P4QXMN23_sam"]);
   });
 
   test("two createCollection calls with the same source at once (Promise.all) leave exactly one collection, and one call returns null", async () => {

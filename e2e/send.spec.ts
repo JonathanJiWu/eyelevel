@@ -188,10 +188,10 @@ async function countShown(page: Page, ids: string[]) {
 
 const DOCUMENTS = `projects/${PROJECT}/databases/(default)/documents`;
 
-/** Gives the account 100 collections, as many as anyone can have (written as an admin, as the app writes them). */
-async function fillCollections(uid: string) {
+/** Gives the account `count` collections (100 by default, as many as anyone can have) (written as an admin, as the app writes them). */
+async function fillCollections(uid: string, count = 100) {
   const now = new Date().toISOString();
-  const writes = Array.from({ length: 100 }, (_, i) => ({
+  const writes = Array.from({ length: count }, (_, i) => ({
     update: {
       name: `${DOCUMENTS}/users/${uid}/watchlists/FILLER${i}_x`,
       fields: {
@@ -734,4 +734,94 @@ test("with 100 collections already, Alex's Lists says one is waiting, and it's m
   await expect(alex.page.getByTestId("collections-waiting")).toHaveCount(0);
   await expect(alex.page.getByTestId("collections-section").getByTestId(`list-card-${name}`)).toContainText("2 movies");
   await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+/** Deletes the open collection from its page, saying yes to the question. */
+async function deleteOpenCollection(page: Page) {
+  await page.getByTestId("delete-list").click();
+  await page.getByTestId("confirm-dialog-confirm").click();
+  await expect(page).toHaveURL(/\/lists$/);
+}
+
+test("a collection Alex deletes stays deleted: the next finished pick doesn't bring it back, nor does a reload", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], name);
+  await expectCollection(alex.page, name, [DARK_KNIGHT, MATRIX]);
+  await deleteOpenCollection(alex.page);
+  await expect(alex.page.getByTestId(`list-card-${name}`)).toHaveCount(0);
+
+  // Alex sends the list again and Sam finishes that too: a pass over both finished picks.
+  await alex.page.getByTestId("list-card-Noir").click();
+  const again = await sendList(alex.page);
+  await alex.page.getByTestId("send-done").click();
+  await sam.page.goto(again);
+  await sam.page.getByTestId("pick-start").click();
+  await decideAll(sam.page, [INCEPTION], name);
+
+  // Only the new one: the deleted one's pick is still there, and not made again.
+  await expectCollection(alex.page, name, [INCEPTION]);
+  await expect(alex.page.getByTestId("collections-section").getByTestId(/^list-card-/)).toHaveCount(1);
+  await alex.page.goto("/lists");
+  await alex.page.reload();
+  await expect(alex.page.getByTestId("collections-section").getByTestId(`list-card-${name}`)).toContainText("1 movie");
+  await alex.page.waitForTimeout(3000);
+  await expect(alex.page.getByTestId("collections-section").getByTestId(/^list-card-/)).toHaveCount(1);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("at 100 collections, removing a sent-in one lets the waiting one in, and the removed one doesn't take the room back", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const samName = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], samName);
+  await expectCollection(alex.page, samName, [DARK_KNIGHT, MATRIX]);
+  // Alex now has Sam's collection and 99 more: 100.
+  const { localId } = await lookupAccount(alex.user.email);
+  await fillCollections(localId, 99);
+
+  const jo = await newUserPage(browser, "jo");
+  await jo.page.goto(path);
+  await jo.page.getByTestId("pick-start").click();
+  const joName = `${alex.user.displayName} & ${jo.user.displayName}`;
+  await decideAll(jo.page, [INTERSTELLAR], joName);
+
+  // No room: Jo's collection waits.
+  await alex.page.goto("/lists");
+  await expect(alex.page.getByTestId("collections-waiting")).toContainText("Remove a collection to add this one");
+  await alex.page.getByTestId("collections-section").getByTestId(`list-card-${samName}`).click();
+  await deleteOpenCollection(alex.page);
+
+  await expect(alex.page.getByTestId("collections-waiting")).toHaveCount(0);
+  await expect(alex.page.getByTestId("collections-section").getByTestId(`list-card-${joName}`)).toContainText("1 movie");
+  await alex.page.waitForTimeout(3000);
+  await expect(alex.page.getByTestId(`list-card-${samName}`)).toHaveCount(0);
+  await expect(alex.page.getByTestId("collections-waiting")).toHaveCount(0);
+  await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
+});
+
+test("two people finish with a film Alex no longer has: both of Alex's collections hold it", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  // Alex takes The Dark Knight out of his lists (it's still in what he sent), then closes his page.
+  await alex.page.getByTestId(`remove-${DARK_KNIGHT}`).click();
+  await expect(alex.page.getByTestId(`list-item-${DARK_KNIGHT}`)).toHaveCount(0);
+  await alex.page.close();
+
+  const sam = await startsPicking(browser, path);
+  const samName = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT, MATRIX], samName);
+  const jo = await newUserPage(browser, "jo");
+  await jo.page.goto(path);
+  await jo.page.getByTestId("pick-start").click();
+  const joName = `${alex.user.displayName} & ${jo.user.displayName}`;
+  await decideAll(jo.page, [DARK_KNIGHT, INTERSTELLAR], joName);
+
+  const back = await alex.context.newPage();
+  await expectCollection(back, samName, [DARK_KNIGHT, MATRIX]);
+  await expectCollection(back, joName, [DARK_KNIGHT, INTERSTELLAR]);
+  await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
 });

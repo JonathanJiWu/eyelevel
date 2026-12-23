@@ -24,6 +24,7 @@ import {
   writeBatch,
 } from "@/src/lib/firestore";
 import type { DocumentSnapshot, Firestore, Unsubscribe } from "firebase/firestore";
+import { refs } from "./refs";
 import { errorCode } from "@/src/lib/errors";
 import { assertAllowed } from "@/src/lib/moderation";
 import { newSendCode } from "@/src/lib/swipe";
@@ -198,6 +199,11 @@ export function subscribeSend(db: Firestore, code: string, onSend: (send: Send |
 /** A send once, by its code: null when there's none, or it isn't readable. */
 export async function getSend(db: Firestore, code: string): Promise<Send | null> {
   return toSend(await getDoc(sendRefs.send(db, code)));
+}
+
+/** The sources of the collections you deleted: they aren't made again. */
+export function subscribeDismissed(db: Firestore, uid: string, onSources: (sources: Set<string>) => void, onError: (error: unknown) => void): Unsubscribe {
+  return onSnapshot(refs.dismissed(db, uid), (snap) => onSources(new Set(snap.docs.map((d) => d.id))), onError);
 }
 
 /** The sends you made, newest first (sorted here, so no index is needed). */
