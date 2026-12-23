@@ -65,24 +65,39 @@ function decodeEntities(text: string): string {
 }
 
 const SMALL_WORDS = new Set(["the", "a", "an", "of", "and", "in", "on", "to", "for"]);
+/** A title's words, in any script (Cyrillic, Japanese, Greek…): its letters and digits, in lower case, without accents or other marks. */
 function words(text: string): string[] {
   return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .split(" ")
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
 
-const SEARCH_EXCLUDED = /reaction|review|explained|breakdown|fan[\s-]?made|concept|parody|full movie|\bending\b|\bscenes?\b|honest/i;
+/** Whether `phrase` (a word, or words with a space between) is among `words`, in that order. */
+const hasPhrase = (words: readonly string[], phrase: string) => ` ${words.join(" ")} `.includes(` ${phrase} `);
+
+/**
+ * Words that say a video isn't the trailer (a reaction, a review, an explainer or breakdown, a fan's or a concept,
+ * a parody, Honest Trailers, the whole film, its ending or a scene), matched as whole words.
+ */
+const SEARCH_EXCLUDED = ["reaction", "reactions", "review", "reviews", "explained", "breakdown", "fan made", "fanmade", "concept", "parody", "full movie", "ending", "scene", "scenes", "honest"];
 const STUDIO_CHANNEL = /pictures|studios?|films?|entertainment|trailers/i;
+/** A word that is a year a film could be from. */
+const isYear = (word: string) => /^\d{4}$/.test(word) && Number(word) >= 1870 && Number(word) <= 2100;
 
 /** YouTube search.list items for a film, best first: real trailers of that film only. */
 export function rankYoutubeResults(items: unknown, film: { title: string; year: number | null }): TrailerCandidate[] {
   if (!Array.isArray(items)) return [];
-  const filmWords = words(film.title).filter((w) => !SMALL_WORDS.has(w));
-  const needed = filmWords.length ? filmWords : words(film.title);
+  const own = words(film.title);
+  // A title with no letters or digits at all can't be checked against a video's: none is taken, rather than any.
+  if (!own.length) return [];
+  const filmWords = own.filter((w) => !SMALL_WORDS.has(w));
+  const needed = filmWords.length ? filmWords : own;
+  // A word the film's own title has ("Chain Reaction", "Honest Thief") says nothing against its videos.
+  const excluded = SEARCH_EXCLUDED.filter((phrase) => !hasPhrase(own, phrase));
+  const { year } = film;
   const seen = new Set<string>();
   const scored: { trailer: TrailerCandidate; score: number }[] = [];
   for (const item of items) {
@@ -92,10 +107,14 @@ export function rankYoutubeResults(items: unknown, film: { title: string; year: 
     if (typeof key !== "string" || !KEY.test(key) || seen.has(key) || !title) continue;
     const isTrailer = /trailer/i.test(title);
     if (!isTrailer && !/teaser/i.test(title)) continue;
-    if (SEARCH_EXCLUDED.test(title)) continue;
-    const titleWords = new Set(words(title));
-    const matched = needed.filter((w) => titleWords.has(w)).length;
-    if (needed.length && matched < Math.ceil(needed.length * 0.6)) continue;
+    const titleWords = words(title);
+    if (excluded.some((phrase) => hasPhrase(titleWords, phrase))) continue;
+    const present = new Set(titleWords);
+    const matched = needed.filter((w) => present.has(w)).length;
+    if (matched < Math.ceil(needed.length * 0.6)) continue;
+    // Another year in the title is another film: a remake's or a sequel's ("Halloween (2018)" for the 1978 film). A
+    // number in the film's own title ("Blade Runner 2049", "1917") isn't that.
+    if (year !== null && titleWords.some((w) => isYear(w) && !own.includes(w) && Math.abs(Number(w) - year) > 1)) continue;
 
     const channel = str(item.snippet.channelTitle) ?? "";
     const publishedAt = str(item.snippet.publishedAt);

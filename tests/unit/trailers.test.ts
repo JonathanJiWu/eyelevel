@@ -130,6 +130,60 @@ describe("rankYoutubeResults", () => {
     expect(ranked[1].type).toBe("Teaser");
     expect(rankYoutubeResults("nope", film)).toEqual([]);
   });
+
+  // TMDB gives a film's original title when it has no English one: those films most often have no TMDB video, so they're the ones searched for.
+  it("checks a title in any script: a Cyrillic or a Japanese title keeps its own trailer and not another film's Official Trailer", () => {
+    const brat = rankYoutubeResults(
+      [
+        item("aaaaaaaaaaa", "Брат (1997) Official Trailer", "Mosfilm Trailers"),
+        item("bbbbbbbbbbb", "Wonka | Official Trailer", "Warner Bros. Pictures"),
+        item("ccccccccccc", "Левиафан (1997) Official Trailer", "Mosfilm Trailers"),
+      ],
+      { title: "Брат", year: 1997 },
+    );
+    expect(brat.map((t) => t.key)).toEqual(["aaaaaaaaaaa"]);
+
+    const spirited = rankYoutubeResults(
+      [
+        item("aaaaaaaaaaa", "Wonka | Official Trailer", "Warner Bros. Pictures"),
+        item("bbbbbbbbbbb", "千と千尋の神隠し (2001) Official Trailer", "Studio Ghibli Trailers"),
+        item("ccccccccccc", "となりのトトロ (2001) Official Trailer", "Studio Ghibli Trailers"),
+      ],
+      { title: "千と千尋の神隠し", year: 2001 },
+    );
+    expect(spirited.map((t) => t.key)).toEqual(["bbbbbbbbbbb"]);
+
+    // A title with no letters or digits at all can't be checked against a video's title: no video is taken.
+    expect(rankYoutubeResults([item("aaaaaaaaaaa", "Wonka | Official Trailer", "Warner Bros. Pictures")], { title: "?!", year: 2011 })).toEqual([]);
+  });
+
+  it("drops reactions, reviews and the rest only on whole words, and never for a word in the film's own title", () => {
+    const keys = (title: string, year: number, videos: string[]) =>
+      rankYoutubeResults(
+        videos.map((name, i) => item(String.fromCharCode(97 + i).repeat(11), name, "Movieclips Classic Trailers")),
+        { title, year },
+      ).map((t) => t.key);
+    // The film's title says "reaction", "breakdown" or "honest": its trailers still count, its reviews don't.
+    expect(keys("Chain Reaction", 1996, ["Chain Reaction (1996) Official Trailer", "Chain Reaction (1996) Trailer Review"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Breakdown", 1997, ["Breakdown (1997) Official Trailer - Kurt Russell", "Breakdown (1997) Trailer Reaction"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Honest Thief", 2020, ["Honest Thief (2020) Official Trailer – Liam Neeson", "Honest Thief Trailer Explained"])).toEqual(["aaaaaaaaaaa"]);
+    // "Preview" isn't "review", but a review is still left out.
+    expect(keys("Dune: Part Two", 2024, ["Dune: Part Two | Official Preview Trailer", "Dune: Part Two Trailer REVIEW"])).toEqual(["aaaaaaaaaaa"]);
+  });
+
+  it("drops a video whose title names another year (a remake's or a sequel's), but not a number in the film's own title", () => {
+    const keys = (title: string, year: number, videos: string[]) =>
+      rankYoutubeResults(
+        videos.map((name, i) => item(String.fromCharCode(97 + i).repeat(11), name, "Movieclips Classic Trailers")),
+        { title, year },
+      ).map((t) => t.key);
+    expect(keys("Halloween", 1978, ["Halloween (2018) Official Trailer", "Halloween (1978) Official Trailer", "Halloween (1979) Re-release Trailer"])).toEqual([
+      "bbbbbbbbbbb",
+      "ccccccccccc",
+    ]);
+    expect(keys("Blade Runner 2049", 2017, ["Blade Runner 2049 - Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("1917", 2019, ["1917 - Official Trailer [HD]"])).toEqual(["aaaaaaaaaaa"]);
+  });
 });
 
 describe("GET /api/movie/:id/trailers", () => {
