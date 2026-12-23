@@ -536,7 +536,7 @@ EOF
 - Modify:
   - lists: `app/(tabs)/lists.tsx` (also tidy its imports: carry-in), `app/list/[id].tsx`, `src/components/movies/ListEditorSheet.tsx`;
   - sends: `src/components/send/SentSection.tsx`, `src/components/send/SendSheet.tsx`, `src/components/send/SendStatus.tsx`, `src/components/send/PickGrid.tsx`;
-  - the pick page: `app/pick/[code].tsx`, outside the frozen deck and without touching `Picking`'s deck-size code;
+  - the pick page: `app/pick/[code].tsx`, outside the cards view and without touching `Picking`'s deck-size code. Ruling D7 (controller): the cards view stays as it is above and below the deck (its header text, switch row, progress and the line under it), because anything above a frozen region must keep its height (Task 3 found a 10 px move fails the guard's pick-deck shots);
   - the capture: `e2e/audit/screens.audit.ts` (shot 66).
 - Test: `e2e/watchlists.spec.ts`, `e2e/send.spec.ts`, `e2e/streaming.spec.ts`, `e2e/social.spec.ts`.
 
@@ -563,7 +563,7 @@ EOF
     - "on desktop the list page is a 760 px column";
     - "My Lists: '3 lists' (`my-lists-count`), cards without 'Friends can see' or 'Private' text, Collections reads 'From lists you sent or were sent'";
     - carry-in: "someone with only collections sees one line, not 'No lists yet', above Collections". In `send.spec.ts`, after Sam finishes, Sam deletes Watchlist.
-    - "a sent list's page: no eyebrows, no boxes around the intro or the done message, no caption under Sign in to pick; Report is a muted Quiet link at the end; the grid's Skip/Keep is one two-way choice 44 px high; the sender sees people as rows in one card and the QR panel not in a second card";
+    - "a sent list's page: no eyebrows in the preview, intro, grid and done views (the cards view keeps its own, D7), no boxes around the intro or the done message, no caption under Sign in to pick; Report is a muted Quiet link at the end; the grid's Skip/Keep is one two-way choice 44 px high; the sender sees people as rows in one card and the QR panel not in a second card";
     - the 320 px `expectFits` checks: a list with titles like "Interstellar" (no mid-word break: the title's box is one word wide or wider), a collection, the Send sheet, and the pick page's preview, grid and done views.
     - **Review Focus:** "a row's ⋯ menu and Sort work by keyboard and screen reader":
       - Enter on `row-menu-<id>` opens a dialog named after the film, with items "Move or copy" and "Remove from <list>" (role menuitem);
