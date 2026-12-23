@@ -11,8 +11,9 @@ import { RelationshipActions } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
-import { Card, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
+import { RowCard, Row, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { LinkPressable } from "@/src/components/ui/LinkPressable";
+import { Menu, menuTriggerProps } from "@/src/components/ui/Menu";
 import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
 import { fetchDiaryPage } from "@/src/data/diary";
 import { getProfileCached } from "@/src/data/profile";
@@ -26,7 +27,7 @@ import { participantFromLibrary, participantFromSharedIndex, compareParticipants
 import { friendlyError } from "@/src/lib/errors";
 import { loadFirebase } from "@/src/lib/firebase";
 import { useTabNavigation } from "@/src/lib/navigation";
-import { radius, spacing } from "@/src/theme/colors";
+import { spacing } from "@/src/theme/colors";
 
 export default function UserScreen() {
   return (
@@ -51,7 +52,7 @@ function UserContent() {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const friend = uid ? social.friend(uid) : undefined;
   const relation = uid ? social.relationship(uid) : "none";
   const blocked = uid ? social.isBlocked(uid) : false;
@@ -86,54 +87,52 @@ function UserContent() {
 
   const lists = Object.entries(friend?.index?.lists ?? {}).sort(([, a], [, b]) => b.u - a.u);
   const sharedMovies = Object.keys(friend?.index?.movies ?? {}).length;
-  // The button turns into Unblock as soon as the block is written, and stays busy until blocking is done.
-  const block = async () => {
-    setBusy(true);
-    try {
-      await blockPerson(profile.uid, profile.displayName);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Blocking turns the menu's Block into Unblock as soon as the block is written.
+  const block = () => blockPerson(profile.uid, profile.displayName);
   // Unblocking needs no confirmation, and doesn't make them friends again.
   const unblock = async () => {
-    setBusy(true);
     try {
       await social.unblock(profile.uid);
       toast(`Unblocked ${profile.displayName}`);
     } catch (e) {
       toast(friendlyError(e, `We couldn't unblock ${profile.displayName}. Please try again.`), { type: "error" });
-    } finally {
-      setBusy(false);
     }
   };
 
   return (
     <View style={{ gap: spacing.lg }} testID="user-profile">
       <Stack.Screen options={{ title: profile.displayName }} />
-      <Card>
+      <View style={{ gap: spacing.md }}>
         <View style={styles.identity}>
           <Avatar name={profile.displayName} color={profile.avatarColor} size={64} />
           <View style={{ flex: 1 }}>
-            <AppText variant="title">{profile.displayName}</AppText>
+            <AppText variant="title" accessibilityRole="header">
+              {profile.displayName}
+            </AppText>
             <AppText variant="muted">@{profile.username}</AppText>
           </View>
         </View>
-        {profile.bio ? <AppText style={{ marginTop: spacing.md }}>{profile.bio}</AppText> : null}
-        <View style={{ marginTop: spacing.lg, flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        {profile.bio ? <AppText>{profile.bio}</AppText> : null}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
           {/* Nobody can send a request while either has blocked the other: unblock first. */}
           {blocked ? null : <RelationshipActions uid={profile.uid} name={profile.displayName} />}
           {relation === "friend" ? (
-            <Button title="Watch together" icon="join-inner" variant="secondary" onPress={() => showTab("/together", { with: profile.uid })} testID="together-with-user" />
+            <Button title="Watch together" icon="join-inner" variant="main" onPress={() => showTab("/together", { with: profile.uid })} testID="together-with-user" />
           ) : null}
-          <Button title="Report" icon="outlined-flag" variant="outline" onPress={() => setReporting(true)} testID="user-report" />
-          {blocked ? (
-            <Button title="Unblock" variant="outline" loading={busy} onPress={unblock} testID="user-unblock" />
-          ) : (
-            <Button title="Block" icon="person-off" variant="outline" loading={busy} onPress={block} testID="user-block" />
-          )}
+          <Button title="More" variant="quiet" onPress={() => setMoreOpen(true)} testID="user-more" {...menuTriggerProps(moreOpen)} />
         </View>
-      </Card>
+      </View>
+      <Menu
+        visible={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="More"
+        items={[
+          { key: "report-person", label: "Report", icon: "outlined-flag", onPress: () => setReporting(true), testID: "user-report" },
+          blocked
+            ? { key: "unblock-person", label: "Unblock", onPress: unblock, testID: "user-unblock" }
+            : { key: "block-person", label: "Block", icon: "person-off", tone: "danger", onPress: block, testID: "user-block" },
+        ]}
+      />
       <ReportSheet target={reporting ? personTarget(profile) : null} onClose={() => setReporting(false)} />
 
       {relation !== "friend" ? (
@@ -155,9 +154,9 @@ function UserContent() {
               testID="taste-match-link"
             >
               {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
-                <Card testID="taste-match" style={[hovered && { borderColor: colors.primary }, pressed && { opacity: 0.85 }]}>
+                <View testID="taste-match" style={[styles.taste, pressed && { opacity: 0.85 }]}>
                   <View style={styles.matchHead}>
-                    <AppText variant="subtitle" style={{ flex: 1 }}>
+                    <AppText variant="subtitle" color={hovered ? colors.primary : undefined} style={{ flex: 1 }}>
                       You and {profile.displayName}
                     </AppText>
                     <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
@@ -167,38 +166,32 @@ function UserContent() {
                     <Stat value={String(comparison.everyone.length)} label="both want to watch" />
                     <Stat value={String(sharedMovies)} label="movies shared" />
                   </View>
-                </Card>
+                </View>
               )}
             </LinkPressable>
           ) : null}
           <FriendDiary uid={profile.uid} name={profile.displayName} />
-          <SectionHeader title="Shared lists" subtitle={lists.length ? undefined : "Nothing shared yet."} />
-          {lists.length === 0 ? (
-            <EmptyState icon="visibility-off" title="No shared lists" message={`${profile.displayName} hasn't shared any lists with friends yet.`} />
-          ) : (
-            lists.map(([listId, list]) => (
-              <LinkPressable
-                key={listId}
-                href={`/shared/${encodeURIComponent(profile.uid)}/${encodeURIComponent(listId)}`}
-                onPress={() => router.push({ pathname: "/shared/[uid]/[listId]", params: { uid: profile.uid, listId } })}
-                style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
-                  styles.listRow,
-                  { backgroundColor: colors.surface, borderColor: hovered ? colors.primary : colors.border },
-                ]}
-                testID={`shared-list-${list.n}`}
-              >
-                <MaterialIcons name="movie" size={24} color={colors.primary} />
-                <View style={{ flex: 1 }}>
-                  <AppText variant="heading">{list.n}</AppText>
-                  <AppText variant="caption">
-                    {list.c} movie{list.c === 1 ? "" : "s"}
-                    {list.d ? ` · ${list.d}` : ""}
-                  </AppText>
-                </View>
-                <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
-              </LinkPressable>
-            ))
-          )}
+          <View style={{ gap: spacing.sm }} testID="shared-lists">
+            <SectionHeader title="Shared lists" subtitle={lists.length ? undefined : "Nothing shared yet."} />
+            {lists.length === 0 ? (
+              <EmptyState icon="visibility-off" title="No shared lists" message={`${profile.displayName} hasn't shared any lists with friends yet.`} />
+            ) : (
+              <RowCard>
+                {lists.map(([listId, list]) => (
+                  <Row
+                    key={listId}
+                    href={`/shared/${encodeURIComponent(profile.uid)}/${encodeURIComponent(listId)}`}
+                    onPress={() => router.push({ pathname: "/shared/[uid]/[listId]", params: { uid: profile.uid, listId } })}
+                    left={<MaterialIcons name="movie" size={24} color={colors.primary} />}
+                    title={list.n}
+                    subtitle={`${list.c} movie${list.c === 1 ? "" : "s"}${list.d ? ` · ${list.d}` : ""}`}
+                    chevron
+                    testID={`shared-list-${list.n}`}
+                  />
+                ))}
+              </RowCard>
+            )}
+          </View>
         </>
       )}
     </View>
@@ -234,25 +227,21 @@ function FriendDiary({ uid, name }: { uid: string; name: string }) {
   );
   if (blocked || (recent !== null && !recent.length && !ratings.some((r) => r !== null))) return null;
   return (
-    <Card testID="friend-diary">
-      <View style={styles.matchHead}>
-        <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
-          Diary
-        </AppText>
-        {recent?.length ? (
-          <Button title={more ? "See all" : "Open"} size="sm" variant="ghost" onPress={() => router.push({ pathname: "/diary/[uid]", params: { uid } })} testID="friend-diary-open" />
-        ) : null}
-      </View>
-      <View style={{ marginTop: spacing.sm }}>
-        <RatingSpread ratings={ratings} label={`${name}’s ratings`} />
-      </View>
-      <View style={{ marginTop: spacing.md }}>
+    <View style={{ gap: spacing.sm }} testID="friend-diary">
+      <SectionHeader
+        title="Diary"
+        action={
+          recent?.length ? <Button title={more ? "See all" : "Open"} variant="quiet" onPress={() => router.push({ pathname: "/diary/[uid]", params: { uid } })} testID="friend-diary-open" /> : null
+        }
+      />
+      <RatingSpread ratings={ratings} label={`${name}’s ratings`} />
+      <View>
         {recent === null ? <AppText variant="muted">Loading…</AppText> : null}
         {recent?.map((entry) => (
           <DiaryRow key={entry.id} entry={entry} />
         ))}
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -271,5 +260,5 @@ const styles = StyleSheet.create({
   identity: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
   matchHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   statsRow: { flexDirection: "row", marginTop: spacing.md, gap: spacing.sm },
-  listRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  taste: { gap: spacing.sm },
 });

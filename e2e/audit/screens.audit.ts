@@ -31,6 +31,7 @@ import {
   lookupAccount,
   makeEditor,
   newPage,
+  openUserMenu,
   patchPage,
   register,
   signIn,
@@ -498,6 +499,7 @@ async function seed(browser: Browser): Promise<Seed> {
 
   // Safety: Sam reports Rex and Alex's review; Alex blocks Rex.
   await sam.page.goto(`/user/${rex.uid}`);
+  await openUserMenu(sam.page);
   await sam.page.getByTestId("user-report").click();
   let sheet = sam.page.getByTestId("report-sheet");
   await sheet.getByTestId("report-reason-other").click();
@@ -511,6 +513,7 @@ async function seed(browser: Browser): Promise<Seed> {
   await sheet.getByTestId("report-send").click();
   await expect(toast(sam.page)).toContainText("Thanks for telling us.");
   await alex.page.goto(`/user/${rex.uid}`);
+  await openUserMenu(alex.page);
   await alex.page.getByTestId("user-block").click();
   await alex.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(alex.page)).toContainText(`Blocked ${rex.user.displayName}`);
@@ -1020,6 +1023,7 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
         "72-report-sheet",
         page,
         async () => {
+          await openUserMenu(page);
           await shown(page, "user-report").click();
           await expect(shown(page, "report-sheet")).toBeVisible();
         },

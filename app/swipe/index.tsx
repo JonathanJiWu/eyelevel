@@ -5,13 +5,12 @@ import { View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Chip } from "@/src/components/ui/Chip";
-import { Card, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen, SectionHeader, ToggleRow } from "@/src/components/ui/Layout";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useStreaming } from "@/src/context/StreamingContext";
-import { useTheme } from "@/src/context/ThemeContext";
 import { createRound, fetchRound, joinRound } from "@/src/data/swipes";
 import { useCurated } from "@/src/hooks/useCurated";
 import { usePublishedProgramme } from "@/src/hooks/useProgramme";
@@ -27,6 +26,9 @@ export function generateMetadata(): Metadata {
   return SWIPE_METADATA;
 }
 
+/** How many sources show before "More…". */
+const FIRST_SOURCES = 5;
+
 const POPULAR = { id: "popular", title: "Popular right now", blurb: "What everyone's watching", params: null as Record<string, string> | null };
 
 /**
@@ -36,7 +38,6 @@ const POPULAR = { id: "popular", title: "Popular right now", blurb: "What everyo
  */
 export default function StartRoundScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const params = useLocalSearchParams<{ code?: string }>();
   const identity = useSwipeIdentity();
   const streaming = useStreaming();
@@ -51,6 +52,7 @@ export default function StartRoundScreen() {
   }, [programme.programme, curated.lenses]);
 
   const [source, setSource] = useState(POPULAR.id);
+  const [moreSources, setMoreSources] = useState(false);
   const [onServices, setOnServices] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -100,27 +102,26 @@ export default function StartRoundScreen() {
     router.push({ pathname: "/swipe/[code]", params: { code: parsed.code } });
   };
 
+  // Five sources, then More…. A source chosen from the rest stays shown when they fold away again.
+  const shown = moreSources ? lenses : lenses.filter((l, i) => i < FIRST_SOURCES || l.id === source);
+
   return (
     <ScrollScreen narrow testID="swipe-start">
-      <Card>
-        <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" color={colors.primary}>
-            Swipe together
-          </AppText>
-          <AppText variant="display" accessibilityRole="header">
-            Ten films. Everyone swipes.
-          </AppText>
-          <AppText variant="muted">
-            Start a round and get everyone in with the link or the code. You all swipe through the same ten films, and whatever you all like is a match.
+      <View style={{ gap: spacing.xl }}>
+        <View style={{ gap: spacing.md }} testID="swipe-new">
+          <PageTitle>Swipe together</PageTitle>
+          <AppText variant="muted" testID="swipe-start-line">
+            Everyone swipes the same ten films. Whatever you all like is a match.
           </AppText>
 
           <AppText variant="label" style={{ marginTop: spacing.sm }}>
             What should we swipe through?
           </AppText>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }} testID="swipe-sources">
-            {lenses.map((lens) => (
+            {shown.map((lens) => (
               <Chip key={lens.id} label={lens.title} selected={lens.id === source} onPress={() => setSource(lens.id)} testID={`swipe-source-${lens.id}`} />
             ))}
+            {lenses.length > FIRST_SOURCES ? <Chip label={moreSources ? "Fewer" : "More…"} onPress={() => setMoreSources((v) => !v)} testID="swipe-sources-more" /> : null}
           </View>
           <AppText variant="caption">{chosen.blurb}</AppText>
           {hasServices ? (
@@ -152,19 +153,17 @@ export default function StartRoundScreen() {
               <Notice tone="danger">{error.message}</Notice>
               {error.signIn ? (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                  <Button title="Sign in" variant="outline" onPress={() => router.push({ pathname: "/login", params: { redirect: "/swipe" } })} />
-                  <Button title="Create account" variant="outline" onPress={() => router.push({ pathname: "/register", params: { redirect: "/swipe" } })} />
+                  <Button title="Sign in" variant="secondary" onPress={() => router.push({ pathname: "/login", params: { redirect: "/swipe" } })} />
+                  <Button title="Create account" variant="secondary" onPress={() => router.push({ pathname: "/register", params: { redirect: "/swipe" } })} />
                 </View>
               ) : null}
             </View>
           ) : null}
-          <Button title="Start a round" icon="style" size="lg" loading={busy} disabled={busy || !identity.ready} onPress={start} testID="swipe-start-round" />
+          <Button title="Start a round" icon="style" loading={busy} disabled={busy || !identity.ready} onPress={start} testID="swipe-start-round" />
         </View>
-      </Card>
 
-      <Card>
-        <View style={{ gap: spacing.md }}>
-          <AppText variant="heading">Got a code?</AppText>
+        <View style={{ gap: spacing.md }} testID="swipe-got-code">
+          <SectionHeader title="Got a code?" />
           <TextField
             label="Round code"
             value={code}
@@ -180,22 +179,20 @@ export default function StartRoundScreen() {
             onSubmitEditing={join}
             testID="swipe-join-code"
           />
-          <Button title="Join the round" variant="outline" icon="login" onPress={join} testID="swipe-join" />
+          <Button title="Join the round" variant="secondary" icon="login" onPress={join} testID="swipe-join" />
         </View>
-      </Card>
 
-      {recent.rounds.length ? (
-        <Card>
+        {recent.rounds.length ? (
           <View style={{ gap: spacing.sm }} testID="swipe-recent">
-            <AppText variant="heading">Your rounds today</AppText>
+            <SectionHeader title="Your rounds today" />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
               {recent.rounds.map((r) => (
                 <Chip key={r.code} label={formatRoundCode(r.code)} icon="style" href={`/swipe/${r.code}`} onPress={() => router.push({ pathname: "/swipe/[code]", params: { code: r.code } })} />
               ))}
             </View>
           </View>
-        </Card>
-      ) : null}
+        ) : null}
+      </View>
     </ScrollScreen>
   );
 }

@@ -3,7 +3,8 @@ import { ActivityIndicator, Platform, Share, StyleSheet, View } from "react-nati
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { Card } from "@/src/components/ui/Layout";
+import { InPersonOptions, InPersonPanel, type InPersonOpen } from "@/src/components/social/InPerson";
+import { Card, SectionHeader } from "@/src/components/ui/Layout";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { signInProviders } from "@/src/config/env";
@@ -60,13 +61,14 @@ export function findFriendsError(error: unknown, fallback?: string): string {
 const CANCELLED = new Set(["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"]);
 
 /**
- * Friends → Friends: find people you already know. Asks once whether you'd
- * like to be findable yourself ("Let friends find me"), then offers an invite
- * link, your contacts (the Android app; Chrome on Android picks contacts),
+ * Friends → Friends: the Add friends card. Asks once whether you'd like to be
+ * findable yourself ("Let friends find me"), then the search (its `children`)
+ * and one row of Quiet options: an invite link, My QR code and People nearby
+ * (InPerson), your contacts (the Android app; Chrome on Android picks contacts),
  * the people you follow on GitHub (web, when GitHub sign-in is on) and email
  * addresses typed in. See src/data/findFriends.ts.
  */
-export function FindFriends() {
+export function FindFriends({ children }: { children?: React.ReactNode }) {
   const { user, userDoc, setFindable, githubToken } = useAuth();
   const { toast, confirm } = useFeedback();
   const { colors } = useTheme();
@@ -77,6 +79,7 @@ export function FindFriends() {
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [emailsOpen, setEmailsOpen] = useState(false);
+  const [inPerson, setInPerson] = useState<InPersonOpen>(null);
   const [emails, setEmails] = useState("");
   const [emailsError, setEmailsError] = useState<string | null>(null);
   // Whether the published database rules include finding friends, checked
@@ -95,7 +98,7 @@ export function FindFriends() {
       cancelled = true;
     };
   }, [uid, undecided]);
-  if (!user || !userDoc) return null;
+  if (!user || !userDoc) return <Card testID="find-friends">{children}</Card>;
   const unavailable = undecided && ready === false;
 
   const contacts = contactsSupport();
@@ -201,55 +204,34 @@ export function FindFriends() {
   return (
     <Card testID="find-friends">
       <View style={{ gap: spacing.md }}>
-        <View style={{ gap: 4 }}>
-          <AppText variant="title" accessibilityRole="header">
-            Find friends you know
-          </AppText>
-          <AppText variant="muted">See who&apos;s already here, or invite them to find films to watch together.</AppText>
-        </View>
+        <SectionHeader title="Add friends" />
 
         {undecided && ready ? (
-          <View style={[styles.prompt, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]} testID="findable-prompt">
+          <View style={styles.prompt} testID="findable-prompt">
             <AppText variant="subtitle">Let friends find you?</AppText>
             <AppText variant="muted">
               {FINDABLE_BY} could find your profile here. You can change this any time in your profile&apos;s privacy settings.
             </AppText>
             <View style={styles.buttons}>
-              <Button title="Let friends find me" size="sm" loading={busy === "findable"} disabled={busy !== null} onPress={() => chooseFindable(true)} testID="findable-yes" />
-              <Button title="Not now" size="sm" variant="outline" disabled={busy !== null} onPress={() => chooseFindable(false)} testID="findable-no" />
+              <Button title="Let friends find me" loading={busy === "findable"} disabled={busy !== null} onPress={() => chooseFindable(true)} testID="findable-yes" />
+              <Button title="Not now" variant="secondary" disabled={busy !== null} onPress={() => chooseFindable(false)} testID="findable-no" />
             </View>
           </View>
         ) : null}
 
+        {children}
+
         <View style={styles.buttons}>
-          {origin ? <Button title="Invite friends" icon="share" variant="secondary" onPress={invite} disabled={busy !== null} testID="invite-friends" /> : null}
-          {contacts !== "none" && !unavailable ? (
-            <Button
-              title="From your contacts"
-              icon="contacts"
-              variant="secondary"
-              loading={busy === "contacts"}
-              disabled={busy !== null}
-              onPress={fromContacts}
-              testID="find-from-contacts"
-            />
-          ) : null}
+          {origin ? <Button title="Invite link" icon="share" variant="quiet" onPress={invite} disabled={busy !== null} testID="invite-friends" /> : null}
+          <InPersonOptions open={inPerson} onToggle={(next) => setInPerson((current) => (current === next ? null : next))} disabled={busy !== null} />
           {github && !unavailable ? (
-            <Button
-              title="People you follow on GitHub"
-              icon="code"
-              variant="secondary"
-              loading={busy === "github"}
-              disabled={busy !== null}
-              onPress={fromGithub}
-              testID="find-from-github"
-            />
+            <Button title="GitHub" icon="code" variant="quiet" loading={busy === "github"} disabled={busy !== null} onPress={fromGithub} accessibilityLabel="People you follow on GitHub" testID="find-from-github" />
           ) : null}
           {!unavailable ? (
             <Button
-              title="By email address"
+              title="Email or contacts"
               icon="alternate-email"
-              variant="ghost"
+              variant="quiet"
               disabled={busy !== null}
               onPress={() => setEmailsOpen((open) => !open)}
               accessibilityState={{ expanded: emailsOpen }}
@@ -262,9 +244,9 @@ export function FindFriends() {
           <AppText variant="caption" testID="find-friends-unavailable">
             Looking up friends you know isn&apos;t available yet.{origin ? " You can still invite them with a link." : ""}
           </AppText>
-        ) : contacts === "picker" ? (
-          <AppText variant="caption">You choose which contacts to check. Only one-way codes of their email addresses leave your phone.</AppText>
         ) : null}
+
+        <InPersonPanel open={inPerson} onClose={() => setInPerson(null)} />
 
         {link ? (
           <View style={{ gap: 4 }}>
@@ -291,7 +273,13 @@ export function FindFriends() {
               onSubmitEditing={fromEmails}
               testID="find-emails"
             />
-            <Button title="Look up" size="sm" loading={busy === "email"} disabled={busy !== null} onPress={fromEmails} style={{ alignSelf: "flex-start" }} testID="find-emails-submit" />
+            <View style={styles.buttons}>
+              <Button title="Look up" variant="secondary" loading={busy === "email"} disabled={busy !== null} onPress={fromEmails} testID="find-emails-submit" />
+              {contacts !== "none" ? (
+                <Button title="From your contacts" icon="contacts" variant="secondary" loading={busy === "contacts"} disabled={busy !== null} onPress={fromContacts} testID="find-from-contacts" />
+              ) : null}
+            </View>
+            {contacts === "picker" ? <AppText variant="caption">You choose which contacts to check. Only one-way codes of their email addresses leave your phone.</AppText> : null}
           </View>
         ) : null}
 
@@ -322,7 +310,7 @@ export function FindFriends() {
 }
 
 const styles = StyleSheet.create({
-  prompt: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  prompt: { gap: spacing.sm },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   link: { padding: spacing.sm, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
 });

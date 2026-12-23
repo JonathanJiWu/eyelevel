@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import { closeUserMenu, expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, openUserMenu, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 
@@ -191,7 +191,8 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
   await expect(profile.getByRole("button", { name: "Friends" })).toBeVisible();
 
   await test.step("bob reports carol, with a note", async () => {
-    await profile.getByTestId("user-report").click();
+    await openUserMenu(bob.page);
+    await bob.page.getByTestId("user-report").click();
     const sheet = bob.page.getByTestId("report-sheet");
     await expect(sheet).toContainText(`Report ${carol.user.displayName}`);
     await sheet.getByTestId("report-reason-other").click();
@@ -201,30 +202,37 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
   });
 
   await test.step("bob blocks carol, after a confirmation that says what happens", async () => {
-    await profile.getByTestId("user-block").click();
+    await openUserMenu(bob.page);
+    await bob.page.getByTestId("user-block").click();
     const dialog = bob.page.getByTestId("confirm-dialog");
     await expect(dialog).toContainText(`Block ${carol.user.displayName}?`);
     await expect(dialog).toContainText("You'll stop being friends");
     await expect(dialog).toContainText("They aren't told.");
     await bob.page.getByTestId("confirm-dialog-confirm").click();
     await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
-    await expect(profile.getByTestId("user-unblock")).toBeVisible();
-    await expect(profile.getByTestId("user-block")).toHaveCount(0);
+    await openUserMenu(bob.page);
+    await expect(bob.page.getByTestId("user-unblock")).toBeVisible();
+    await expect(bob.page.getByTestId("user-block")).toHaveCount(0);
+    await closeUserMenu(bob.page);
     await expect(profile.getByRole("button", { name: "Friends" })).toHaveCount(0);
     await expect(profile.getByTestId("not-friends-notice")).toBeVisible();
   });
 
   await test.step("unblocking brings back Block, without making them friends again", async () => {
-    await profile.getByTestId("user-unblock").click();
+    await openUserMenu(bob.page);
+    await bob.page.getByTestId("user-unblock").click();
     await expect(toast(bob.page)).toContainText(`Unblocked ${carol.user.displayName}`);
-    await expect(profile.getByTestId("user-block")).toBeVisible();
-    await expect(profile.getByTestId("user-unblock")).toHaveCount(0);
+    await openUserMenu(bob.page);
+    await expect(bob.page.getByTestId("user-block")).toBeVisible();
+    await expect(bob.page.getByTestId("user-unblock")).toHaveCount(0);
+    await closeUserMenu(bob.page);
     await expect(profile.getByRole("button", { name: "Add friend" })).toBeVisible();
     await expect(profile.getByTestId("not-friends-notice")).toBeVisible();
   });
 
   await test.step("Profile lists blocked people, and Unblock empties the list", async () => {
-    await profile.getByTestId("user-block").click();
+    await openUserMenu(bob.page);
+    await bob.page.getByTestId("user-block").click();
     await bob.page.getByTestId("confirm-dialog-confirm").click();
     await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
     await bob.page.goto("/profile");
@@ -241,8 +249,9 @@ test("safety: report and block someone from their profile; unblocking doesn't ma
     await bob.page.getByTestId("profile-stat-friends").click();
     await bob.page.getByTestId("people-search").fill(carol.user.username);
     await bob.page.getByTestId("people-results").getByTestId(`user-row-${carol.user.username}`).getByRole("link").first().click();
-    const again = visible(bob.page.getByTestId("user-profile"));
-    await again.getByTestId("user-block").click();
+    await expect(visible(bob.page.getByTestId("user-profile"))).toBeVisible();
+    await openUserMenu(bob.page);
+    await bob.page.getByTestId("user-block").click();
     await bob.page.getByTestId("confirm-dialog-confirm").click();
     await expect(toast(bob.page)).toContainText(`Blocked ${carol.user.displayName}`);
     await bob.page.goBack();

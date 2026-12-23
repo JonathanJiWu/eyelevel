@@ -52,8 +52,12 @@ export async function swipeAll(page: Page, likes: number[], from = 1) {
   return titles;
 }
 
-/** Drags the top card sideways by `dx` (then by `back`, if given) and lets go. */
-export async function drag(page: Page, card: Locator, dx: number, back = 0) {
+/**
+ * Drags the top card sideways by `dx` (then by `back`, if given) and lets go.
+ * With `stillMs`, the finger rests that long (past the swipe code's 80 ms) before
+ * letting go, so every move has been delivered and the release speed is 0.
+ */
+export async function drag(page: Page, card: Locator, dx: number, back = 0, { stillMs = 0 }: { stillMs?: number } = {}) {
   const box = (await card.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -61,6 +65,7 @@ export async function drag(page: Page, card: Locator, dx: number, back = 0) {
   await page.mouse.down();
   await page.mouse.move(x + dx, y + 4, { steps: 8 });
   if (back) await page.mouse.move(x + dx + back, y + 4, { steps: 6 });
+  if (stillMs) await page.waitForTimeout(stillMs);
   await page.mouse.up();
 }
 

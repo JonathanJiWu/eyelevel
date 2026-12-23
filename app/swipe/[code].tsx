@@ -233,18 +233,15 @@ export default function RoundScreen() {
       <Centered>
         <Card testID="round-join">
           <View style={{ gap: spacing.md }}>
-            <AppText variant="eyebrow" color={colors.primary}>
-              Swipe together
-            </AppText>
             <AppText variant="display" accessibilityRole="header" testID="round-join-title">
               {round.hostName} wants to pick a film with you
             </AppText>
-            <AppText variant="muted">
-              Swipe through ten films: right if you&apos;d watch it, left if not. Whatever you all like is a match. From {round.pool}.
+            <AppText variant="muted" testID="round-join-line">
+              Ten films from {round.pool}: swipe right if you&apos;d watch it.
             </AppText>
             <PosterStrip films={round.films} />
             {identity.member ? (
-              <Button title={`Join as ${identity.member.name}`} size="lg" loading={joining} onPress={() => join()} testID="round-join-button" />
+              <Button title={`Join as ${identity.member.name}`} loading={joining} onPress={() => join()} testID="round-join-button" />
             ) : (
               <>
                 <TextField
@@ -258,7 +255,7 @@ export default function RoundScreen() {
                   onSubmitEditing={() => join()}
                   testID="round-join-name"
                 />
-                <Button title="Join and start swiping" size="lg" loading={joining} disabled={!identity.ready} onPress={() => join()} testID="round-join-button" />
+                <Button title="Join and start swiping" loading={joining} disabled={!identity.ready} onPress={() => join()} testID="round-join-button" />
                 <AppText variant="caption">No account needed. Have one? Sign in first to swipe as yourself and save your matches.</AppText>
               </>
             )}
@@ -267,8 +264,8 @@ export default function RoundScreen() {
                 <Notice tone="danger">{joinError.message}</Notice>
                 {joinError.signIn ? (
                   <View style={styles.row}>
-                    <Button title="Sign in" variant="outline" onPress={() => router.push({ pathname: "/login", params: { redirect: `/swipe/${code}` } })} />
-                    <Button title="Create account" variant="outline" onPress={() => router.push({ pathname: "/register", params: { redirect: `/swipe/${code}` } })} />
+                    <Button title="Sign in" variant="secondary" onPress={() => router.push({ pathname: "/login", params: { redirect: `/swipe/${code}` } })} />
+                    <Button title="Create account" variant="secondary" onPress={() => router.push({ pathname: "/register", params: { redirect: `/swipe/${code}` } })} />
                   </View>
                 ) : null}
               </View>
@@ -339,7 +336,7 @@ export default function RoundScreen() {
               <>
                 <RoundResults round={round} swipers={people} myId={myId} width={mainWidth} onTenMore={tenMore} tenMoreBusy={tenMoreBusy} onNewRound={() => router.push("/swipe")} />
                 {!round.next ? (
-                  <Button title="Change my last answer" icon="undo" variant="ghost" size="sm" onPress={undo} style={{ alignSelf: "center" }} testID="round-undo" />
+                  <Button title="Change my last answer" icon="undo" variant="quiet" onPress={undo} style={{ alignSelf: "center" }} testID="round-undo" />
                 ) : null}
               </>
             ) : (

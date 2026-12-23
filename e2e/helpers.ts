@@ -277,6 +277,21 @@ export async function askToDeleteList(page: Page) {
   await page.getByTestId("list-editor").getByTestId("delete-list").click();
 }
 
+/** On someone's profile: opens the More menu, whose items are Report and Block (or Unblock). */
+export async function openUserMenu(page: Page) {
+  await visible(page.getByTestId("user-more")).click();
+  await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
+}
+
+/** Closes the More menu with Escape (heard once the sheet has finished fading in, so pressed until it closes). */
+export async function closeUserMenu(page: Page) {
+  const menu = page.getByRole("dialog", { name: "More" });
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden({ timeout: 1000 });
+  }).toPass();
+}
+
 export type Provider = "google" | "github" | "facebook";
 
 /**

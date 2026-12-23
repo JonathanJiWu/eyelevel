@@ -60,6 +60,7 @@ export function TextLink({
   accessibilityLabel,
   testID,
   style,
+  hoverUnderline,
 }: {
   href: string;
   onPress: () => void;
@@ -67,6 +68,8 @@ export function TextLink({
   accessibilityLabel?: string;
   testID?: string;
   style?: StyleProp<TextStyle>;
+  /** Underlined only while hovered or focused (on the web; the page's styles do it), as names and titles in a feed are. */
+  hoverUnderline?: boolean;
 }) {
   const { colors } = useTheme();
   const web = Platform.OS === "web";
@@ -74,6 +77,7 @@ export function TextLink({
     <Text
       role="link"
       {...(web ? ({ href } as object) : null)}
+      {...(web && hoverUnderline ? ({ dataSet: { hoverUnderline: "" } } as object) : null)}
       accessibilityLabel={accessibilityLabel}
       testID={testID}
       onPress={(e) => {
@@ -83,7 +87,7 @@ export function TextLink({
         }
         onPress();
       }}
-      style={[{ textDecorationLine: "underline", textDecorationColor: colors.textMuted }, web ? ({ cursor: "pointer" } as TextStyle) : null, style]}
+      style={[{ textDecorationLine: hoverUnderline ? "none" : "underline", textDecorationColor: colors.textMuted }, web ? ({ cursor: "pointer" } as TextStyle) : null, style]}
     >
       {children}
     </Text>

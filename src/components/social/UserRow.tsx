@@ -10,10 +10,9 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useSocial, type Relationship } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { friendlyError } from "@/src/lib/errors";
-import { radius } from "@/src/theme/colors";
 
 /** Relationship-aware action buttons (add / cancel / accept / decline / remove). */
-export function RelationshipActions({ uid, name, compact }: { uid: string; name: string; compact?: boolean }) {
+export function RelationshipActions({ uid, name }: { uid: string; name: string }) {
   const social = useSocial();
   const { toast, confirm } = useFeedback();
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,7 +32,6 @@ export function RelationshipActions({ uid, name, compact }: { uid: string; name:
     }
   };
 
-  const size = compact ? "sm" : "md";
   switch (relation) {
     case "self":
       return null;
@@ -42,8 +40,7 @@ export function RelationshipActions({ uid, name, compact }: { uid: string; name:
         <Button
           title="Friends"
           icon="check"
-          variant="outline"
-          size={size}
+          variant="secondary"
           loading={busy === "remove"}
           testID={`remove-friend-${uid}`}
           onPress={async () => {
@@ -62,15 +59,13 @@ export function RelationshipActions({ uid, name, compact }: { uid: string; name:
         <View style={styles.actions}>
           <Button
             title="Accept"
-            size={size}
             loading={busy === "accept"}
             testID={`accept-${uid}`}
             onPress={() => run("accept", () => social.acceptRequest(uid), `You and ${name} are now friends`)}
           />
           <Button
             title="Decline"
-            variant="outline"
-            size={size}
+            variant="secondary"
             loading={busy === "decline"}
             testID={`decline-${uid}`}
             onPress={() => run("decline", () => social.declineRequest(uid), "Request declined")}
@@ -81,8 +76,7 @@ export function RelationshipActions({ uid, name, compact }: { uid: string; name:
       return (
         <Button
           title="Cancel request"
-          variant="outline"
-          size={size}
+          variant="secondary"
           loading={busy === "cancel"}
           testID={`cancel-${uid}`}
           onPress={() => run("cancel", () => social.cancelRequest(uid), "Request cancelled")}
@@ -93,7 +87,6 @@ export function RelationshipActions({ uid, name, compact }: { uid: string; name:
         <Button
           title="Add friend"
           icon="person-add"
-          size={size}
           loading={busy === "add"}
           testID={`add-friend-${uid}`}
           onPress={() =>
@@ -115,7 +108,7 @@ export function UserRow({ profile, subtitle, right }: { profile: Profile; subtit
   const { colors } = useTheme();
   const router = useRouter();
   return (
-    <View style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]} testID={`user-row-${profile.username}`}>
+    <View style={[styles.row, { borderBottomColor: colors.border }]} testID={`user-row-${profile.username}`}>
       <LinkPressable
         href={`/user/${encodeURIComponent(profile.uid)}`}
         accessibilityLabel={`${profile.displayName}, @${profile.username}`}
@@ -133,13 +126,14 @@ export function UserRow({ profile, subtitle, right }: { profile: Profile; subtit
           </AppText>
         </View>
       </LinkPressable>
-      {right ?? <RelationshipActions uid={profile.uid} name={profile.displayName} compact />}
+      {right ?? <RelationshipActions uid={profile.uid} name={profile.displayName} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, flexWrap: "wrap" },
+  // A person is a row, not a box: a hairline under it, so a list of them can sit in a card or on the page.
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, flexWrap: "wrap" },
   identity: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1, minWidth: 180 },
   actions: { flexDirection: "row", gap: 8 },
 });

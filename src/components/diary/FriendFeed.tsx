@@ -11,7 +11,7 @@ import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import { useSocial, type FriendInfo } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { FeedEvent } from "@/src/data/types";
-import { feedDay, mergeFeeds, timeAgo, type FeedItem } from "@/src/lib/feed";
+import { feedDay, groupListedRuns, mergeFeeds, timeAgo, type FeedItem, type FeedRow as FeedRowData } from "@/src/lib/feed";
 import { radius, spacing } from "@/src/theme/colors";
 import { entryHref, movieHref, userHref } from "./EntryViews";
 import { StarText } from "./Stars";
@@ -28,12 +28,13 @@ export function FriendFeed({ onFindFriends }: { onFindFriends: () => void }) {
 
   const now = useNow();
   const days = useMemo(() => {
-    const groups: { day: string; items: FeedItem[] }[] = [];
-    for (const item of items.slice(0, shown)) {
-      const day = feedDay(item.event.at, now);
+    const groups: { day: string; rows: FeedRowData[] }[] = [];
+    for (const row of groupListedRuns(items.slice(0, shown), now)) {
+      const at = row.kind === "listed" ? row.events[0].at : row.item.event.at;
+      const day = feedDay(at, now);
       const last = groups[groups.length - 1];
-      if (last && last.day === day) last.items.push(item);
-      else groups.push({ day, items: [item] });
+      if (last && last.day === day) last.rows.push(row);
+      else groups.push({ day, rows: [row] });
     }
     return groups;
   }, [items, shown, now]);
@@ -68,9 +69,13 @@ export function FriendFeed({ onFindFriends }: { onFindFriends: () => void }) {
           <AppText variant="eyebrow" style={{ marginBottom: 4 }}>
             {group.day}
           </AppText>
-          {group.items.map((item) => (
-            <FeedRow key={`${item.uid}/${item.event.id}`} item={item} friend={social.friend(item.uid)} />
-          ))}
+          {group.rows.map((row) =>
+            row.kind === "listed" ? (
+              <ListedRun key={`${row.uid}/${row.events[0].id}`} row={row} friend={social.friend(row.uid)} />
+            ) : (
+              <FeedRow key={`${row.item.uid}/${row.item.event.id}`} item={row.item} friend={social.friend(row.item.uid)} />
+            ),
+          )}
         </View>
       ))}
       {items.length > shown ? <Button title="Show more" variant="secondary" onPress={() => setShown((n) => n + PAGE)} testID="feed-more" style={{ alignSelf: "center" }} /> : null}
@@ -95,6 +100,51 @@ function verb(event: FeedEvent): string {
   }
 }
 
+/** A friend's run of adds to one list, as one item: "Sam added 3 films to Favourites", with the films' posters. */
+function ListedRun({ row, friend }: { row: Extract<FeedRowData, { kind: "listed" }>; friend: FriendInfo | undefined }) {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const { uid, listId, listName, events } = row;
+  const name = friend?.profile?.displayName ?? "A friend";
+  const listHref = `/shared/${encodeURIComponent(uid)}/${encodeURIComponent(listId)}`;
+  return (
+    <View style={[styles.row, { borderBottomColor: colors.border }]} testID="feed-listed-run">
+      <Avatar name={name} color={friend?.profile?.avatarColor} size={30} />
+      <View style={{ flex: 1, gap: spacing.sm, minWidth: 0 }}>
+        <AppText variant="muted" color={colors.text}>
+          <AppText variant="label">
+            <TextLink hoverUnderline href={userHref(uid)} onPress={() => router.push({ pathname: "/user/[uid]", params: { uid } })}>
+              {name}
+            </TextLink>
+          </AppText>
+          {` added ${events.length} films to `}
+          <AppText variant="label">
+            <TextLink hoverUnderline href={listHref} onPress={() => router.push({ pathname: "/shared/[uid]/[listId]", params: { uid, listId } })}>
+              {listName}
+            </TextLink>
+          </AppText>
+        </AppText>
+        <View style={styles.posters}>
+          {events.slice(0, 5).map((event) =>
+            event.movieId ? (
+              <LinkPressable
+                key={event.id}
+                href={movieHref(event.movieId)}
+                onPress={() => router.push({ pathname: "/movie/[id]", params: { id: String(event.movieId) } })}
+                style={{ width: 44 }}
+                accessibilityLabel={event.title ?? "a film"}
+              >
+                <Poster path={event.posterPath} title={event.title ?? "a film"} size="w92" />
+              </LinkPressable>
+            ) : null,
+          )}
+        </View>
+        <AppText variant="caption">{timeAgo(events[0].at)}</AppText>
+      </View>
+    </View>
+  );
+}
+
 function FeedRow({ item, friend }: { item: FeedItem; friend: FriendInfo | undefined }) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -112,7 +162,7 @@ function FeedRow({ item, friend }: { item: FeedItem; friend: FriendInfo | undefi
       <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
         <AppText variant="muted" color={colors.text}>
           <AppText variant="label">
-            <TextLink href={userHref(uid)} onPress={openUser}>
+            <TextLink hoverUnderline href={userHref(uid)} onPress={openUser}>
               {name}
             </TextLink>
           </AppText>{" "}
@@ -121,7 +171,7 @@ function FeedRow({ item, friend }: { item: FeedItem; friend: FriendInfo | undefi
             `${event.count ?? 0} film${event.count === 1 ? "" : "s"} from ${event.source === "imdb" ? "IMDb" : "Letterboxd"}`
           ) : (
             <AppText variant="label">
-              <TextLink href={entry ?? movieHref(event.movieId ?? 0)} onPress={entry ? openEntry : openFilm}>
+              <TextLink hoverUnderline href={entry ?? movieHref(event.movieId ?? 0)} onPress={entry ? openEntry : openFilm}>
                 {title}
               </TextLink>
             </AppText>
@@ -131,6 +181,7 @@ function FeedRow({ item, friend }: { item: FeedItem; friend: FriendInfo | undefi
               {" to "}
               <AppText variant="label">
                 <TextLink
+                  hoverUnderline
                   href={`/shared/${encodeURIComponent(uid)}/${encodeURIComponent(event.listId ?? "")}`}
                   onPress={() => router.push({ pathname: "/shared/[uid]/[listId]", params: { uid, listId: event.listId ?? "" } })}
                 >
@@ -175,5 +226,6 @@ function FeedRow({ item, friend }: { item: FeedItem; friend: FriendInfo | undefi
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm },
+  posters: { flexDirection: "row", gap: spacing.sm },
   marks: { flexDirection: "row", alignItems: "center", gap: 6 },
 });

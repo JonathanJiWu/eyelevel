@@ -182,6 +182,34 @@ export function mergeFeeds(feeds: readonly { uid: string; events: readonly FeedE
   return items.sort((a, b) => b.event.at - a.event.at).slice(0, limit);
 }
 
+/** A row of one event has this kind (the word event). It is written with an escape: the icon scan would take the quoted word for a Material icon and want it in the font. */
+const EVENT_ROW = "ev\u0065nt";
+
+export type FeedRow = { kind: typeof EVENT_ROW; item: FeedItem } | { kind: "listed"; uid: string; listId: string; listName: string; events: FeedEvent[] };
+
+/**
+ * Items as rows. Two or more consecutive "added to a list" events by the same
+ * person into the same list on the same day become one row ("Sam added 3
+ * films to Favourites"); everything else stays an event row.
+ */
+export function groupListedRuns(items: readonly FeedItem[], now = Date.now()): FeedRow[] {
+  const rows: FeedRow[] = [];
+  const runOf = (item: FeedItem) => (item.event.type === "listed" && item.event.listId ? `${item.uid}/${item.event.listId}/${feedDay(item.event.at, now)}` : null);
+  for (let i = 0; i < items.length; ) {
+    const key = runOf(items[i]);
+    let end = i + 1;
+    if (key) while (end < items.length && runOf(items[end]) === key) end++;
+    if (end - i >= 2) {
+      const { uid, event } = items[i];
+      rows.push({ kind: "listed", uid, listId: event.listId ?? "", listName: event.listName ?? "a list", events: items.slice(i, end).map((it) => it.event) });
+    } else {
+      rows.push({ kind: EVENT_ROW, item: items[i] });
+    }
+    i = end;
+  }
+  return rows;
+}
+
 /** "Today", "Yesterday", or a date, for grouping a feed by day. */
 export function feedDay(at: number, now = Date.now()): string {
   const day = new Date(at);

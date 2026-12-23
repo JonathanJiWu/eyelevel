@@ -59,6 +59,7 @@ html, body { background-color: #0E0D0B; color: #E6DED0; }
   html, body { background-color: #F2ECE1; color: #2A2621; }
 }
 * { -webkit-tap-highlight-color: transparent; }
+a[data-hover-underline]:hover, a[data-hover-underline]:focus-visible { text-decoration-line: underline !important; }
 ::selection { background: rgba(227,165,60,0.35); }
 html { scrollbar-color: rgba(140,128,112,0.45) transparent; }
 body::after {

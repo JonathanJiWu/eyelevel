@@ -5,7 +5,7 @@
  * emulator's anonymous sign-in).
  */
 import type { Page } from "@playwright/test";
-import { expect, FIRESTORE_EMULATOR, newPage, newUserPage, PROJECT, test, trackErrors, visible } from "./helpers";
+import { expect, expectFits, FIRESTORE_EMULATOR, newPage, newUserPage, PROJECT, test, trackErrors, visible } from "./helpers";
 import { drag, escapeRegExp, joinAsGuest, newPhonePage, onScreen, readQrCode, startRound, swipeAll } from "./swipe-helpers";
 
 /**
@@ -71,6 +71,8 @@ test("two people, one round: the same ten films on their own phones, and the fil
     await expect(matches).toContainText(anaTitles[2]);
   }
   await expect(ana.page.getByTestId("round-results-status")).toHaveText("Everyone's done.");
+  // The heading is first: nothing sits over it ("It's a match").
+  await expect(ana.page.getByTestId("round-results")).not.toContainText("It's a match");
   // Can't decide: it picks one of the two.
   await ana.page.getByTestId("round-pick").click();
   await expect(ana.page.getByTestId("round-picked")).toContainText(new RegExp(`${escapeRegExp(anaTitles[1])}|${escapeRegExp(anaTitles[2])}`));
@@ -79,6 +81,85 @@ test("two people, one round: the same ten films on their own phones, and the fil
   expect(benErrors).toEqual([]);
   await ana.context.close();
   await ben.context.close();
+});
+
+/** What boxes the element: its own and its ancestors' edges and fills, up to `within`. */
+async function boxesAround(page: Page, testID: string, within: string) {
+  return page.getByTestId(testID).evaluate((el, stop) => {
+    const out: string[] = [];
+    for (let node: HTMLElement | null = el as HTMLElement; node && node.getAttribute("data-testid") !== stop; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.borderTopWidth !== "0px" || style.backgroundColor !== "rgba(0, 0, 0, 0)") out.push(`${node.getAttribute("data-testid") ?? node.tagName}: ${style.borderTopWidth} ${style.backgroundColor}`);
+    }
+    return out;
+  }, within);
+}
+
+test("Swipe together's setup: title and one line, no eyebrow, five sources and More…, no boxes; Got a code? and Your rounds today are sections", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await newPage(browser);
+  const errors = trackErrors(page);
+  await startRound(page, "Ana");
+  await page.goto("/swipe");
+  const start = page.getByTestId("swipe-start");
+  await expect(start.getByRole("heading", { name: "Swipe together", exact: true })).toBeVisible();
+  // The title is the only "Swipe together": no eyebrow over it, and no second heading line.
+  await expect(start.getByText("Swipe together", { exact: true })).toHaveCount(1);
+  await expect(start.getByTestId("swipe-start-line")).toBeVisible();
+
+  // Five sources, then More…; a chosen one past the fifth stays shown.
+  const sources = page.getByTestId("swipe-sources").locator('[data-testid^="swipe-source-"]');
+  await expect(sources).toHaveCount(5);
+  const more = page.getByTestId("swipe-sources-more");
+  await expect(more).toHaveText("More…");
+  await more.click();
+  await expect.poll(() => sources.count()).toBeGreaterThan(6);
+  const later = sources.nth(7);
+  const label = (await later.innerText()).trim();
+  await later.click();
+  await expect(later).toHaveAttribute("aria-checked", "true");
+  await more.click();
+  await expect(sources).toHaveCount(6);
+  await expect(page.getByTestId("swipe-sources").getByRole("checkbox", { name: label, checked: true })).toBeVisible();
+
+  // No boxes: the form, Got a code? and Your rounds today are sections.
+  for (const id of ["swipe-new", "swipe-got-code", "swipe-recent"]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+    expect(await boxesAround(page, id, "swipe-start"), `${id} is boxed`).toEqual([]);
+  }
+  await expect(start.getByRole("heading", { name: "Got a code?" })).toBeVisible();
+  await expect(start.getByRole("heading", { name: "Your rounds today" })).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expectFits(page);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("joining a round: no eyebrow, one line under the title; the join view and the results fit a 320 px phone", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const host = await newPage(browser);
+  const code = await startRound(host.page, "Ana");
+  const { context, page } = await newPage(browser);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/swipe/${code}`);
+  const join = page.getByTestId("round-join");
+  await expect(page.getByTestId("round-join-title")).toHaveText("Ana wants to pick a film with you");
+  await expect(join.getByText("Swipe together", { exact: true })).toHaveCount(0);
+  await expect(join.getByTestId("round-join-line")).toContainText("Ten films from");
+  await expectFits(page);
+  await page.getByTestId("round-join-name").fill("Ben");
+  await page.getByTestId("round-join-button").click();
+  await expect(page.getByTestId("swipe-card")).toBeVisible();
+  await swipeAll(page, [1]);
+  // Results: the heading leads, with no "It's a match" or "Results" over it; changing the last answer is a Quiet button.
+  const results = page.getByTestId("round-results");
+  await expect(results.getByTestId("round-results-heading")).toBeVisible();
+  await expect(results).not.toContainText(/It's a match|^Results$/m);
+  await expect(page.getByTestId("round-undo")).toContainText("Change my last answer");
+  await expectFits(page);
+  await context.close();
+  await host.context.close();
 });
 
 test("joining with the code from Discover, then swiping with a drag, the arrow keys and the arrows beside the card", async ({ browser }) => {
@@ -104,8 +185,8 @@ test("joining with the code from Discover, then swiping with a drag, the arrow k
   const card = page.getByTestId("swipe-card");
   const progress = page.getByTestId("swipe-progress");
   await expect(progress).toHaveText("1 of 10");
-  // Dragged out and back to the middle: still deciding.
-  await drag(page, card, 60, -50);
+  // Dragged out and back to the middle, and let go with the finger still: still deciding.
+  await drag(page, card, 60, -50, { stillMs: 200 });
   await page.waitForTimeout(400);
   await expect(progress).toHaveText("1 of 10");
   // Dragged well to the right: yes.

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { AppText } from "@/src/components/ui/AppText";
-import { ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { TextLink } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import { useLibrary } from "@/src/context/LibraryContext";
@@ -57,7 +57,7 @@ function SharedListContent() {
     <View style={{ gap: spacing.lg }} testID="shared-list">
       <Stack.Screen options={{ title: `${name}: ${list.n}` }} />
       <View style={{ gap: 4 }}>
-        <AppText variant="display">{list.n}</AppText>
+        <PageTitle>{list.n}</PageTitle>
         <AppText variant="muted">
           <TextLink href={`/user/${encodeURIComponent(friend.uid)}`} onPress={() => router.push({ pathname: "/user/[uid]", params: { uid: friend.uid } })} testID="shared-list-owner">
             {name}

@@ -84,6 +84,9 @@ test.describe("finding friends", () => {
       await openPeople(ann.page);
       const prompt = ann.page.getByTestId("findable-prompt");
       await expect(prompt).toContainText("Let friends find you?");
+      // At the top of the Add friends card, above the search.
+      expect((await prompt.boundingBox())!.y).toBeLessThan((await ann.page.getByTestId("people-search").boundingBox())!.y);
+      await expect(ann.page.getByTestId("find-friends").getByTestId("findable-prompt")).toBeVisible();
       await prompt.getByTestId("findable-no").click();
       await expect(toast(ann.page)).toContainText("You can change this in your profile's privacy settings");
       await expect(prompt).toHaveCount(0);
@@ -93,6 +96,9 @@ test.describe("finding friends", () => {
     });
 
     await test.step("contacts find the member who lets friends find her, not the one who doesn't", async () => {
+      // "Email or contacts" opens the email field and, where contacts work, the contacts button.
+      await ann.page.getByTestId("find-by-email").click();
+      await expect(ann.page.getByTestId("find-emails")).toBeVisible();
       await expect(ann.page.getByText("You choose which contacts to check.")).toBeVisible();
       await ann.page.getByTestId("find-from-contacts").click();
       const results = ann.page.getByTestId("find-results");
@@ -107,7 +113,6 @@ test.describe("finding friends", () => {
     });
 
     await test.step("so do email addresses typed in", async () => {
-      await ann.page.getByTestId("find-by-email").click();
       await ann.page.getByTestId("find-emails-submit").click();
       await expect(ann.page.getByText("Enter someone's email address.")).toBeVisible();
       await ann.page.getByTestId("find-emails").fill(`${cal.email}, ${bea.email}`);

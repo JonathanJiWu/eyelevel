@@ -33,7 +33,6 @@ interface Props {
 }
 
 export function RoundResults({ round, swipers, myId, width, onTenMore, tenMoreBusy, onNewRound }: Props) {
-  const { colors } = useTheme();
   const result = useMemo(() => roundResult(round.films, swipers), [round.films, swipers]);
   const [picked, setPicked] = useState<RoundFilm | null>(null);
   const filmIds = round.films.map((f) => f.id);
@@ -64,9 +63,6 @@ export function RoundResults({ round, swipers, myId, width, onTenMore, tenMoreBu
   return (
     <View style={{ gap: spacing.lg }} testID="round-results">
       <View style={{ gap: 4 }}>
-        <LiveText variant="eyebrow" color={colors.primary}>
-          {matches.length ? "It's a match" : "Results"}
-        </LiveText>
         <LiveText variant="title" accessibilityRole="header" testID="round-results-heading">
           {heading}
         </LiveText>
@@ -79,7 +75,7 @@ export function RoundResults({ round, swipers, myId, width, onTenMore, tenMoreBu
         <>
           {matches.length > 1 || picked ? (
             <View style={styles.row}>
-              <Button title={picked ? "Pick again" : "Pick one for us"} icon="casino" onPress={() => setPicked(pickOne(matches.filter((f) => f.id !== picked?.id)) ?? picked)} testID="round-pick" />
+              <Button title={picked ? "Pick again" : "Pick one for us"} icon="casino" variant="main" onPress={() => setPicked(pickOne(matches.filter((f) => f.id !== picked?.id)) ?? picked)} testID="round-pick" />
             </View>
           ) : null}
           {picked ? <Pick film={picked} /> : null}
@@ -95,8 +91,8 @@ export function RoundResults({ round, swipers, myId, width, onTenMore, tenMoreBu
       ) : null}
 
       <View style={styles.row}>
-        <Button title={round.next ? "Go to the next ten" : "Ten more films"} icon="style" variant={matches.length ? "outline" : "primary"} loading={tenMoreBusy} onPress={onTenMore} testID="round-ten-more" />
-        <Button title="New round" icon="refresh" variant="ghost" onPress={onNewRound} testID="round-new" />
+        <Button title={round.next ? "Go to the next ten" : "Ten more films"} icon="style" variant={matches.length > 1 || picked ? "secondary" : "main"} loading={tenMoreBusy} onPress={onTenMore} testID="round-ten-more" />
+        <Button title="New round" icon="refresh" variant="quiet" onPress={onNewRound} testID="round-new" />
       </View>
     </View>
   );
@@ -118,7 +114,7 @@ function Pick({ film }: { film: RoundFilm }) {
         </AppText>
         <AppText variant="caption">{[film.year, formatRuntime(film.runtime)].filter(Boolean).join(" · ")}</AppText>
         <View style={styles.row}>
-          <Button title="Open film" size="sm" icon="movie" onPress={() => router.push({ pathname: "/movie/[id]", params: { id: String(film.id) } })} testID="round-picked-open" />
+          <Button title="Open film" variant="secondary" icon="movie" onPress={() => router.push({ pathname: "/movie/[id]", params: { id: String(film.id) } })} testID="round-picked-open" />
         </View>
       </View>
     </View>
@@ -172,8 +168,7 @@ function FilmGrid({ films, tile, notes, testID }: { films: RoundFilm[]; tile: nu
               <Button
                 title={saved ? "Saved" : "Save"}
                 accessibilityLabel={saved ? `${film.title} is in your lists` : `Add ${film.title} to your watchlist`}
-                size="sm"
-                variant={saved ? "ghost" : "outline"}
+                variant={saved ? "quiet" : "secondary"}
                 icon={saved ? "bookmark-added" : "bookmark-add"}
                 disabled={saved}
                 loading={savingId === film.id}

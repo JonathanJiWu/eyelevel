@@ -9,6 +9,7 @@ import {
   lookupAccount,
   newPage,
   newUserPage,
+  openUserMenu,
   PROJECT,
   register,
   signIn,
@@ -601,6 +602,7 @@ test("a person Alex has blocked sees This link isn't available", async ({ browse
 
   const { localId } = await lookupAccount(sam.user.email);
   await alex.page.goto(`/user/${localId}`);
+  await openUserMenu(alex.page);
   await alex.page.getByTestId("user-block").click();
   await alex.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(alex.page)).toContainText(`Blocked ${sam.user.displayName}`);
@@ -620,6 +622,7 @@ test("Alex blocks Sam after Sam opened the link: Start is refused, and the page 
 
   const { localId } = await lookupAccount(sam.user.email);
   await alex.page.goto(`/user/${localId}`);
+  await openUserMenu(alex.page);
   await alex.page.getByTestId("user-block").click();
   await alex.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(alex.page)).toContainText(`Blocked ${sam.user.displayName}`);
@@ -640,6 +643,7 @@ test("Alex blocks Sam part-way through: Sam's next decision shows This link isn'
 
   const { localId } = await lookupAccount(sam.user.email);
   await alex.page.goto(`/user/${localId}`);
+  await openUserMenu(alex.page);
   await alex.page.getByTestId("user-block").click();
   await alex.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(alex.page)).toContainText(`Blocked ${sam.user.displayName}`);

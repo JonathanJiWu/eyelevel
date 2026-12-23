@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { expect, newUserPage, test, toast, trackErrors, type TestUser } from "./helpers";
+import { addToLists, createList, expect, newUserPage, test, toast, trackErrors, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -31,6 +31,34 @@ async function openLog(page: Page, movieId: number) {
 }
 
 const csv = (...lines: string[]) => lines.join("\n") + "\n";
+
+test("a friend's run of adds to one list reads 'Sam added 3 films to Favourites'; names are underlined only on hover and focus", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const alice = await newUserPage(browser, "alice");
+  const bob = await newUserPage(browser, "bob");
+  await befriend(alice, bob);
+  await createList(bob.page, "Favourites", "friends");
+  for (const id of [INCEPTION, INTERSTELLAR, MATRIX]) await addToLists(bob.page, id, ["Favourites"]);
+
+  await alice.page.goto("/friends?view=activity");
+  const run = alice.page.getByTestId("friend-feed").getByTestId("feed-listed-run");
+  await expect(run).toContainText(`${bob.user.displayName} added 3 films to Favourites`);
+  await expect(alice.page.getByTestId("friend-feed").locator('[data-testid^="feed-listed-"]')).toHaveCount(1);
+  await expect(run.getByRole("link", { name: "Favourites" })).toHaveAttribute("href", /\/shared\//);
+
+  const name = run.getByRole("link", { name: bob.user.displayName });
+  const underline = () => name.evaluate((el) => getComputedStyle(el).textDecorationLine);
+  expect(await underline()).toBe("none");
+  await name.hover();
+  await expect.poll(underline).toBe("underline");
+  await alice.page.mouse.move(0, 0);
+  await expect.poll(underline).toBe("none");
+  await name.focus();
+  await alice.page.keyboard.press("Tab");
+  await alice.page.keyboard.press("Shift+Tab");
+  await expect.poll(underline).toBe("underline");
+  await Promise.all([alice.context.close(), bob.context.close()]);
+});
 
 test("diary: log a viewing with a date, half stars, a heart and a review; edit and delete it", async ({ browser }) => {
   test.setTimeout(150_000);

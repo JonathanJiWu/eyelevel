@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addToLists, createList, expect, newUserPage, test, toast, type TestUser, visible } from "./helpers";
+import { addToLists, closeUserMenu, createList, expect, expectFits, newUserPage, openUserMenu, test, toast, type TestUser, visible } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -164,4 +164,163 @@ test("friends: requests, shared lists, privacy boundaries and watchlist comparis
   await expect(bob.page.getByTestId("friends-list")).not.toContainText(alice.user.displayName);
 
   await Promise.all([alice.context.close(), bob.context.close(), carol.context.close()]);
+});
+
+type Person = Awaited<ReturnType<typeof newUserPage>>;
+
+/** `a` sends `b` a friend request and `b` accepts it. */
+async function befriend(a: Person, b: Person) {
+  await findPerson(a.page, b.user).then((row) => row.getByRole("button", { name: "Add friend" }).click());
+  await b.page.goto("/friends?view=people");
+  await b.page.getByTestId("incoming-requests").getByTestId(`user-row-${a.user.username}`).getByRole("button", { name: "Accept" }).click();
+  await expect(b.page.getByTestId("friends-list")).toContainText(a.user.displayName);
+}
+
+/** A section has no box: no edge and no fill on it, or on anything it sits in up to `within`. */
+async function expectNoBox(page: Page, testID: string, within: string) {
+  const boxes = await page.getByTestId(testID).evaluate((el, stop) => {
+    const out: string[] = [];
+    for (let node: HTMLElement | null = el as HTMLElement; node && node.getAttribute("data-testid") !== stop; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.borderTopWidth !== "0px" || style.backgroundColor !== "rgba(0, 0, 0, 0)") out.push(`${node.getAttribute("data-testid") ?? node.tagName}: ${style.borderTopWidth} ${style.backgroundColor}`);
+    }
+    return out;
+  }, within);
+  expect(boxes, `${testID} is boxed`).toEqual([]);
+}
+
+/** Where the element's top is on the page. */
+const top = async (page: Page, testID: string) => (await visible(page.getByTestId(testID)).boundingBox())!.y;
+
+test("the people view starts with Friend requests, then Friends, then one Add friends card, then Sent requests; No friends yet is a title only", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const alice = await newUserPage(browser, "alice");
+  const bob = await newUserPage(browser, "bob");
+  const carol = await newUserPage(browser, "carol");
+  const dan = await newUserPage(browser, "dan");
+
+  // Nobody yet: the empty state is its title, and the Add friends card is there to act on.
+  await alice.page.goto("/friends?view=people");
+  const empty = alice.page.getByTestId("friends-list");
+  await expect(empty).toContainText("No friends yet");
+  await expect(empty).not.toContainText("Search for people above");
+  await expect(empty).not.toContainText("Then find the films you both want to watch");
+  await expect(alice.page.getByTestId("find-friends")).toBeVisible();
+  // Find people, Add friends in person and Find friends you know are one card: Add friends.
+  const card = alice.page.getByTestId("find-friends");
+  await expect(card.getByRole("heading", { name: "Add friends" })).toBeVisible();
+  for (const id of ["people-search", "invite-friends", "my-code", "nearby-open", "find-by-email", "in-person"]) await expect(card.getByTestId(id)).toBeVisible();
+  await expect(alice.page.getByRole("heading", { name: /Find people|Add friends in person|Find friends you know/ })).toHaveCount(0);
+  await expect(card.getByTestId("find-by-email")).toContainText("Email or contacts");
+
+  await befriend(alice, bob);
+  await findPerson(carol.page, alice.user).then((row) => row.getByRole("button", { name: "Add friend" }).click());
+  await findPerson(alice.page, dan.user).then((row) => row.getByRole("button", { name: "Add friend" }).click());
+  await expect(toast(alice.page)).toContainText(`Friend request sent to ${dan.user.displayName}`);
+
+  await alice.page.goto("/friends?view=people");
+  for (const id of ["incoming-requests", "friends-list", "find-friends", "outgoing-requests"]) await expect(alice.page.getByTestId(id)).toBeVisible();
+  const order = [await top(alice.page, "incoming-requests"), await top(alice.page, "friends-list"), await top(alice.page, "find-friends"), await top(alice.page, "outgoing-requests")];
+  expect(order, "Friend requests, Friends, Add friends, Sent requests").toEqual([...order].sort((a, b) => a - b));
+  await Promise.all([alice, bob, carol, dan].map((p) => p.context.close()));
+});
+
+test("the view tabs scroll sideways on a 320 px phone instead of wrapping, and Friends, in all three views, fits", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const alice = await newUserPage(browser, "tabs");
+  const { page } = alice;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/friends?view=people");
+  const tabs = page.getByTestId("friends-views").getByRole("tab");
+  await expect(tabs).toHaveCount(3);
+  const centres = await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2));
+  for (const y of centres) expect(Math.abs(y - centres[0]), "one line").toBeLessThan(2);
+  expect(await page.getByTestId("friends-views").evaluate((el) => (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth)).toBe(true);
+  for (const view of ["people", "activity", "incoming"]) {
+    await page.goto(`/friends?view=${view}`);
+    await expect(page.getByTestId("friends-views")).toBeVisible();
+    await expectFits(page);
+  }
+  await alice.context.close();
+});
+
+test("on desktop Friends is a 760 px column", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const alice = await newUserPage(browser, "wide");
+  const { page } = alice;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  for (const view of ["people", "activity", "incoming"]) {
+    await page.goto(`/friends?view=${view}`);
+    const tabs = (await page.getByTestId("friends-views").boundingBox())!;
+    expect(tabs.width, view).toBeLessThanOrEqual(760.5);
+    expect(tabs.width, view).toBeGreaterThan(600);
+  }
+  await page.goto("/friends?view=people");
+  const box = (await page.getByTestId("find-friends").boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(760.5);
+  await alice.context.close();
+});
+
+test("on a profile Report and Block are in More; 'You and Sam', the diary and shared lists are sections without boxes; it fits 320 px", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const alice = await newUserPage(browser, "pro");
+  const sam = await newUserPage(browser, "sam");
+  await addToLists(sam.page, INCEPTION, ["Watchlist"]);
+  await sam.page.goto(`/movie/${INCEPTION}`);
+  await sam.page.getByTestId("log-film").click();
+  await sam.page.getByTestId("log-save").click();
+  await expect(toast(sam.page)).toContainText("Logged");
+  await addToLists(alice.page, INCEPTION, ["Watchlist"]);
+  await befriend(alice, sam);
+
+  await alice.page.goto("/friends?view=people");
+  await alice.page.getByTestId("friends-list").getByRole("link", { name: new RegExp(sam.user.displayName) }).click();
+  const profile = visible(alice.page.getByTestId("user-profile"));
+  await expect(profile).toContainText(sam.user.displayName);
+  // Report and Block are not on the page; More holds them.
+  await expect(alice.page.getByTestId("user-report")).toHaveCount(0);
+  await expect(alice.page.getByTestId("user-block")).toHaveCount(0);
+  await expect(profile.getByTestId("user-more")).toHaveText("More");
+  await openUserMenu(alice.page);
+  await expect(alice.page.getByTestId("user-report")).toBeVisible();
+  await expect(alice.page.getByTestId("user-block")).toBeVisible();
+  await closeUserMenu(alice.page);
+
+  // "You and Sam", the diary and the shared lists are sections, not boxes.
+  await expect(visible(alice.page.getByTestId("taste-match"))).toBeVisible();
+  await expect(visible(alice.page.getByTestId("friend-diary"))).toBeVisible();
+  await expect(visible(alice.page.getByTestId("shared-lists"))).toBeVisible();
+  for (const id of ["taste-match", "friend-diary", "shared-lists"]) await expectNoBox(alice.page, id, "user-profile");
+
+  await alice.page.setViewportSize({ width: 320, height: 700 });
+  await expectFits(alice.page);
+  await alice.page.getByTestId("shared-list-Watchlist").click();
+  await expect(alice.page.getByTestId("shared-list")).toContainText("Inception");
+  await expectFits(alice.page);
+  await Promise.all([alice.context.close(), sam.context.close()]);
+});
+
+test("More on a profile works by keyboard and screen reader: Enter opens a dialog of menu items, Escape closes it and returns focus", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const alice = await newUserPage(browser, "kbd");
+  const sam = await newUserPage(browser, "sam");
+  await befriend(alice, sam);
+  await alice.page.goto("/friends?view=people");
+  await alice.page.getByTestId("friends-list").getByRole("link", { name: new RegExp(sam.user.displayName) }).click();
+  const trigger = visible(alice.page.getByTestId("user-more"));
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.focus();
+  await alice.page.keyboard.press("Enter");
+  const menu = alice.page.getByRole("dialog", { name: "More" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Report" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Block" })).toBeVisible();
+  await expect.poll(() => alice.page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'))).toBe(true);
+  await expect(async () => {
+    await alice.page.keyboard.press("Escape");
+    await expect(menu).toBeHidden({ timeout: 1000 });
+  }).toPass();
+  await expect(trigger).toBeFocused();
+  await Promise.all([alice.context.close(), sam.context.close()]);
 });

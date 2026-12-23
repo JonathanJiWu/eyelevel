@@ -5,12 +5,11 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { FriendFeed } from "@/src/components/diary/FriendFeed";
 import { Incoming } from "@/src/components/diary/Incoming";
 import { FindFriends } from "@/src/components/social/FindFriends";
-import { InPerson } from "@/src/components/social/InPerson";
 import { UserRow } from "@/src/components/social/UserRow";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Segmented } from "@/src/components/ui/Chip";
-import { Card, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
+import { ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { searchProfiles } from "@/src/data/profile";
@@ -29,7 +28,7 @@ import { spacing } from "@/src/theme/colors";
 
 export default function FriendsScreen() {
   return (
-    <ScrollScreen testID="friends-screen">
+    <ScrollScreen column testID="friends-screen">
       <RequireAccount icon="group" title="Watch with friends" message="Add friends and find the films you all want.">
         <FriendsContent />
       </RequireAccount>
@@ -65,6 +64,7 @@ function FriendsContent() {
         value={view}
         onChange={setView}
         testID="friends-views"
+        scrollable
         options={[
           { value: "activity", label: "Activity" },
           { value: "incoming", label: "Likes & comments" },
@@ -94,10 +94,6 @@ function People() {
 
   return (
     <View style={{ gap: spacing.xl }}>
-      <FindPeople />
-      <InPerson />
-      <FindFriends />
-
       {social.incoming.length ? (
         <View style={{ gap: spacing.sm }} testID="incoming-requests">
           <SectionHeader title="Friend requests" subtitle={`${social.incoming.length} waiting for you`} />
@@ -122,11 +118,7 @@ function People() {
           }
         />
         {social.friends.length === 0 ? (
-          <EmptyState
-            icon="person-add"
-            title="No friends yet"
-            message="Search for people above by username or name, look for friends you know, or invite them with a link. Then find the films you both want to watch."
-          />
+          <EmptyState icon="person-add" title="No friends yet" />
         ) : (
           social.friends.map((f) => {
             const shared = overlap(f.uid);
@@ -139,8 +131,7 @@ function People() {
                   <Button
                     title="Watch together"
                     icon="join-inner"
-                    size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onPress={() => router.navigate({ pathname: "/together", params: { with: f.uid } })}
                     testID={`together-with-${f.profile.username}`}
                   />
@@ -150,6 +141,10 @@ function People() {
           })
         )}
       </View>
+
+      <FindFriends>
+        <FindPeople />
+      </FindFriends>
 
       {social.outgoing.length ? (
         <View style={{ gap: spacing.sm }} testID="outgoing-requests">
@@ -192,35 +187,30 @@ function FindPeople() {
   }, [query, user]);
 
   return (
-    <Card>
-      <View style={{ gap: spacing.md }}>
-        <AppText variant="title" accessibilityRole="header">
-          Find people
+    <View style={{ gap: spacing.md }}>
+      <TextField
+        value={term}
+        onChangeText={setTerm}
+        placeholder="Search by username or name"
+        icon="person-search"
+        onClear={() => setTerm("")}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel="Search people"
+        testID="people-search"
+      />
+      {loading ? <ActivityIndicator color={colors.primary} /> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {!loading && query.replace(/^@/, "").length >= 2 && results.length === 0 && !error ? (
+        <AppText variant="muted" testID="people-no-results">
+          No one found for “{query}”. People who turned off discoverability won&apos;t appear.
         </AppText>
-        <TextField
-          value={term}
-          onChangeText={setTerm}
-          placeholder="Search by username or name"
-          icon="person-search"
-          onClear={() => setTerm("")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel="Search people"
-          testID="people-search"
-        />
-        {loading ? <ActivityIndicator color={colors.primary} /> : null}
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        {!loading && query.replace(/^@/, "").length >= 2 && results.length === 0 && !error ? (
-          <AppText variant="muted" testID="people-no-results">
-            No one found for “{query}”. People who turned off discoverability won&apos;t appear.
-          </AppText>
-        ) : null}
-        <View style={{ gap: spacing.sm }} testID="people-results">
-          {results.map((p) => (
-            <UserRow key={p.uid} profile={p} />
-          ))}
-        </View>
+      ) : null}
+      <View style={{ gap: spacing.sm }} testID="people-results">
+        {results.map((p) => (
+          <UserRow key={p.uid} profile={p} />
+        ))}
       </View>
-    </Card>
+    </View>
   );
 }
