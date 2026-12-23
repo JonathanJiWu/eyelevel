@@ -171,6 +171,46 @@ describe("rankYoutubeResults", () => {
     expect(keys("Dune: Part Two", 2024, ["Dune: Part Two | Official Preview Trailer", "Dune: Part Two Trailer REVIEW"])).toEqual(["aaaaaaaaaaa"]);
   });
 
+  it("drops an excluded word at the start of a result's word, split at a lower-to-upper case change, but not an ordinary word", () => {
+    const keys = (title: string, year: number, videos: string[]) =>
+      rankYoutubeResults(
+        videos.map((name, i) => item(String.fromCharCode(97 + i).repeat(11), name, "Movieclips Classic Trailers")),
+        { title, year },
+      ).map((t) => t.key);
+    const dune = (...extra: string[]) => keys("Dune: Part Two", 2024, ["Dune: Part Two (2024) Official Trailer", ...extra]);
+    expect(dune("I Reviewed the Dune: Part Two Trailer")).toEqual(["aaaaaaaaaaa"]);
+    expect(dune("Dune: Part Two Trailer Breakdowns")).toEqual(["aaaaaaaaaaa"]);
+    expect(dune("Dune Part Two Trailer #DuneReaction")).toEqual(["aaaaaaaaaaa"]);
+    expect(dune("Dune: Part Two Trailer, honestly")).toEqual(["aaaaaaaaaaa"]);
+    expect(dune("Dune: Part Two Trailer Concepts")).toEqual(["aaaaaaaaaaa"]);
+    expect(dune("Dune: Part Two Trailer | Full Movies")).toEqual(["aaaaaaaaaaa"]);
+    expect(dune("Dune: Part Two Trailer FanMade")).toEqual(["aaaaaaaaaaa"]);
+    // Whole-word entries don't catch ordinary words that merely begin with them: honesty, scenery, conceptual, Fullmetal.
+    expect(dune("Dune: Part Two Trailer, the scenery", "Dune: Part Two Trailer - honesty", "Dune: Part Two Trailer conceptual art", "Dune: Part Two Trailer Fullmetal movie")).toHaveLength(5);
+    // A word the film's own title begins with is its own: "Reactions" for the entry "reaction".
+    expect(keys("Reactions", 2001, ["Reactions (2001) Official Trailer", "Reactions (2001) Trailer Review"])).toEqual(["aaaaaaaaaaa"]);
+  });
+
+  it("treats symbols as word breaks and gives superscripts and fractions words of their own", () => {
+    const keys = (title: string, year: number, videos: string[]) =>
+      rankYoutubeResults(
+        videos.map((name, i) => item(String.fromCharCode(97 + i).repeat(11), name, "Movieclips Classic Trailers")),
+        { title, year },
+      ).map((t) => t.key);
+    expect(keys("Barbie™", 2023, ["Barbie™ | Official Trailer", "Barbie (2023) Official Trailer"])).toEqual(["bbbbbbbbbbb", "aaaaaaaaaaa"]);
+    expect(keys("Barbie", 2023, ["Barbie® | Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Alien³", 1992, ["Alien 3 (1992) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Alien 3", 1992, ["Alien³ (1992) Official Trailer", "Aliens (1986) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("8½", 1963, ["8 1/2 (1963) Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    // Everything else is as before: accents, a final sigma, Japanese in one word, full-width letters.
+    expect(keys("Amélie", 2001, ["Amelie (2001) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Amelie", 2001, ["Amélie (2001) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("ΟΔΥΣΣΕΑΣ", 2001, ["Οδυσσέας (2001) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("千と千尋の神隠し", 2001, ["千と千尋の神隠し Official Trailer (2001)"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Dune", 2021, ["ＤＵＮＥ (2021) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("ＤＵＮＥ", 2021, ["Dune (2021) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+  });
+
   it("drops a video whose title names another year (a remake's or a sequel's), but not a number in the film's own title", () => {
     const keys = (title: string, year: number, videos: string[]) =>
       rankYoutubeResults(
@@ -181,6 +221,8 @@ describe("rankYoutubeResults", () => {
       "bbbbbbbbbbb",
       "ccccccccccc",
     ]);
+    // A re-release trailer names both years: kept when one of them is the film's (give or take one).
+    expect(keys("Tokyo Story", 1953, ["Tokyo Story (1953) | 2023 Re-release Trailer", "Tokyo Story (2023) Re-release Trailer"])).toEqual(["aaaaaaaaaaa"]);
     expect(keys("Blade Runner 2049", 2017, ["Blade Runner 2049 - Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
     expect(keys("1917", 2019, ["1917 - Official Trailer [HD]"])).toEqual(["aaaaaaaaaaa"]);
   });

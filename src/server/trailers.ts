@@ -65,24 +65,47 @@ function decodeEntities(text: string): string {
 }
 
 const SMALL_WORDS = new Set(["the", "a", "an", "of", "and", "in", "on", "to", "for"]);
-/** A title's words, in any script (Cyrillic, Japanese, Greek…): its letters and digits, in lower case, without accents or other marks. */
+/**
+ * A title's words, in any script (Cyrillic, Japanese, Greek…): its letters and digits, in lower case, without
+ * accents or other marks. Symbols (™, ®, ©) break words; superscripts, fractions and the like (³, ½) are words of
+ * their own ("3"; "1" and "2"); a lower-case letter meeting an upper-case one starts a new word ("#DuneReaction").
+ */
 function words(text: string): string[] {
   return text
+    .replace(/\p{So}+/gu, " ")
+    .replace(/\p{No}/gu, (digit) => ` ${digit.normalize("NFKD")} `)
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
+    .replace(/(?<=\p{Ll})(?=\p{Lu})/gu, " ")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
 
-/** Whether `phrase` (a word, or words with a space between) is among `words`, in that order. */
-const hasPhrase = (words: readonly string[], phrase: string) => ` ${words.join(" ")} `.includes(` ${phrase} `);
+/**
+ * Whether `phrase` (a word, or words with a space between) is among `words`, in that order. With `prefix`, a word
+ * may go on past the phrase's ("reaction" is in "reactions", "reacting" isn't).
+ */
+function hasPhrase(words: readonly string[], phrase: string, prefix = false): boolean {
+  const parts = phrase.split(" ");
+  for (let i = 0; i + parts.length <= words.length; i++) {
+    if (parts.every((part, j) => (prefix ? words[i + j].startsWith(part) : words[i + j] === part))) return true;
+  }
+  return false;
+}
 
 /**
  * Words that say a video isn't the trailer (a reaction, a review, an explainer or breakdown, a fan's or a concept,
- * a parody, Honest Trailers, the whole film, its ending or a scene), matched as whole words.
+ * a parody, Honest Trailers, the whole film, its ending or a scene). An entry matches at the start of a word
+ * ("Reviewed", "Breakdowns", "#DuneReaction") unless it's one a plain word begins with, which stay whole-word.
  */
-const SEARCH_EXCLUDED = ["reaction", "reactions", "review", "reviews", "explained", "breakdown", "fan made", "fanmade", "concept", "parody", "full movie", "ending", "scene", "scenes", "honest"];
+const SEARCH_EXCLUDED_PREFIX = ["reaction", "review", "explained", "breakdown", "fanmade", "parody", "ending"];
+/**
+ * Whole words only: "honest" would catch honesty, "scene" scenery, "concept" conceptual, "movie" Movieclips, and
+ * a first word like "fan" or "full" would catch fantastic or Fullmetal ("fan made", "full movie" need their own plurals).
+ */
+const SEARCH_EXCLUDED_WHOLE = ["honest", "honestly", "concept", "concepts", "scene", "scenes", "fan made", "full movie", "full movies"];
+const SEARCH_EXCLUDED = [...SEARCH_EXCLUDED_PREFIX.map((phrase) => ({ phrase, prefix: true })), ...SEARCH_EXCLUDED_WHOLE.map((phrase) => ({ phrase, prefix: false }))];
 const STUDIO_CHANNEL = /pictures|studios?|films?|entertainment|trailers/i;
 /** A word that is a year a film could be from. */
 const isYear = (word: string) => /^\d{4}$/.test(word) && Number(word) >= 1870 && Number(word) <= 2100;
@@ -96,7 +119,7 @@ export function rankYoutubeResults(items: unknown, film: { title: string; year: 
   const filmWords = own.filter((w) => !SMALL_WORDS.has(w));
   const needed = filmWords.length ? filmWords : own;
   // A word the film's own title has ("Chain Reaction", "Honest Thief") says nothing against its videos.
-  const excluded = SEARCH_EXCLUDED.filter((phrase) => !hasPhrase(own, phrase));
+  const excluded = SEARCH_EXCLUDED.filter(({ phrase, prefix }) => !hasPhrase(own, phrase, prefix));
   const { year } = film;
   const seen = new Set<string>();
   const scored: { trailer: TrailerCandidate; score: number }[] = [];
@@ -108,13 +131,15 @@ export function rankYoutubeResults(items: unknown, film: { title: string; year: 
     const isTrailer = /trailer/i.test(title);
     if (!isTrailer && !/teaser/i.test(title)) continue;
     const titleWords = words(title);
-    if (excluded.some((phrase) => hasPhrase(titleWords, phrase))) continue;
+    if (excluded.some(({ phrase, prefix }) => hasPhrase(titleWords, phrase, prefix))) continue;
     const present = new Set(titleWords);
     const matched = needed.filter((w) => present.has(w)).length;
     if (matched < Math.ceil(needed.length * 0.6)) continue;
-    // Another year in the title is another film: a remake's or a sequel's ("Halloween (2018)" for the 1978 film). A
-    // number in the film's own title ("Blade Runner 2049", "1917") isn't that.
-    if (year !== null && titleWords.some((w) => isYear(w) && !own.includes(w) && Math.abs(Number(w) - year) > 1)) continue;
+    // Years in the title, none within one of the film's: another film's ("Halloween (2018)" for the 1978 film, a remake
+    // or a sequel). A re-release trailer names both years ("Tokyo Story (1953) | 2023 Re-release Trailer"), and a number in
+    // the film's own title ("Blade Runner 2049", "1917") isn't a year here.
+    const years = titleWords.filter((w) => isYear(w) && !own.includes(w)).map(Number);
+    if (year !== null && years.length && !years.some((y) => Math.abs(y - year) <= 1)) continue;
 
     const channel = str(item.snippet.channelTitle) ?? "";
     const publishedAt = str(item.snippet.publishedAt);
