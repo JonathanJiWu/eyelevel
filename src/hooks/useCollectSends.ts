@@ -16,9 +16,9 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useSocial } from "@/src/context/SocialContext";
 import { getSend, subscribeDismissed, subscribeFinishedPicksForMe } from "@/src/data/sends";
-import { LIMITS, type SendPick } from "@/src/data/types";
+import type { SendPick } from "@/src/data/types";
+import { makeMissingCollections } from "@/src/lib/collectSends";
 import { withFirebase } from "@/src/lib/firebase";
-import { collectionName, collectionShown, isPickToken } from "@/src/lib/sends";
 
 // How many collections are held back for lack of room, for the Lists tab.
 let waitingCount = 0;
@@ -42,16 +42,13 @@ export function useCollectionsWaiting(): number {
   );
 }
 
-const SETTLE_MS = 10_000;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export function useCollectSends() {
   const { user, accountReady } = useAuth();
   const library = useLibrary();
   const { isBlocked, blocksLoaded } = useSocial();
   const uid = user?.uid ?? null;
   const picks = useRef<SendPick[] | null>(null);
-  const latest = useRef({ library, isBlocked, blocksLoaded });
+  const latest = useRef({ uid, library, isBlocked, blocksLoaded });
   const running = useRef(false);
   const again = useRef(false);
   // Sources that couldn't be made (the send is gone or unreadable): not tried again until eyelevel restarts.
@@ -59,7 +56,7 @@ export function useCollectSends() {
   // The sources of collections you deleted (null until known): those aren't made again.
   const dismissed = useRef<Set<string> | null>(null);
   useLayoutEffect(() => {
-    latest.current = { library, isBlocked, blocksLoaded };
+    latest.current = { uid, library, isBlocked, blocksLoaded };
   });
 
   /** Makes what's missing, one pass at a time (a pass asked for during another runs after it). Reads everything through refs. */
@@ -72,85 +69,25 @@ export function useCollectSends() {
     try {
       do {
         again.current = false;
-        await makeWhatIsMissing();
+        const list = picks.current;
+        // Not before your lists, blocks and deleted collections are known: a collection might be there already, or wanted gone.
+        if (!list || !dismissed.current || !latest.current.library.ready || !latest.current.blocksLoaded) continue;
+        // The account these picks are for. If someone else signs in mid-pass, it stops:
+        // your lists (and createCollection) are theirs from then on.
+        const owner = latest.current.uid;
+        await makeMissingCollections({
+          picks: list,
+          library: () => latest.current.library,
+          isBlocked: (uid) => latest.current.isBlocked(uid),
+          dismissed: () => dismissed.current,
+          failed: () => failed.current,
+          stillYou: () => !!owner && latest.current.uid === owner,
+          getSend: (code) => withFirebaseOnce((db) => getSend(db, code)),
+          setWaiting,
+        });
       } while (again.current);
     } finally {
       running.current = false;
-    }
-
-    /** The finished picks that need a collection, one at a time. */
-    async function makeWhatIsMissing() {
-      const list = picks.current;
-      // Not before your lists, blocks and deleted collections are known: a collection might be there already, or wanted gone.
-      if (!list || !dismissed.current || !latest.current.library.ready || !latest.current.blocksLoaded) return;
-      const missing = () => {
-        const { library: lib, isBlocked: blocked } = latest.current;
-        return list.filter((p) => {
-          // The collection's source and id: the pick's token.
-          const source = p.token;
-          return (
-            isPickToken(source) &&
-            p.kept.length > 0 &&
-            !blocked(p.uid) &&
-            !failed.current.has(source) &&
-            !dismissed.current?.has(source) &&
-            !lib.lists.some((l) => l.id === source || l.collection?.source === source)
-          );
-        });
-      };
-      for (let todo = missing(); todo.length; todo = missing()) {
-        const { library: lib } = latest.current;
-        if (lib.collections.length >= LIMITS.collectionsPerUser) {
-          setWaiting(todo.length);
-          return;
-        }
-        const pick = todo[0];
-        const source = pick.token;
-        try {
-          const send = await withFirebaseOnce((db) => getSend(db, pick.sendCode));
-          if (!send) {
-            failed.current.add(source);
-            continue;
-          }
-          const taken = latest.current.library.lists.map((l) => l.name);
-          const kept = new Set(pick.kept);
-          const films = send.films.filter((f) => kept.has(f.movieId));
-          const id = await latest.current.library.createCollection({
-            name: collectionName(send.senderName, pick.name, taken),
-            info: {
-              with: [pick.name],
-              fromTitle: send.title,
-              fromName: send.senderName,
-              source,
-            },
-            films,
-          });
-          // The next collection is made from your lists as they are, with this
-          // one in them: two made from the same state could drop a film's
-          // membership of the first.
-          if (id)
-            await settled(
-              id,
-              films.map((f) => f.movieId),
-            );
-          else failed.current.add(source);
-        } catch (e) {
-          console.warn("[collections] couldn't make a collection from a finished pick", e);
-          failed.current.add(source);
-        }
-      }
-      setWaiting(0);
-    }
-
-    /** Waits until your lists and library show the collection `id` with these films in it. */
-    async function settled(id: string, films: number[]) {
-      const until = Date.now() + SETTLE_MS;
-      while (Date.now() < until) {
-        const { library: lib } = latest.current;
-        if (lib.lists.some((l) => l.id === id) && collectionShown(id, films, lib.entryFor)) return;
-        await sleep(50);
-      }
-      console.warn(`[collections] your library didn't show collection ${id} within ${SETTLE_MS / 1000} s; going on`);
     }
   }, []);
 
