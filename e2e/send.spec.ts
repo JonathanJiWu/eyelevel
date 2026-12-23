@@ -389,6 +389,18 @@ test("after finishing, the link offers to make Sam's collection again when it is
   await sam.page.getByTestId("pick-make-collection").click();
   await expect(done).toContainText(name);
   await expectCollection(sam.page, name, [DARK_KNIGHT]);
+
+  // Made again, it can be deleted again (the final review's dismiss probe): gone, after a reload too.
+  await sam.page.getByTestId("delete-list").click();
+  await sam.page.getByTestId("confirm-dialog-confirm").click();
+  await expect(toast(sam.page)).toContainText(`Deleted “${name}”`);
+  await expect(sam.page).toHaveURL(/\/lists$/);
+  await expect(sam.page.getByTestId(`list-card-${name}`)).toHaveCount(0);
+  await sam.page.reload();
+  await expect(sam.page.getByTestId("my-lists")).toBeVisible();
+  await expect(sam.page.getByTestId(`list-card-${name}`)).toHaveCount(0);
+  await sam.page.goto(path);
+  await expect(sam.page.getByTestId("pick-make-collection")).toBeVisible();
   await Promise.all([alex.context.close(), sam.context.close()]);
 });
 

@@ -664,7 +664,7 @@ describe("picks", () => {
 describe("dismissed collections (users/{uid}/dismissed/{token})", () => {
   const path = (uid: string, token = tokenOf("sam")) => `users/${uid}/dismissed/${token}`;
 
-  it("only the owner can create, get, list and delete; it holds exactly dismissedAt = request.time", async () => {
+  it("only the owner can create, write again, get, list and delete; it holds exactly dismissedAt = request.time", async () => {
     const alex = member("alex");
     await assertSucceeds(setDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
     await assertSucceeds(getDoc(doc(alex, path("alex"))));
@@ -679,7 +679,7 @@ describe("dismissed collections (users/{uid}/dismissed/{token})", () => {
     }
 
     // Extra keys, a made-up time and a missing key are refused, and so is an id that isn't a pick's
-    // token (20 letters and digits: never a send's code); it's never changed.
+    // token (20 letters and digits: never a send's code).
     await assertFails(setDoc(doc(alex, path("alex", tokenOf("b"))), { dismissedAt: serverTimestamp(), extra: 1 }));
     await assertFails(setDoc(doc(alex, path("alex", tokenOf("c"))), { dismissedAt: Timestamp.fromMillis(1000) }));
     await assertFails(setDoc(doc(alex, path("alex", tokenOf("d"))), {}));
@@ -687,7 +687,17 @@ describe("dismissed collections (users/{uid}/dismissed/{token})", () => {
       await assertFails(setDoc(doc(alex, path("alex", id)), { dismissedAt: serverTimestamp() }));
     }
     await assertSucceeds(setDoc(doc(alex, path("alex", "x".repeat(20))), { dismissedAt: serverTimestamp() }));
-    await assertFails(updateDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
+
+    // A collection deleted, made again and deleted again (I1): the delete writes it again, in the same shape only, as only its owner.
+    await assertSucceeds(setDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(alex, path("alex")), { dismissedAt: Timestamp.fromMillis(1000) }));
+    await assertFails(setDoc(doc(alex, path("alex")), { dismissedAt: serverTimestamp(), extra: 1 }));
+    await assertFails(setDoc(doc(alex, path("alex")), {}));
+    for (const other of [member("sam"), guest("alex"), nobody()]) {
+      await assertFails(setDoc(doc(other, path("alex")), { dismissedAt: serverTimestamp() }));
+      await assertFails(updateDoc(doc(other, path("alex")), { dismissedAt: serverTimestamp() }));
+    }
 
     await assertSucceeds(deleteDoc(doc(alex, path("alex"))));
   });

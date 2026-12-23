@@ -257,6 +257,7 @@ export async function updateList(db: Firestore, uid: string, state: LibraryState
 /**
  * A deleted collection is remembered by its source (the pick's token), so it
  * isn't made again from the finished pick it came from (those are kept 90 days).
+ * Deleting one made again writes the same note again.
  */
 function dismissCollection(batch: ReturnType<typeof writeBatch>, db: Firestore, uid: string, list: Watchlist) {
   if (list.collection) batch.set(refs.dismissedSource(db, uid, list.collection.source), { dismissedAt: serverTimestamp() });

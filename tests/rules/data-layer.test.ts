@@ -1909,6 +1909,26 @@ describe("sends", () => {
     expect([...sources]).toEqual([TOKEN]);
   });
 
+  // The final review's dismiss probe (I1): the second delete was refused, as its dismissed note already existed.
+  test("a collection deleted, made again (the done page's Make your collection) and deleted again is gone, and stays dismissed", async () => {
+    const alice = await signUp("alice");
+    const info = { with: ["Alex"], fromTitle: "Date night", fromName: "Alex", source: TOKEN };
+    const make = () => withState(alice, (s) => createCollection(alice.db, "alice", s, { name: "Alex & Alice", info, films: [matrix, heat] }));
+    const remove = () => withState(alice, (s) => deleteList(alice.db, "alice", s, TOKEN));
+    expect(await make()).toBe(TOKEN);
+    await remove();
+    const first = await adminGet(`users/alice/dismissed/${TOKEN}`);
+    expect(first).toEqual({ dismissedAt: expect.any(Timestamp) });
+
+    expect(await make()).toBe(TOKEN);
+    await remove();
+    expect(await adminGet(`users/alice/watchlists/${TOKEN}`)).toBeUndefined();
+    expect(await adminIds("users/alice/library")).toEqual([]);
+    const second = (await adminGet(`users/alice/dismissed/${TOKEN}`))!;
+    expect(second).toEqual({ dismissedAt: expect.any(Timestamp) });
+    expect(second.dismissedAt.toMillis()).toBeGreaterThanOrEqual(first!.dismissedAt.toMillis());
+  });
+
   test("two createCollection calls with the same source at once (Promise.all) leave exactly one collection, and one call returns null", async () => {
     const alice = await signUp("alice");
     const state = await loadState(alice.db, "alice");
