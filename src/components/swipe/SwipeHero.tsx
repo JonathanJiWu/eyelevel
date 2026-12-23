@@ -65,7 +65,7 @@ export function SwipeHero() {
   return (
     <Card style={styles.hero} testID="swipe-hero">
       <SectionHeader title="Swipe together" />
-      <AppText variant="muted" numberOfLines={2} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={{ height: rowHeight(isPhone ? 38 : 19) }}>
+      <AppText variant="muted" numberOfLines={2} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={{ height: rowHeight(38) }}>
         {PITCH}
       </AppText>
 

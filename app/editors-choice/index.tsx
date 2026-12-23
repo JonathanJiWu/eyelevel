@@ -6,7 +6,6 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { Skeleton } from "@/src/components/ui/States";
-import { useTheme } from "@/src/context/ThemeContext";
 import { useEditorsChoice, useEditorStatus } from "@/src/hooks/useEditorial";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { radius, spacing } from "@/src/theme/colors";
@@ -16,7 +15,6 @@ export default function EditorsChoiceScreen() {
   // can't be loaded, the built-in ones still show.
   const { ready, lists } = useEditorsChoice();
   const { status } = useEditorStatus();
-  const { colors } = useTheme();
   const { isPhone, isWide } = useResponsive();
   const router = useRouter();
   const columns = isPhone ? 1 : isWide ? 3 : 2;
@@ -29,9 +27,6 @@ export default function EditorsChoiceScreen() {
             <PageTitle testID="editors-choice-title">Editor’s Choice</PageTitle>
             <AppText variant="muted" testID="editors-choice-tagline">
               Programmed, not recommended
-            </AppText>
-            <AppText style={{ maxWidth: 720, fontSize: 16, lineHeight: 24, color: colors.text, marginTop: spacing.sm }}>
-              Histories, canons, cult favorites and deep dives, picked by hand. Every list has an order and a reason.
             </AppText>
           </View>
           {status === "editor" ? (

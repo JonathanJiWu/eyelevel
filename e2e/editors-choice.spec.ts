@@ -67,6 +67,18 @@ test.describe("Editor’s Choice on Discover", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Swipe together's pitch never runs into its buttons, at 600 and 640 px", async ({ page }) => {
+    for (const width of [600, 640]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const pitch = page.getByTestId("swipe-hero").getByText(/Swipe through the same ten films/);
+      await expect(pitch).toBeVisible();
+      const pitchBox = (await pitch.boundingBox())!;
+      const start = (await page.getByTestId("swipe-hero-start").boundingBox())!;
+      expect(pitchBox.y + pitchBox.height, `the pitch ends above Start swiping at ${width} px`).toBeLessThanOrEqual(start.y);
+    }
+  });
+
   test("the grid opens on films: no Editor’s Choice strip and no Swipe together card", async ({ page }) => {
     await page.goto("/?view=grid");
     await expect(page.locator('[data-testid="movie-grid"] [data-testid^="movie-card-"]').first()).toBeVisible();
@@ -98,6 +110,7 @@ test.describe("Editor’s Choice on Discover", () => {
     // The head: the title, and the tagline under it (no icon eyebrow over it).
     await expect(page.getByRole("heading", { name: "Editor’s Choice", level: 1 })).toBeVisible();
     await expect(page.getByTestId("editors-choice-tagline")).toHaveText("Programmed, not recommended");
+    await expect(page.getByText("Histories, canons")).toHaveCount(0);
     const shelf = page.getByTestId("editors-choice-shelf");
     await expect(shelf.locator('[data-testid^="editorial-card-"]')).toHaveCount(11);
     await expect(shelf.locator('[data-testid^="editorial-card-"]').first()).toHaveAttribute("data-testid", "editorial-card-world-war-ii-in-cinema");
