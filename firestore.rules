@@ -32,10 +32,10 @@ rules_version = '2';
 //    take part in rounds and nothing else. Everyone writes only their own
 //    swipes, only for the round's ten films, and only for a day.
 //  * A list sent by link (sends/{code}) is a snapshot anyone with the link can
-//    read while it's open, unless one of the two has blocked the other. It
-//    can't be listed or searched, except by its sender. Members go through it
-//    writing only their own picks; only the sender can stop sharing it or
-//    remove someone.
+//    read while it's open, unless one of the two has blocked the other or the
+//    sender removed them. It can't be listed or searched, except by its
+//    sender. Members go through it writing only their own picks; only the
+//    sender can stop sharing it or remove someone.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -936,13 +936,14 @@ service cloud.firestore {
     }
 
     match /sends/{code} {
-      // While it's open, anyone with the code, signed in or not, unless one of
-      // the two has blocked the other. Once it's stopped or past its 30 days,
-      // only its sender and those who had started it (blocks still count).
+      // While it's open, anyone with the code, signed in or not; once it's
+      // stopped or past its 30 days, only its sender and those who had
+      // started it. Never across a block, or someone the sender removed
+      // (signed out, nobody can be checked, but picking needs signing in).
       allow get: if (request.auth == null && sendOpen(resource.data))
         || (request.auth != null
             && (resource.data.createdBy == uid()
-                || (!eitherBlocked(uid(), resource.data.createdBy)
+                || (stillIn(code, resource.data)
                     && (sendOpen(resource.data) || exists(pickPath(code, uid()))))));
       // Sends can't be found without their code, except by their sender.
       allow list: if signedIn() && resource.data.createdBy == uid();
@@ -969,9 +970,10 @@ service cloud.firestore {
         allow delete: if signedIn() && (pickerId == uid() || get(sendPath(code)).data.createdBy == uid());
       }
 
-      // The people the sender removed, who can't start again or carry on.
-      // Kept off the send, which anyone with the link can read: only the
-      // sender sees who. Remove is one batch: this, and deleting their picks.
+      // The people the sender removed, who can't read the send, start again
+      // or carry on. Kept off the send, which anyone with the link can read:
+      // only the sender sees who. Remove is one batch: this, and deleting
+      // their picks.
       match /removed/{personId} {
         allow get, list, delete: if signedIn() && get(sendPath(code)).data.createdBy == uid();
         allow create: if signedIn() && get(sendPath(code)).data.createdBy == uid()

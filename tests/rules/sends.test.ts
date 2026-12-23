@@ -473,6 +473,30 @@ describe("picks", () => {
     await assertSucceeds(deleteDoc(doc(alex, removedPath("sam"))));
   });
 
+  it("a removed person can't get the send, whether it's open or closed; others still can", async () => {
+    const alex = member("alex");
+    await start(member("sam"), "sam");
+    await start(member("jo"), "jo");
+    await start(member("kim"), "kim");
+    await assertSucceeds(readSend(member("sam")));
+    // Sam removed as the app does it; Jo marked removed with their picks left.
+    await assertSucceeds(remove(alex, "sam"));
+    await assertSucceeds(setDoc(doc(alex, removedPath("jo")), { removedAt: serverTimestamp() }));
+    // Open: not Sam or Jo; the sender, another picker, a newcomer, a guest
+    // and a signed-out visitor can.
+    await assertFails(readSend(member("sam")));
+    await assertFails(readSend(member("jo")));
+    for (const db of [alex, member("kim"), member("lee"), guest("gus"), nobody()]) {
+      await assertSucceeds(readSend(db));
+    }
+    // Closed: still not Sam or Jo; the sender and another picker can.
+    await assertSucceeds(stopSharing(alex));
+    await assertFails(readSend(member("sam")));
+    await assertFails(readSend(member("jo")));
+    await assertSucceeds(readSend(alex));
+    await assertSucceeds(readSend(member("kim")));
+  });
+
   it("the sender can list and delete the send's pickers; a picker can get and delete only their own", async () => {
     await start(member("sam"), "sam");
     await start(member("jo"), "jo");
