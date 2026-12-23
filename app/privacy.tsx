@@ -62,7 +62,8 @@ export default function PrivacyScreen() {
         </Item>
         <Item>
           <B>If you send a list:</B> a copy of the list’s name, its films (up to 200), your name and an optional note, and for each person who goes
-          through it their name and which films they kept and skipped. See “Sending a list” below.
+          through it their name and which films they kept and skipped. If you remove someone from a link, a note of their account (no name) so
+          they can’t rejoin; if you delete a collection made from a sent list, a note that you did, so it isn’t made again. See “Sending a list” below.
         </Item>
         <Item>
           <B>Reports and blocks:</B> what you report and the people you block. See “Reports and blocks” below.
@@ -132,6 +133,12 @@ export default function PrivacyScreen() {
         <Item>
           A finished pick is kept for 90 days, so your copy of the collection can reach you. Then it’s deleted. Unfinished picks are deleted 30 days
           after they started, and a send once it’s closed and has no picks left, usually within a day.
+        </Item>
+        <Item>
+          When you remove someone from a link you sent, eyelevel keeps a note of their account, without their name, so they can’t rejoin it. It’s
+          deleted with the send, which the nightly clean-up does once the link has closed and every pick in it has expired: up to 90 days after it
+          closes, if someone finished just before. When you delete a collection made from a sent list, eyelevel keeps a note that you did, so it
+          isn’t made again. It’s deleted with your account.
         </Item>
         <Item>
           Going through a link needs an eyelevel account. Links shared in chat apps show a generic eyelevel card, not your list’s details.
@@ -241,9 +248,10 @@ export default function PrivacyScreen() {
           </Link>{" "}
           → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, diary, friendships, activity, your likes and
           comments on friends’ logs, the reports you made, the people you blocked, the codes friends find you by and your sign-in account, straight
-          away, along with the lists you sent (and the picks people made in them), your own picks in lists others sent you, the collections you
+          away, along with the lists you sent (and the picks people made in them), your own picks in lists others sent you, the notes of collections you
           deleted and your swipes in rounds you joined on that device and your People nearby entries. Collections you kept are lists, so they’re deleted
-          with the rest. Swipes in rounds joined on another device
+          with the rest. If a sender had removed you from a link, their note of your account stays until their send is cleaned up (see
+          “Sending a list”). Swipes in rounds joined on another device
           go when the round is deleted, within two days. Reports about you stay until 90 days after an editor has handled them (see “Reports and
           blocks”).
         </Item>

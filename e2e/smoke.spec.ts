@@ -92,6 +92,7 @@ test("the privacy page has a Sending a list section: the link, what each side se
   await expect(send).toContainText("90 days");
   await expect(send).toContainText("30 days");
   await expect(send).toContainText("generic eyelevel card");
+  await expect(send).toContainText("so they can’t rejoin it");
   await expect(page.getByTestId("privacy-delete")).toContainText("lists you sent");
   await expect(page.getByText("Updated December 23, 2026")).toBeVisible();
   expect(errors).toEqual([]);
