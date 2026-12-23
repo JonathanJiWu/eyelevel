@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -19,17 +19,41 @@ export interface SheetProps {
   scrollRef?: React.Ref<ScrollViewInstance>;
 }
 
+/**
+ * When a sheet opens, keyboard focus moves to its title (unless a field in it
+ * has taken focus already): the title is a place to start, not a control, so
+ * Enter or Space can't close it by accident. A screen reader follows focus.
+ */
+function useFocusTitle() {
+  return useCallback((node: unknown) => {
+    if (Platform.OS !== "web" || !node) return;
+    const title = node as HTMLElement;
+    requestAnimationFrame(() => {
+      const panel = title.closest('[role="dialog"]');
+      const active = document.activeElement;
+      const typing = active instanceof HTMLElement && panel?.contains(active) && active.matches("input, textarea, select, [contenteditable]");
+      if (title.isConnected && !typing) title.focus({ preventScroll: true });
+    });
+  }, []);
+}
+
 /** Bottom sheet on phones, centered dialog on wider screens. */
 export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560, scrollRef }: SheetProps) {
   const { colors } = useTheme();
   const { width, height } = useResponsive();
   const insets = useSafeAreaInsets();
   const wide = width >= 700;
+  const focusTitle = useFocusTitle();
   return (
     <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <View style={[styles.backdrop, { backgroundColor: colors.overlay, justifyContent: wide ? "center" : "flex-end" }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+          {Platform.OS === "web" ? (
+            // The web has Escape and the header's Close: a click outside closes it, but this isn't a control (a button here took the focus when the sheet opened).
+            <View style={StyleSheet.absoluteFill} {...({ onClick: onClose } as object)} />
+          ) : (
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+          )}
           <View
             testID={testID}
             accessibilityViewIsModal
@@ -49,9 +73,11 @@ export function Sheet({ visible, onClose, title, children, footer, testID, maxWi
             ]}
           >
             <View style={styles.header}>
-              <AppText variant="title" style={{ flex: 1 }} accessibilityRole="header">
-                {title}
-              </AppText>
+              <View ref={focusTitle} style={[{ flex: 1 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]} {...({ tabIndex: -1 } as object)}>
+                <AppText variant="title" accessibilityRole="header">
+                  {title}
+                </AppText>
+              </View>
               <IconButton icon="close" label="Close" onPress={onClose} />
             </View>
             <ScrollView ref={scrollRef} style={{ flexGrow: 0 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

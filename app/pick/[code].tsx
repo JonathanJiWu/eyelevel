@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { Metadata } from "expo-server";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Image, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { personTarget, ReportSheet } from "@/src/components/safety/ReportSheet";
 import { PickGrid } from "@/src/components/send/PickGrid";
 import { SendStatus } from "@/src/components/send/SendStatus";
@@ -11,7 +11,7 @@ import { ViewSwitch, type FilmView, type ViewSwitchChoice } from "@/src/componen
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { FrozenLook } from "@/src/components/ui/FrozenLook";
-import { Card } from "@/src/components/ui/Layout";
+import MaterialIcons from "@/src/components/ui/icons";
 import { LiveText } from "@/src/components/ui/LiveText";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
@@ -75,11 +75,9 @@ export default function PickScreen() {
         <Button
           title="Sign in to pick"
           icon="login"
-          size="lg"
           onPress={() => router.push({ pathname: "/login", params: { redirect: `/pick/${code}` } })}
           testID="pick-sign-in"
         />
-        <AppText variant="caption">Sign in or create an account to go through it: it&apos;s how your collection reaches your lists.</AppText>
       </Intro>
     );
   } else if (!pick) body = <Start send={send} recheck={recheck} />;
@@ -96,7 +94,7 @@ export default function PickScreen() {
       <View style={[styles.column, { maxWidth: picking ? PICKING_WIDTH : 640 }]}>
         {body}
         {reportable ? (
-          <Button title="Report" icon="outlined-flag" variant="ghost" size="sm" onPress={() => setReporting(true)} testID="pick-report" style={styles.alignStart} />
+          <ReportLink onPress={() => setReporting(true)} />
         ) : null}
       </View>
       <ReportSheet
@@ -107,16 +105,31 @@ export default function PickScreen() {
   );
 }
 
+/** Report: a muted link at the end of the page, 44 high. */
+function ReportLink({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Report"
+      onPress={onPress}
+      testID="pick-report"
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.report, { opacity: pressed ? 0.7 : hovered ? 0.85 : 1 }]}
+    >
+      <MaterialIcons name="outlined-flag" size={18} color={colors.textMuted} />
+      <AppText variant="label" color={colors.textMuted}>
+        Report
+      </AppText>
+    </Pressable>
+  );
+}
+
 /** Who sent what, the note, and the first posters, over the way in (`children`). */
 function Intro({ send, testID, children }: { send: Send; testID: string; children: React.ReactNode }) {
-  const { colors } = useTheme();
   const count = send.films.length;
   return (
-    <Card testID={testID}>
+    <View testID={testID}>
       <View style={{ gap: spacing.md }}>
-        <AppText variant="eyebrow" color={colors.primary}>
-          Sent to you
-        </AppText>
         <AppText variant="title" accessibilityRole="header">
           {`${send.senderName} sent you “${send.title}” · ${count} film${count === 1 ? "" : "s"}`}
         </AppText>
@@ -127,7 +140,7 @@ function Intro({ send, testID, children }: { send: Send; testID: string; childre
         </AppText>
         {children}
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -154,7 +167,7 @@ function Start({ send, recheck }: { send: Send; recheck: () => Promise<boolean> 
   };
   return (
     <Intro send={send} testID="pick-intro">
-      <Button title="Start" icon="start" size="lg" loading={starting} disabled={!accountReady} onPress={start} testID="pick-start" />
+      <Button title="Start" icon="start" loading={starting} disabled={!accountReady} onPress={start} testID="pick-start" />
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </Intro>
   );
@@ -232,9 +245,12 @@ function Picking({
     <View style={{ gap: spacing.md }}>
       <View style={styles.row}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText variant="eyebrow" color={colors.primary} numberOfLines={1}>
-            {`${send.senderName} sent you`}
-          </AppText>
+          {/* The cards view keeps its header as it was: the deck below is frozen, and anything above it keeps its height. */}
+          {view === "cards" ? (
+            <AppText variant="eyebrow" color={colors.primary} numberOfLines={1}>
+              {`${send.senderName} sent you`}
+            </AppText>
+          ) : null}
           <AppText variant="title" numberOfLines={1}>
             {send.title}
           </AppText>
@@ -245,7 +261,7 @@ function Picking({
       <FrozenLook off={view !== "cards"}>
       <View style={styles.row}>
         <ViewSwitch value={view} onChange={setView} choices={choices} />
-        <Button title="Finish" icon="done" variant="outline" size="sm" loading={busy} disabled={!library.ready} onPress={finishNow} testID="pick-finish" />
+        <Button title="Finish" icon="done" variant={view === "cards" ? "outline" : "main"} size="sm" loading={busy} disabled={!library.ready} onPress={finishNow} testID="pick-finish" />
       </View>
       </FrozenLook>
       {view === "grid" ? (
@@ -287,18 +303,14 @@ function Picking({
  */
 function Done({ send, pick, finishing }: { send: Send; pick: SendPick; finishing: Finishing }) {
   const router = useRouter();
-  const { colors } = useTheme();
   const library = useLibrary();
   const collection = library.lists.find((l) => l.id === pick.token || l.collection?.source === pick.token) ?? null;
   const name = collection?.name ?? finishing.made;
   const keptFilms = send.films.filter((f) => pick.kept.includes(f.movieId));
   const count = keptFilms.length;
   return (
-    <Card testID="pick-done">
+    <View testID="pick-done">
       <View style={{ gap: spacing.md }}>
-        <AppText variant="eyebrow" color={colors.primary}>
-          {`${send.senderName}’s “${send.title}”`}
-        </AppText>
         <AppText variant="title" accessibilityRole="header">
           {count ? `You kept ${count} film${count === 1 ? "" : "s"}` : "You kept nothing"}
         </AppText>
@@ -324,7 +336,7 @@ function Done({ send, pick, finishing }: { send: Send; pick: SendPick; finishing
             {finishing.error ? <Notice tone="danger">{finishing.error}</Notice> : <AppText variant="muted">There&apos;s no collection of them in your lists.</AppText>}
             <Button
               title={finishing.error ? "Try again" : "Make your collection"}
-              variant="outline"
+              variant="secondary"
               onPress={() => finishing.make(keptFilms.map((f) => f.movieId))}
               testID="pick-make-collection"
               style={styles.alignStart}
@@ -332,7 +344,7 @@ function Done({ send, pick, finishing }: { send: Send; pick: SendPick; finishing
           </>
         )}
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -376,6 +388,7 @@ const styles = StyleSheet.create({
   column: { width: "100%", gap: spacing.lg },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
   note: { fontStyle: "italic" },
+  report: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md },
   strip: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.sm, paddingLeft: spacing.sm },
   poster: { width: 64, height: 96, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
   alignStart: { alignSelf: "flex-start" },

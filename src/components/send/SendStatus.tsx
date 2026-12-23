@@ -6,11 +6,11 @@
  */
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ShareLinkPanel } from "@/src/components/share/ShareLinkPanel";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { Card } from "@/src/components/ui/Layout";
+import { PageTitle, RowCard } from "@/src/components/ui/Layout";
 import { TextLink } from "@/src/components/ui/LinkPressable";
 import { Notice } from "@/src/components/ui/States";
 import { useFeedback } from "@/src/context/FeedbackContext";
@@ -99,7 +99,7 @@ export function SendStatus({ send }: { send: Send }) {
   return (
     <View style={{ gap: spacing.lg }} testID="send-status">
       <View style={{ gap: 4 }}>
-        <AppText variant="display">{send.title}</AppText>
+        <PageTitle>{send.title}</PageTitle>
         <AppText variant="muted" testID="send-counts">
           {peopleCounts(picks, send)}
         </AppText>
@@ -107,42 +107,42 @@ export function SendStatus({ send }: { send: Send }) {
       </View>
 
       {picks && picks.length === 0 ? <AppText variant="muted">Nobody has started yet.</AppText> : null}
-      {picks?.map((pick) => {
-        // Your collection with them, once your app has made it (known by their picks' token).
-        const collection = pick.done && pick.kept.length ? library.lists.find((l) => l.id === pick.token || l.collection?.source === pick.token) : undefined;
-        return (
-          <Card key={pick.uid} testID={`send-person-${pick.uid}`}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-              <View style={{ flex: 1 }}>
-                <AppText variant="heading">{pick.name}</AppText>
-                <AppText variant="caption">
-                  {pick.done ? "Finished" : "Still going"} · {keptText(pick.kept.length)}
-                </AppText>
-                {collection ? (
+      {picks?.length ? (
+        <RowCard testID="send-people">
+          {picks.map((pick) => {
+            // Your collection with them, once your app has made it (known by their picks' token).
+            const collection = pick.done && pick.kept.length ? library.lists.find((l) => l.id === pick.token || l.collection?.source === pick.token) : undefined;
+            return (
+              <View key={pick.uid} style={styles.person} testID={`send-person-${pick.uid}`}>
+                <View style={styles.personText}>
+                  <AppText variant="subtitle">{pick.name}</AppText>
                   <AppText variant="caption">
-                    {"Your collection: "}
-                    <TextLink
-                      href={`/list/${collection.id}`}
-                      onPress={() => router.push({ pathname: "/list/[id]", params: { id: collection.id } })}
-                      testID={`send-collection-${pick.uid}`}
-                    >
-                      {collection.name}
-                    </TextLink>
+                    {pick.done ? "Finished" : "Still going"} · {keptText(pick.kept.length)}
                   </AppText>
-                ) : null}
+                  {collection ? (
+                    <AppText variant="caption">
+                      {"Your collection: "}
+                      <TextLink
+                        href={`/list/${collection.id}`}
+                        onPress={() => router.push({ pathname: "/list/[id]", params: { id: collection.id } })}
+                        testID={`send-collection-${pick.uid}`}
+                      >
+                        {collection.name}
+                      </TextLink>
+                    </AppText>
+                  ) : null}
+                </View>
+                <Button title="Remove" variant="quiet" tone="danger" onPress={() => remove(pick)} testID={`send-remove-${pick.uid}`} />
               </View>
-              <Button title="Remove" variant="outline" size="sm" onPress={() => remove(pick)} testID={`send-remove-${pick.uid}`} />
-            </View>
-          </Card>
-        );
-      })}
+            );
+          })}
+        </RowCard>
+      ) : null}
 
       {state === "open" ? (
         <>
-          <Card>
-            <ShareLinkPanel url={url} message={`${send.senderName} sent you “${send.title}” on eyelevel: pick the films you want to watch. ${url}`} title="A list from eyelevel" />
-          </Card>
-          <Button title="Stop sharing" variant="outline" onPress={stop} loading={stopping} testID="send-stop" style={{ alignSelf: "flex-start" }} />
+          <ShareLinkPanel url={url} message={`${send.senderName} sent you “${send.title}” on eyelevel: pick the films you want to watch. ${url}`} title="A list from eyelevel" />
+          <Button title="Stop sharing" variant="secondary" onPress={stop} loading={stopping} testID="send-stop" style={{ alignSelf: "flex-start" }} />
         </>
       ) : (
         <Notice tone="info">
@@ -152,3 +152,8 @@ export function SendStatus({ send }: { send: Send }) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  person: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 56, paddingVertical: spacing.md },
+  personText: { flex: 1, gap: spacing.xs },
+});

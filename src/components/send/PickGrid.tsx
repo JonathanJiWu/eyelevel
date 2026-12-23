@@ -57,7 +57,7 @@ function Tile({ film, width, decision, onDecide }: { film: RoundFilm; width: num
         </AppText>
         <AppText variant="caption">{film.year ?? "—"}</AppText>
       </LinkPressable>
-      <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={name}>
+      <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={name} testID={`pick-choice-${film.id}`}>
         <Choice film={film} keep={false} selected={decision === false} onDecide={onDecide} />
         <Choice film={film} keep selected={decision === true} onDecide={onDecide} />
       </View>
@@ -65,6 +65,7 @@ function Tile({ film, width, decision, onDecide }: { film: RoundFilm; width: num
   );
 }
 
+/** One half of a film's two-way choice: Skip on the left, Keep on the right, sharing an edge, 44 high. */
 function Choice({ film, keep, selected, onDecide }: { film: RoundFilm; keep: boolean; selected: boolean; onDecide: Props["onDecide"] }) {
   const { colors } = useTheme();
   const tint = keep ? colors.success : colors.danger;
@@ -77,9 +78,12 @@ function Choice({ film, keep, selected, onDecide }: { film: RoundFilm; keep: boo
       testID={`pick-${keep ? "keep" : "skip"}-${film.id}`}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.choice,
+        keep ? styles.keep : styles.skip,
         {
           backgroundColor: selected ? (keep ? colors.successSoft : colors.dangerSoft) : hovered ? colors.surfaceAlt : "transparent",
-          borderColor: selected || hovered ? tint : colors.border,
+          borderColor: selected ? tint : colors.borderStrong,
+          // The chosen half draws over the shared edge.
+          zIndex: selected ? 1 : 0,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
@@ -95,7 +99,9 @@ function Choice({ film, keep, selected, onDecide }: { film: RoundFilm; keep: boo
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   title: { marginTop: 8, fontFamily: fonts.display, fontSize: 17, lineHeight: 20 },
-  // At the foot of the tile, so a row's buttons line up whatever the titles' lengths.
-  choices: { flexDirection: "row", gap: 6, marginTop: "auto" },
-  choice: { flex: 1, minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderWidth: 1, borderRadius: radius.md },
+  // At the foot of the tile, so a row's choices line up whatever the titles' lengths.
+  choices: { flexDirection: "row", marginTop: "auto" },
+  choice: { flex: 1, height: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderWidth: 1 },
+  skip: { borderTopLeftRadius: radius.md, borderBottomLeftRadius: radius.md },
+  keep: { marginLeft: -1, borderTopRightRadius: radius.md, borderBottomRightRadius: radius.md },
 });

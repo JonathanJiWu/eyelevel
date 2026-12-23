@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { addToLists, expect, patchPage, register, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
+import { addToLists, askToDeleteList, createList, expect, expectFits, patchPage, register, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
 const INTERSTELLAR = 157336;
 const INCEPTION = 27205;
@@ -81,11 +81,13 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
   await page.getByRole("tab", { name: /Watched \(1\)/ }).click();
   await expect(page.getByTestId(`list-item-${INTERSTELLAR}`)).toHaveCount(0);
   await page.getByRole("tab", { name: /All \(2\)/ }).click();
+  await page.getByTestId("list-sort").click();
   await page.getByTestId("list-sort-title").click();
   const order = await page.getByTestId(/^list-item-/).evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
   expect(order).toEqual([`list-item-${INCEPTION}`, `list-item-${INTERSTELLAR}`]);
 
   // Remove + undo.
+  await page.getByTestId(`row-menu-${INTERSTELLAR}`).click();
   await page.getByTestId(`remove-${INTERSTELLAR}`).click();
   await expect(page.getByTestId(`list-item-${INTERSTELLAR}`)).toHaveCount(0);
   await toast(page).getByRole("button", { name: "Undo" }).click();
@@ -116,7 +118,7 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
   // Delete a list (with confirmation); movies in other lists remain.
   await page.goto("/lists");
   await page.getByTestId("list-card-Date nights").click();
-  await page.getByTestId("delete-list").click();
+  await askToDeleteList(page);
   await expect(page.getByTestId("confirm-dialog")).toContainText("Delete “Date nights”?");
   await page.getByTestId("confirm-dialog-confirm").click();
   await expect(page).toHaveURL(/\/lists$/);
@@ -170,4 +172,161 @@ test("a film's buttons and stars stay put while your lists load, on a computer a
       expect(Math.hypot(dx, dy), `${id} moved ${Math.round(dx)}px across and ${Math.round(dy)}px down at ${viewport.width}px wide`).toBeLessThan(1);
     }
   }
+});
+
+/** A new account whose Watchlist holds Inception and Interstellar, open on its page. */
+async function watchlistOfTwo(page: Page, prefix: string) {
+  await register(page, uniqueUser(prefix));
+  await addToLists(page, INCEPTION, ["Watchlist"]);
+  await addToLists(page, INTERSTELLAR, ["Watchlist"]);
+  await page.goto("/lists");
+  await page.getByTestId("list-card-Watchlist").click();
+  await expect(page.getByTestId(`list-item-${INTERSTELLAR}`)).toBeVisible();
+}
+
+test("My Lists says '3 lists', and its cards say no more than the name, the count and the icon", async ({ page }) => {
+  test.setTimeout(120_000);
+  await register(page, uniqueUser("mylists"));
+  for (const name of ["Date night", "Classics"]) {
+    await page.goto("/lists");
+    await page.getByTestId("create-list").click();
+    await page.getByTestId("list-name-input").fill(name);
+    await page.getByTestId("visibility-friends").click();
+    await page.getByTestId("list-editor-submit").click();
+    await expect(page.getByTestId("list-title")).toHaveText(name);
+  }
+  await page.goto("/lists");
+  await expect(page.getByTestId("my-lists-count")).toHaveText("3 lists");
+  const cards = page.getByTestId("my-lists");
+  await expect(cards.getByTestId("list-card-Classics")).toContainText("0 movies");
+  await expect(cards).not.toContainText("Friends can see");
+  await expect(cards).not.toContainText("Private");
+  // The icon still says it, to a screen reader.
+  await expect(cards.getByTestId("list-card-Classics")).toHaveAttribute("aria-label", /shared with friends/);
+});
+
+test("the list header has Send and Edit, with no Delete, no 'Back to my lists' and no counts line; Send is hidden on an empty list; Private reads 'Private'", async ({ page }) => {
+  test.setTimeout(120_000);
+  await register(page, uniqueUser("header"));
+  await createList(page, "Empty one", "private");
+  await expect(page.getByTestId("list-title")).toHaveText("Empty one");
+  await expect(page.getByRole("heading", { name: "Empty one" })).toBeVisible();
+  await expect(page.getByTestId("edit-list")).toBeVisible();
+  await expect(page.getByTestId("send-list")).toHaveCount(0);
+  await expect(page.getByTestId("list-visibility")).toHaveText("Private");
+
+  await addToLists(page, INCEPTION, ["Empty one"]);
+  await page.goto("/lists");
+  await page.getByTestId("list-card-Empty one").click();
+  const detail = page.getByTestId("list-detail");
+  await expect(page.getByTestId("send-list")).toBeVisible();
+  await expect(page.getByTestId("edit-list")).toBeVisible();
+  // Delete is in the Edit sheet, not the header.
+  await expect(page.getByTestId("delete-list")).toHaveCount(0);
+  await expect(detail).not.toContainText("Back to my lists");
+  await expect(detail).not.toContainText(/\d+ movies? · \d+ watched/);
+  await page.getByTestId("edit-list").click();
+  await expect(page.getByTestId("list-editor").getByTestId("delete-list")).toBeVisible();
+});
+
+test("All / To watch / Watched and Sort share one row", async ({ page }) => {
+  test.setTimeout(120_000);
+  await watchlistOfTwo(page, "onerow");
+  const centre = async (box: ReturnType<typeof page.getByTestId>) => {
+    const b = (await box.boundingBox())!;
+    return b.y + b.height / 2;
+  };
+  const sort = page.getByTestId("list-sort");
+  await expect(sort).toContainText("Sort: Recently added");
+  const sortY = await centre(sort);
+  for (const name of [/All \(2\)/, /To watch \(2\)/, /Watched \(0\)/]) expect(Math.abs((await centre(page.getByRole("tab", { name })) ) - sortY)).toBeLessThan(4);
+  await expect(page.getByTestId("list-sort-title")).toHaveCount(0);
+});
+
+test("on a computer a list's page is a 760 px column", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await watchlistOfTwo(page, "column");
+  for (const id of ["list-detail", `list-item-${INTERSTELLAR}`]) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.width, id).toBeLessThanOrEqual(760.5);
+    expect(box.width, id).toBeGreaterThan(600);
+  }
+});
+
+test("a row's ⋯ menu and Sort work by keyboard and screen reader", async ({ page }) => {
+  test.setTimeout(120_000);
+  await watchlistOfTwo(page, "menus");
+  // A row's ⋯: Enter opens a dialog named after the film, whose items are menu items.
+  const trigger = page.getByTestId(`row-menu-${INTERSTELLAR}`);
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("dialog", { name: "Interstellar" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Move or copy" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Remove from Watchlist" })).toBeVisible();
+  // Focus is in the dialog, not on its backdrop.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'))).toBe(true);
+  // (Escape is heard once the sheet has finished fading in: press it until it closes.)
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden({ timeout: 1000 });
+  }).toPass();
+  await expect(trigger).toBeFocused();
+
+  // Sort shows the current one checked.
+  const sort = page.getByTestId("list-sort");
+  await expect(sort).toHaveAttribute("aria-haspopup", "menu");
+  await sort.focus();
+  await page.keyboard.press("Enter");
+  const items = page.getByRole("dialog", { name: "Sort by" });
+  await expect(items.getByRole("menuitemradio", { name: "Recently added" })).toHaveAttribute("aria-checked", "true");
+  await expect(items.getByRole("menuitemradio", { name: "Title" })).toHaveAttribute("aria-checked", "false");
+  await page.getByTestId("list-sort-title").click();
+  await expect(items).toBeHidden();
+  await expect(sort).toContainText("Sort: Title");
+  await sort.click();
+  await expect(items.getByRole("menuitemradio", { name: "Title" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("a sheet takes focus when it opens: the list picker's focus is inside it, not on its backdrop", async ({ page }) => {
+  test.setTimeout(120_000);
+  await register(page, uniqueUser("focus"));
+  await page.goto(`/movie/${INCEPTION}`);
+  const trigger = page.getByTestId("choose-lists");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const picker = page.getByTestId("list-picker");
+  await expect(picker).toBeVisible();
+  await page.waitForTimeout(500); // past the fade-in
+  const where = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    return { inside: !!el?.closest('[role="dialog"][aria-label]'), tag: el?.outerHTML.slice(0, 120) ?? "" };
+  });
+  expect(where.inside, JSON.stringify(where)).toBe(true);
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden({ timeout: 1000 });
+  }).toPass();
+  await expect(trigger).toBeFocused();
+});
+
+test("a list's page fits at 320 px, and a title like Interstellar isn't broken mid-word", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await watchlistOfTwo(page, "narrow");
+  await expectFits(page);
+  const title = page.getByTestId(`list-item-${INTERSTELLAR}`).getByText("Interstellar", { exact: true });
+  const [box, word] = await title.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+    return [lines.size, el.getBoundingClientRect().width] as const;
+  });
+  expect(box, "Interstellar is on one line").toBe(1);
+  expect(word).toBeGreaterThan(60);
+  await page.getByTestId(`row-menu-${INTERSTELLAR}`).click();
+  await expectFits(page);
 });

@@ -1,8 +1,10 @@
 import type { Browser, Page } from "@playwright/test";
 import {
   addToLists,
+  askToDeleteList,
   createList,
   expect,
+  expectFits,
   FIRESTORE_EMULATOR,
   lookupAccount,
   newPage,
@@ -400,7 +402,7 @@ test("after finishing, the link offers to make Sam's collection again when it is
   // Sam deletes it (as the page closing before it was made would leave things), then opens the link again.
   await sam.page.getByTestId("pick-open-collection").click();
   await expect(sam.page.getByTestId("list-title")).toHaveText(name);
-  await sam.page.getByTestId("delete-list").click();
+  await askToDeleteList(sam.page);
   await sam.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(sam.page)).toContainText(`Deleted “${name}”`);
   await sam.page.goto(path);
@@ -412,7 +414,7 @@ test("after finishing, the link offers to make Sam's collection again when it is
   await expectCollection(sam.page, name, [DARK_KNIGHT]);
 
   // Made again, it can be deleted again (the final review's dismiss probe): gone, after a reload too.
-  await sam.page.getByTestId("delete-list").click();
+  await askToDeleteList(sam.page);
   await sam.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(sam.page)).toContainText(`Deleted “${name}”`);
   await expect(sam.page).toHaveURL(/\/lists$/);
@@ -566,7 +568,7 @@ test("deleting a list Alex sent stops its open link: a newcomer sees This link i
   await expect(sam.page.getByTestId("pick-progress")).toHaveText("1 of 4");
 
   // Alex deletes Noir from its page; the question says what happens to the open link.
-  await alex.page.getByTestId("delete-list").click();
+  await askToDeleteList(alex.page);
   await expect(alex.page.getByTestId("confirm-dialog")).toContainText("Its open link stops taking new people. Anyone already going through it can finish.");
   await alex.page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(alex.page)).toContainText("Deleted “Noir”");
@@ -717,7 +719,10 @@ test("with Alex's page open, Alex & Sam appears in Alex's Collections when Sam f
   await expect(card).toContainText(`with ${sam.user.displayName} · from ${alex.user.displayName}'s Noir`);
   // My lists shows plain lists only, and says so in its count.
   await expect(alex.page.getByTestId("my-lists").getByTestId(`list-card-${name}`)).toHaveCount(0);
-  await expect(alex.page.getByTestId("my-lists-count")).toContainText("2 lists");
+  await expect(alex.page.getByTestId("my-lists-count")).toHaveText("2 lists");
+  await expect(section).toContainText("From lists you sent or were sent");
+  await expect(section).not.toContainText("Made from");
+  await expect(card).not.toContainText("Private");
   await expectCollection(alex.page, name, [DARK_KNIGHT, MATRIX]);
   await expect(alex.page.getByTestId("collection-from")).toContainText(`with ${sam.user.displayName} · from ${alex.user.displayName}'s Noir`);
   await expect(alex.page.getByTestId("list-visibility")).toContainText("Private");
@@ -857,7 +862,7 @@ test("with 100 collections already, Alex's Lists says one is waiting, and it's m
 
 /** Deletes the open collection from its page, saying yes to the question. */
 async function deleteOpenCollection(page: Page) {
-  await page.getByTestId("delete-list").click();
+  await askToDeleteList(page);
   await page.getByTestId("confirm-dialog-confirm").click();
   await expect(page).toHaveURL(/\/lists$/);
 }
@@ -926,6 +931,7 @@ test("two people finish with a film Alex no longer has: both of Alex's collectio
   test.setTimeout(240_000);
   const { alex, path } = await alexSends(browser);
   // Alex takes The Dark Knight out of his lists (it's still in what he sent), then closes his page.
+  await alex.page.getByTestId(`row-menu-${DARK_KNIGHT}`).click();
   await alex.page.getByTestId(`remove-${DARK_KNIGHT}`).click();
   await expect(alex.page.getByTestId(`list-item-${DARK_KNIGHT}`)).toHaveCount(0);
   await alex.page.close();
@@ -943,4 +949,176 @@ test("two people finish with a film Alex no longer has: both of Alex's collectio
   await expectCollection(back, samName, [DARK_KNIGHT, MATRIX]);
   await expectCollection(back, joName, [DARK_KNIGHT, INTERSTELLAR]);
   await Promise.all([alex.context.close(), sam.context.close(), jo.context.close()]);
+});
+
+/** The computed style of the test id's element. */
+const styleOf = (page: Page, testID: string, property: string) =>
+  page.getByTestId(testID).evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
+
+test("Sent is one card with a row per send: the whole row opens it, and Stop sharing stays", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const ana = await newUserPage(browser, "rows");
+  await listWithFilms(ana.page, "Noir");
+  const first = await sendList(ana.page);
+  await ana.page.getByTestId("send-done").click();
+  const second = await sendList(ana.page);
+  await ana.page.getByTestId("send-done").click();
+  const sent = ana.page.getByTestId("list-sends");
+  await expect(ana.page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  // One card holds both rows.
+  const card = sent.getByTestId("list-sends-card");
+  await expect(card).toHaveCount(1);
+  await expect(card.getByTestId(/^list-send-[A-Z2-9]+$/)).toHaveCount(2);
+  await expect(sent).not.toContainText("View");
+  // Stop sharing stays on each open row.
+  await expect(card.getByRole("button", { name: "Stop sharing" })).toHaveCount(2);
+  // Each row is a link to its page, and pressing anywhere on it (its date line, say) opens it.
+  const row = sent.getByTestId(`list-send-${first.split("/").pop()}`);
+  await row.getByText(/^Sent /).click();
+  await expect(ana.page).toHaveURL(new RegExp(`${first}$`));
+  await expect(ana.page.getByTestId("send-status")).toBeVisible();
+  expect(second).not.toBe(first);
+  await ana.context.close();
+});
+
+test("Alex's page for a link: people are rows in one card, and the QR panel isn't in a second card", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const { localId } = await lookupAccount(sam.user.email);
+  await alex.page.goto(path);
+  const people = alex.page.getByTestId("send-people");
+  await expect(people.getByTestId(`send-person-${localId}`)).toContainText("Still going");
+  await expect(alex.page.getByRole("heading", { name: "Noir" })).toBeVisible();
+  // The people's card has an edge; nothing around the QR panel does.
+  expect(await people.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+  const edges = await alex.page.getByTestId("round-qr").evaluate((el) => {
+    const out: string[] = [];
+    for (let node = el.parentElement; node && node.getAttribute("data-testid") !== "send-status"; node = node.parentElement) out.push(getComputedStyle(node).borderTopWidth);
+    return out;
+  });
+  expect(edges.filter((w) => w !== "0px")).toEqual([]);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("a sent list's page: no eyebrows, boxes or caption in the preview, intro, grid and done views; the cards view keeps its header; Report is a muted link at the end; Skip / Keep is one 44 px choice", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser, "Friday night?");
+  const sender = alex.user.displayName;
+  const sam = await newPage(browser);
+  await sam.page.goto(path);
+  const preview = sam.page.getByTestId("pick-preview");
+  await expect(preview).toContainText(`${sender} sent you “Noir” · 4 films`);
+  await expect(preview.getByRole("heading", { name: new RegExp(`${sender} sent you`) })).toBeVisible();
+  await expect(preview).not.toContainText(/^sent to you$/im);
+  expect(await styleOf(sam.page, "pick-preview", "border-top-width")).toBe("0px");
+  // No caption under Sign in to pick.
+  await expect(preview).not.toContainText("Sign in or create an account to go through it");
+  await expect(sam.page.getByTestId("pick-report")).toHaveCount(0);
+  await expectFits(sam.page);
+  await sam.page.setViewportSize({ width: 320, height: 640 });
+  await expectFits(sam.page);
+  await sam.page.setViewportSize({ width: 1280, height: 860 });
+
+  await register(sam.page, uniqueUser("sam"), { redirect: path });
+  const intro = sam.page.getByTestId("pick-intro");
+  await expect(intro).toContainText(`${sender} sent you “Noir”`);
+  await expect(intro).not.toContainText(/^sent to you$/im);
+  expect(await styleOf(sam.page, "pick-intro", "border-top-width")).toBe("0px");
+  // Report: a muted Quiet link at the end, 44 px, with no fill and no edge, below the way in.
+  const report = sam.page.getByTestId("pick-report");
+  const reportBox = (await report.boundingBox())!;
+  expect(reportBox.height).toBe(44);
+  expect(reportBox.y).toBeGreaterThan((await sam.page.getByTestId("pick-start").boundingBox())!.y);
+  expect(await styleOf(sam.page, "pick-report", "background-color")).toBe("rgba(0, 0, 0, 0)");
+  expect(await styleOf(sam.page, "pick-report", "border-top-width")).toBe("0px");
+  const muted = await intro.getByText(/^Keep the films you'd watch/).evaluate((el) => getComputedStyle(el).color);
+  expect(await report.getByText("Report").evaluate((el) => getComputedStyle(el).color)).toBe(muted);
+  await expectFits(sam.page);
+
+  await sam.page.getByTestId("pick-start").click();
+  await expect(sam.page.getByTestId("pick-progress")).toHaveText("0 of 4");
+  // The cards view keeps its header, eyebrow and all (it is frozen).
+  await expect(sam.page.getByText(`${sender} sent you`, { exact: true })).toBeVisible();
+  await showGrid(sam.page);
+  await expect(sam.page.getByTestId("pick-grid")).toBeVisible();
+  await expect(sam.page.getByText(`${sender} sent you`, { exact: true })).toHaveCount(0);
+  // Each film's Skip / Keep is one two-way choice, 44 px high.
+  const choice = sam.page.getByTestId(`pick-choice-${DARK_KNIGHT}`);
+  expect((await choice.boundingBox())!.height).toBe(44);
+  await expect(choice).toHaveAttribute("role", "radiogroup");
+  await expect(choice.getByRole("radio")).toHaveCount(2);
+  for (const key of ["skip", "keep"]) expect((await sam.page.getByTestId(`pick-${key}-${DARK_KNIGHT}`).boundingBox())!.height).toBe(44);
+  await expectFits(sam.page);
+  await sam.page.setViewportSize({ width: 320, height: 640 });
+  await expectFits(sam.page);
+  await sam.page.setViewportSize({ width: 1280, height: 860 });
+  await sam.page.getByTestId(`pick-keep-${DARK_KNIGHT}`).click();
+  await expect(sam.page.getByTestId(`pick-keep-${DARK_KNIGHT}`)).toHaveAttribute("aria-checked", "true");
+  await expect(sam.page.getByTestId(`pick-skip-${DARK_KNIGHT}`)).toHaveAttribute("aria-checked", "false");
+
+  await finishNow(sam.page);
+  const done = sam.page.getByTestId("pick-done");
+  await expect(done).toContainText("You kept 1 film");
+  await expect(done).not.toContainText(`${sender}’s “Noir”`);
+  expect(await styleOf(sam.page, "pick-done", "border-top-width")).toBe("0px");
+  await expectFits(sam.page);
+  await sam.page.setViewportSize({ width: 320, height: 640 });
+  await expectFits(sam.page);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("someone with only collections sees one line, not 'No lists yet', above Collections", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await startsPicking(browser, path);
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT], name);
+  // Sam deletes the Watchlist, the only list of Sam's own.
+  await sam.page.goto("/lists");
+  await sam.page.getByTestId("list-card-Watchlist").click();
+  await askToDeleteList(sam.page);
+  await sam.page.getByTestId("confirm-dialog-confirm").click();
+  await expect(sam.page).toHaveURL(/\/lists$/);
+  await expect(sam.page.getByTestId("my-lists-count")).toHaveText("0 lists");
+  await expect(sam.page.getByTestId("list-card-Watchlist")).toHaveCount(0);
+  await expect(sam.page.getByText("No lists yet")).toHaveCount(0);
+  const line = sam.page.getByTestId("no-own-lists");
+  await expect(line).toHaveText("No lists of your own yet.");
+  await expect(sam.page.getByTestId("collections-section").getByTestId(`list-card-${name}`)).toBeVisible();
+  const [lineBox, sectionBox] = [(await line.boundingBox())!, (await sam.page.getByTestId("collections-section").boundingBox())!];
+  expect(lineBox.y).toBeLessThan(sectionBox.y);
+  // New list stays in the header.
+  await expect(sam.page.getByTestId("create-list")).toBeVisible();
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("at 320 px: a collection, the Send sheet and Alex's page for a link fit", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { alex, path } = await alexSends(browser);
+  await alex.page.setViewportSize({ width: 320, height: 640 });
+  await alex.page.goto("/lists");
+  await alex.page.getByTestId("list-card-Noir").click();
+  await expect(alex.page.getByTestId("list-item-27205")).toBeVisible();
+  await expectFits(alex.page);
+  await alex.page.getByTestId("send-list").click();
+  await expect(alex.page.getByTestId("send-sheet")).toContainText("Anyone who opens the link");
+  await expectFits(alex.page);
+  await alex.page.getByTestId("send-create").click();
+  await expect(alex.page.getByTestId("send-link")).toBeVisible();
+  await expectFits(alex.page);
+  await alex.page.getByTestId("send-done").click();
+  await alex.page.goto(path);
+  await expect(alex.page.getByTestId("send-status")).toBeVisible();
+  await expectFits(alex.page);
+
+  const sam = await startsPicking(browser, path);
+  await sam.page.setViewportSize({ width: 320, height: 640 });
+  const name = `${alex.user.displayName} & ${sam.user.displayName}`;
+  await decideAll(sam.page, [DARK_KNIGHT], name);
+  await sam.page.goto("/lists");
+  await sam.page.getByTestId("collections-section").getByTestId(`list-card-${name}`).click();
+  await expect(sam.page.getByTestId("collection-from")).toBeVisible();
+  await expectFits(sam.page);
+  await Promise.all([alex.context.close(), sam.context.close()]);
 });

@@ -1,4 +1,3 @@
-import MaterialIcons from "@/src/components/ui/icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -7,6 +6,7 @@ import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
 import { Poster } from "@/src/components/movies/Poster";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import MaterialIcons from "@/src/components/ui/icons";
 import { ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
@@ -14,8 +14,8 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary, type ListSummary } from "@/src/context/LibraryContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useCollectionsWaiting } from "@/src/hooks/useCollectSends";
-import { collectionLine } from "@/src/lib/sends";
 import { useResponsive } from "@/src/hooks/useResponsive";
+import { collectionLine } from "@/src/lib/sends";
 import { radius, spacing } from "@/src/theme/colors";
 
 export default function ListsScreen() {
@@ -37,12 +37,11 @@ function ListsContent() {
   const cols = Math.min(columns(260, 4, pageWidth), 4);
   const cardWidth = Math.floor((pageWidth - spacing.md * (cols - 1)) / cols);
   const waiting = useCollectionsWaiting();
-  const watched = library.library.filter((e) => e.watched).length;
-  const rated = library.library.filter((e) => e.rating !== null).length;
 
   if (!library.ready) return library.error ? <Notice tone="danger">{library.error}</Notice> : <LoadingState label="Loading your lists…" />;
 
   const plain = library.lists.filter((l) => !l.collection);
+  const hasCollections = library.collections.length > 0 || waiting > 0;
   const card = (list: ListSummary) => (
     <ListCard key={list.id} list={list} width={cardWidth} onPress={() => router.push({ pathname: "/list/[id]", params: { id: list.id } })} />
   );
@@ -51,27 +50,28 @@ function ListsContent() {
     <View style={{ gap: spacing.lg }}>
       <SectionHeader
         title="My lists"
-        subtitle={`${plain.length} list${plain.length === 1 ? "" : "s"} · ${watched} watched · ${rated} rated`}
+        subtitle={`${plain.length} list${plain.length === 1 ? "" : "s"}`}
         subtitleTestID="my-lists-count"
         action={<Button title="New list" icon="add" onPress={() => setCreating(true)} testID="create-list" />}
       />
       {library.error ? <Notice tone="danger">{library.error}</Notice> : null}
       {plain.length === 0 ? (
-        <EmptyState
-          icon="playlist-add"
-          title="No lists yet"
-          message="Create a list, then add movies from Discover."
-          actionLabel="Create your first list"
-          onAction={() => setCreating(true)}
-        />
+        // Someone who has only collections gets a line, not an empty page above them.
+        hasCollections ? (
+          <AppText variant="muted" testID="no-own-lists">
+            No lists of your own yet.
+          </AppText>
+        ) : (
+          <EmptyState icon="playlist-add" title="No lists yet" message="Tap New list, then add movies from Discover." />
+        )
       ) : (
         <View style={styles.grid} testID="my-lists">
           {plain.map(card)}
         </View>
       )}
-      {library.collections.length || waiting ? (
+      {hasCollections ? (
         <View style={{ gap: spacing.md }} testID="collections-section">
-          <SectionHeader title="Collections" subtitle="Made from lists you sent or were sent" />
+          <SectionHeader title="Collections" subtitle="From lists you sent or were sent" />
           {waiting ? (
             <Notice tone="warning" testID="collections-waiting">
               {waiting === 1 ? "Remove a collection to add this one" : `${waiting} collections are waiting: remove a collection to add them`}
@@ -124,7 +124,7 @@ function ListCard({ list, width, onPress }: { list: ListSummary; width: number; 
           <MaterialIcons name={list.visibility === "friends" ? "group" : "lock"} size={18} color={colors.textMuted} />
         </View>
         <AppText variant="caption">
-          {list.count} movie{list.count === 1 ? "" : "s"} · {list.visibility === "friends" ? "Friends can see" : "Private"}
+          {list.count} movie{list.count === 1 ? "" : "s"}
         </AppText>
         {list.collection ? (
           <AppText variant="muted" numberOfLines={2}>

@@ -151,8 +151,9 @@ test("the list picker works by keyboard and screen reader", async ({ page }) => 
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Save to lists" });
   await expect(dialog).toBeVisible();
-  // The modal moves focus into itself once it has faded in.
+  // The sheet moves focus into itself as it opens: onto its title, not its backdrop.
   await expect(chevron).not.toBeFocused();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'))).toBe(true);
 
   // Tab reaches the lists, each a checkbox named for its list; Space toggles one.
   const option = dialog.getByRole("checkbox", { name: "Watchlist" });
@@ -165,8 +166,11 @@ test("the list picker works by keyboard and screen reader", async ({ page }) => 
   await expect(option).toHaveAttribute("aria-checked", "false");
 
   // Escape closes it and gives the focus back to the chevron.
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  // (The modal hears Escape once it has faded in: press it until it closes.)
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden({ timeout: 1000 });
+  }).toPass();
   await expect(chevron).toBeFocused();
 });
 

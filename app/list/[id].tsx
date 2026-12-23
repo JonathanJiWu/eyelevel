@@ -1,7 +1,6 @@
-import MaterialIcons from "@/src/components/ui/icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { HalfStarRating } from "@/src/components/diary/Stars";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
@@ -12,9 +11,11 @@ import { Poster } from "@/src/components/movies/Poster";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
-import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
-import { ScrollScreen } from "@/src/components/ui/Layout";
+import { Chip, Segmented } from "@/src/components/ui/Chip";
+import MaterialIcons from "@/src/components/ui/icons";
+import { PageTitle, RowCard, ScrollScreen } from "@/src/components/ui/Layout";
 import { LinkPressable } from "@/src/components/ui/LinkPressable";
+import { Menu, menuTriggerProps } from "@/src/components/ui/Menu";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import type { LibraryEntry } from "@/src/data/types";
 import { useFeedback } from "@/src/context/FeedbackContext";
@@ -25,7 +26,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { offersOn, useAvailability } from "@/src/hooks/useWatch";
 import { collectionLine, stillOpen } from "@/src/lib/sends";
 import { friendlyError } from "@/src/lib/errors";
-import { radius, spacing } from "@/src/theme/colors";
+import { spacing } from "@/src/theme/colors";
 
 type SortKey = "added" | "title" | "year" | "rating" | "score";
 type Show = "all" | "unwatched" | "watched";
@@ -58,7 +59,7 @@ function sortEntries(entries: LibraryEntry[], sort: SortKey): LibraryEntry[] {
 
 export default function ListScreen() {
   return (
-    <ScrollScreen testID="list-scroll">
+    <ScrollScreen testID="list-scroll" column>
       <RequireAccount title="Sign in to see this list" message="Watchlists are private to your account.">
         <ListContent />
       </RequireAccount>
@@ -78,6 +79,8 @@ function ListContent() {
   const [onlyMine, setOnlyMine] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sorting, setSorting] = useState(false);
+  const [menuFor, setMenuFor] = useState<LibraryEntry | null>(null);
   const [busyMovie, setBusyMovie] = useState<number | null>(null);
   const list = library.lists.find((l) => l.id === id);
   const sends = useSentFrom(id ?? "");
@@ -166,22 +169,23 @@ function ListContent() {
     }
   };
 
+  const sortLabel = SORTS.find((x) => x.key === sort)?.label ?? "";
+
   return (
     <View style={{ gap: spacing.lg }} testID="list-detail">
       <Stack.Screen options={{ title: list.name }} />
-      <View style={{ gap: 6 }}>
+      <View style={{ gap: spacing.sm }}>
         <View style={styles.headerRow}>
-          <AppText variant="display" style={{ flex: 1 }} testID="list-title">
-            {list.name}
-          </AppText>
-          <Button title="Send" icon="send" variant="outline" size="sm" onPress={() => setSending(true)} disabled={entries.length === 0} testID="send-list" />
-          <IconButton icon="edit" label="Edit list" onPress={() => setEditing(true)} testID="edit-list" />
-          <IconButton icon="delete-outline" label="Delete list" color={colors.danger} onPress={deleteList} testID="delete-list" />
+          <View style={styles.titleBox}>
+            <PageTitle testID="list-title">{list.name}</PageTitle>
+          </View>
+          {entries.length ? <Button title="Send" icon="send" onPress={() => setSending(true)} testID="send-list" /> : null}
+          <Button title="Edit" icon="edit" variant="secondary" onPress={() => setEditing(true)} testID="edit-list" />
         </View>
         <View style={styles.meta}>
           <MaterialIcons name={list.visibility === "friends" ? "group" : "lock"} size={16} color={colors.textMuted} />
           <AppText variant="muted" testID="list-visibility">
-            {list.visibility === "friends" ? "Friends can see this list" : "Private — only you can see this list"}
+            {list.visibility === "friends" ? "Friends can see this list" : "Private"}
           </AppText>
         </View>
         {list.collection ? (
@@ -190,19 +194,11 @@ function ListContent() {
             {list.createdAt ? ` · made ${list.createdAt.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}
           </AppText>
         ) : null}
-        <AppText variant="muted">
-          {entries.length} movie{entries.length === 1 ? "" : "s"} · {watchedCount} watched
-        </AppText>
         {list.description ? <AppText>{list.description}</AppText> : null}
       </View>
 
       {entries.length ? (
-        <View style={{ gap: spacing.sm }}>
-          <ChipRow>
-            {SORTS.map((s) => (
-              <Chip key={s.key} label={s.label} selected={sort === s.key} onPress={() => setSort(s.key)} testID={`list-sort-${s.key}`} />
-            ))}
-          </ChipRow>
+        <View style={styles.controls}>
           <Segmented
             value={show}
             onChange={setShow}
@@ -212,17 +208,16 @@ function ListContent() {
               { value: "watched", label: "Watched", count: watchedCount },
             ]}
           />
+          <Button title={`Sort: ${sortLabel}`} icon="sort" variant="secondary" onPress={() => setSorting(true)} testID="list-sort" {...menuTriggerProps(sorting)} />
           {hasServices ? (
-            <ChipRow>
-              <Chip
-                label={watch.loading ? "On my services" : `On my services (${mineCount})`}
-                icon="live-tv"
-                selected={onlyMine}
-                disabled={watch.loading}
-                onPress={() => setOnlyMine((v) => !v)}
-                testID="list-only-mine"
-              />
-            </ChipRow>
+            <Chip
+              label={watch.loading ? "On my services" : `On my services (${mineCount})`}
+              icon="live-tv"
+              selected={onlyMine}
+              disabled={watch.loading}
+              onPress={() => setOnlyMine((v) => !v)}
+              testID="list-only-mine"
+            />
           ) : null}
         </View>
       ) : null}
@@ -244,20 +239,20 @@ function ListContent() {
           testID="list-empty-filtered"
         />
       ) : (
-        <View style={{ gap: spacing.sm }}>
+        <RowCard>
           {visible.map((entry) => (
-            <View key={entry.movieId} style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]} testID={`list-item-${entry.movieId}`}>
+            <View key={entry.movieId} style={styles.row} testID={`list-item-${entry.movieId}`}>
               <LinkPressable
                 href={`/movie/${entry.movieId}`}
                 accessibilityLabel={entry.title}
                 onPress={() => router.push({ pathname: "/movie/[id]", params: { id: String(entry.movieId) } })}
                 style={styles.rowMain}
               >
-                <View style={{ width: 56 }}>
+                <View style={{ width: 48 }}>
                   <Poster path={entry.posterPath} title={entry.title} size="w154" />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="heading" numberOfLines={2}>
+                  <AppText variant="heading" style={styles.rowTitle} numberOfLines={2}>
                     {entry.title}
                   </AppText>
                   <AppText variant="caption">
@@ -281,27 +276,55 @@ function ListContent() {
                   onPress={() => toggleWatched(entry)}
                   testID={`watched-${entry.movieId}`}
                 />
-                <IconButton icon="playlist-add" label={`Move or copy ${entry.title}`} onPress={() => openPicker(entry)} testID={`move-${entry.movieId}`} />
-                <IconButton
-                  icon="remove-circle-outline"
-                  label={`Remove ${entry.title} from ${list.name}`}
-                  color={colors.danger}
-                  disabled={busyMovie === entry.movieId}
-                  onPress={() => remove(entry)}
-                  testID={`remove-${entry.movieId}`}
-                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`More for ${entry.title}`}
+                  onPress={() => setMenuFor(entry)}
+                  testID={`row-menu-${entry.movieId}`}
+                  {...menuTriggerProps(menuFor?.movieId === entry.movieId)}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                    styles.more,
+                    { backgroundColor: hovered ? colors.primarySoft : "transparent", opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  {/* The three dots are drawn, not a glyph: the icon font is trimmed to what the app uses. */}
+                  <View style={styles.dots}>
+                    {[0, 1, 2].map((i) => (
+                      <View key={i} style={[styles.dot, { backgroundColor: colors.text }]} />
+                    ))}
+                  </View>
+                </Pressable>
               </View>
             </View>
           ))}
-        </View>
+        </RowCard>
       )}
 
       {entries.length && Object.keys(watch.availability).length ? <JustWatchCredit /> : null}
 
       <SentSection sends={sends} />
 
-      <Button title="Back to my lists" variant="ghost" icon="arrow-back" onPress={() => router.dismissTo("/lists")} style={{ alignSelf: "flex-start" }} />
-
+      <Menu
+        visible={sorting}
+        onClose={() => setSorting(false)}
+        title="Sort by"
+        testID="list-sort-menu"
+        items={SORTS.map((x) => ({ key: x.key, label: x.label, selected: sort === x.key, onPress: () => setSort(x.key), testID: `list-sort-${x.key}` }))}
+      />
+      <Menu
+        visible={!!menuFor}
+        onClose={() => setMenuFor(null)}
+        title={menuFor?.title ?? ""}
+        testID="row-menu"
+        items={
+          menuFor
+            ? [
+                { key: "move", label: "Move or copy", icon: "playlist-add", onPress: () => openPicker(menuFor), testID: `move-${menuFor.movieId}` },
+                { key: "remove", label: `Remove from ${list.name}`, icon: "remove-circle-outline", onPress: () => remove(menuFor), testID: `remove-${menuFor.movieId}` },
+              ]
+            : []
+        }
+      />
       <SendSheet visible={sending} list={list} entries={entries} onClose={() => setSending(false)} />
 
       <ListEditorSheet
@@ -310,6 +333,7 @@ function ListContent() {
         submitLabel="Save changes"
         initial={{ name: list.name, description: list.description, visibility: list.visibility }}
         onClose={() => setEditing(false)}
+        onDelete={deleteList}
         onSubmit={async (draft) => {
           await library.updateList(list.id, draft);
           toast("List updated");
@@ -320,9 +344,16 @@ function ListContent() {
 }
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  // The title takes the row's room; on a narrow screen the buttons drop under it.
+  titleBox: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6 },
-  row: { flexDirection: "row", alignItems: "center", padding: 10, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: 8 },
-  rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  controls: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingVertical: spacing.sm },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: spacing.md },
+  rowTitle: { fontSize: 18, lineHeight: 22 },
   rowActions: { flexDirection: "row", alignItems: "center" },
+  more: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22 },
+  dots: { flexDirection: "row", gap: 3 },
+  dot: { width: 4, height: 4, borderRadius: 2 },
 });

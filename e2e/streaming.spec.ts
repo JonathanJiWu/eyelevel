@@ -110,6 +110,12 @@ test.describe("where to watch", () => {
     await expect(page.getByTestId(`list-streaming-${MOOD_FOR_LOVE}`)).toHaveText("▶ On Criterion Channel");
     await expect(page.getByTestId(`list-streaming-${INCEPTION}`)).toHaveText("Streaming on Netflix +1");
     await expect(page.getByTestId("list-only-mine")).toContainText("On my services (1)");
+    // All / To watch / Watched, Sort and On my services share one row.
+    const centre = async (id: string) => {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      return box.y + box.height / 2;
+    };
+    expect(Math.abs((await centre("list-only-mine")) - (await centre("list-sort")))).toBeLessThan(4);
     await page.getByTestId("list-only-mine").click();
     await expect(page.getByTestId(`list-item-${MOOD_FOR_LOVE}`)).toBeVisible();
     await expect(page.getByTestId(`list-item-${INCEPTION}`)).toHaveCount(0);

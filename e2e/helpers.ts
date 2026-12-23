@@ -271,6 +271,12 @@ export async function createList(page: Page, name: string, visibility: "friends"
   await expect(page.getByTestId("list-title")).toHaveText(name);
 }
 
+/** On a list's page: opens Edit and presses its Delete list, which asks the question (the caller answers it). */
+export async function askToDeleteList(page: Page) {
+  await page.getByTestId("edit-list").click();
+  await page.getByTestId("list-editor").getByTestId("delete-list").click();
+}
+
 export type Provider = "google" | "github" | "facebook";
 
 /**

@@ -73,7 +73,7 @@ function SendForm({ list, entries, onClose }: SendSheetProps) {
           <Button title="Done" onPress={onClose} testID="send-done" />
         ) : (
           <>
-            <Button title="Cancel" variant="outline" onPress={onClose} />
+            <Button title="Cancel" variant="secondary" onPress={onClose} />
             <Button title="Send" icon="send" onPress={create} loading={sending} disabled={!films.length} testID="send-create" />
           </>
         )
@@ -81,9 +81,7 @@ function SendForm({ list, entries, onClose }: SendSheetProps) {
     >
       {url ? (
         <View style={{ gap: spacing.md }}>
-          <AppText variant="muted">
-            Anyone with this link can go through “{list.name}”, keeping or skipping each film. Each person who finishes gets a collection with you.
-          </AppText>
+          <AppText variant="muted">Each person who finishes gets a collection with you.</AppText>
           <AppText selectable testID="send-link">
             {url}
           </AppText>
@@ -91,9 +89,7 @@ function SendForm({ list, entries, onClose }: SendSheetProps) {
         </View>
       ) : (
         <>
-          <AppText variant="muted">
-            Sends {films.length} film{films.length === 1 ? "" : "s"} from “{list.name}” as they are now. Whoever opens the link keeps or skips each film.
-          </AppText>
+          <AppText variant="muted">Anyone who opens the link keeps or skips each film, as the list is now.</AppText>
           {sizeNote ? (
             <Notice tone="info" testID="send-size-note">
               {sizeNote}

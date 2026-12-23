@@ -23,6 +23,8 @@ interface ListEditorProps {
   submitLabel: string;
   onSubmit: (draft: ListDraft) => Promise<void>;
   onClose: () => void;
+  /** On a list that exists: shows "Delete list" at the bottom, which closes this and asks. */
+  onDelete?: () => void;
 }
 
 /**
@@ -34,7 +36,7 @@ export function ListEditorSheet(props: ListEditorProps) {
   return props.visible ? <ListEditorForm {...props} /> : null;
 }
 
-function ListEditorForm({ title, initial, submitLabel, onSubmit, onClose }: ListEditorProps) {
+function ListEditorForm({ title, initial, submitLabel, onSubmit, onClose, onDelete }: ListEditorProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [visibility, setVisibility] = useState<Visibility>(initial?.visibility ?? "friends");
@@ -68,7 +70,7 @@ function ListEditorForm({ title, initial, submitLabel, onSubmit, onClose }: List
       testID="list-editor"
       footer={
         <>
-          <Button title="Cancel" variant="outline" onPress={onClose} />
+          <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button title={submitLabel} onPress={submit} loading={saving} testID="list-editor-submit" />
         </>
       }
@@ -107,6 +109,20 @@ function ListEditorForm({ title, initial, submitLabel, onSubmit, onClose }: List
           : "Only you can see this list. It's never shared, and it doesn't count in Watch together."}
       </AppText>
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {onDelete ? (
+        <Button
+          title="Delete list"
+          variant="quiet"
+          tone="danger"
+          icon="delete-outline"
+          onPress={() => {
+            onClose();
+            onDelete();
+          }}
+          testID="delete-list"
+          style={{ alignSelf: "flex-start" }}
+        />
+      ) : null}
     </Sheet>
   );
 }

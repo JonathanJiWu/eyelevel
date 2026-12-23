@@ -984,7 +984,8 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
         "66-list-confirm-delete",
         page,
         async () => {
-          if (await page.getByTestId("list-editor").count()) await closeSheet(page, "list-editor");
+          // Delete is at the bottom of the Edit sheet (the edit shot may have left it open).
+          if (!(await page.getByTestId("list-editor").count())) await shown(page, "edit-list").click();
           await shown(page, "delete-list").click();
           await expect(shown(page, "confirm-dialog")).toBeVisible();
         },
