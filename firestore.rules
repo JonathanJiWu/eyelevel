@@ -31,6 +31,11 @@ rules_version = '2';
 //    including guests with no account (Firebase anonymous sign-in). Guests can
 //    take part in rounds and nothing else. Everyone writes only their own
 //    swipes, only for the round's ten films, and only for a day.
+//  * A list sent by link (sends/{code}) is a snapshot anyone with the link can
+//    read while it's open, unless one of the two has blocked the other. It
+//    can't be listed or searched, except by its sender. Members go through it
+//    writing only their own picks; only the sender can stop sharing it or
+//    remove someone.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -193,12 +198,27 @@ service cloud.firestore {
     }
 
     function validList(d) {
-      return d.keys().hasOnly(['name', 'description', 'visibility', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'description', 'visibility', 'collection', 'createdAt', 'updatedAt'])
         && str(d.name, 1, 60)
         && str(d.description, 0, 280)
         && d.visibility in ['private', 'friends']
+        && (!('collection' in d) || validCollection(d.collection))
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
+    }
+
+    // A collection: a list made from going through a sent list, in the
+    // sender's lists and the picker's. Who it's with (names), where it came
+    // from (the send's title and its sender's name), and the pick it was made
+    // from (`<code>_<picker uid>`), so it's never made twice. Plain lists have
+    // no `collection`.
+    function validCollection(c) {
+      return c is map
+        && c.keys().hasOnly(['with', 'fromTitle', 'fromName', 'source'])
+        && c.with is list && c.with.size() >= 1 && c.with.size() <= 10
+        && str(c.fromTitle, 1, 60)
+        && str(c.fromName, 1, 60)
+        && str(c.source, 1, 80);
     }
 
     function validEntry(d, movieId) {
@@ -791,6 +811,168 @@ service cloud.firestore {
         // someone who left without finishing, so the rest still get matches.
         allow delete: if present() && (personId == uid() || round(code).createdBy == uid());
       }
+    }
+
+    // -------------------------------------------------------------- send a list
+    // A list sent by link (sends/{code}, a code like a round's): a snapshot of
+    // its name, the sender's name, a note and up to 200 films. It's open to
+    // new people for 30 days, until the sender stops sharing (stoppedAt) or 50
+    // people have started (pickerCount). Each person going through it writes
+    // only their own picks (sends/{code}/pickers/{uid}): the films they kept
+    // and skipped. They have 30 days from starting to finish, stopped or not,
+    // unless the sender removes them; a finished pick is kept 90 days, for the
+    // sender's copy of the collection. Each one's expiresAt is when it can be
+    // deleted.
+    function sendPath(code) {
+      return /databases/$(database)/documents/sends/$(code);
+    }
+
+    function pickPath(code, pickerId) {
+      return /databases/$(database)/documents/sends/$(code)/pickers/$(pickerId);
+    }
+
+    // `days` days after this request, give or take an hour for the phone's
+    // clock.
+    function daysFromNow(t, days) {
+      return t is timestamp
+        && t > request.time + duration.value(days, 'd') - duration.value(1, 'h')
+        && t < request.time + duration.value(days, 'd') + duration.value(1, 'h');
+    }
+
+    // Its films (a list's MovieSnapshot maps) are only counted: checking each
+    // of 200 would run past the rules' 1,000-expression limit.
+    function validSend(d) {
+      return d.keys().hasOnly(['createdBy', 'senderName', 'title', 'note', 'films', 'filmIds', 'filmCount', 'from',
+                                'createdAt', 'expiresAt', 'stoppedAt', 'pickerCount', 'removed'])
+        && d.size() == 13
+        && d.createdBy == uid()
+        && str(d.senderName, 1, 60)
+        && str(d.title, 1, 60)
+        && str(d.note, 0, 140)
+        && d.films is list && d.films.size() >= 1 && d.films.size() <= 200
+        && d.filmIds is list && d.filmIds.size() == d.films.size()
+        && d.filmCount == d.films.size()
+        && d.from is map && d.from.keys().hasOnly(['kind', 'listId'])
+        && d.from.kind in ['list', 'collection'] && str(d.from.listId, 1, 64)
+        && d.createdAt == request.time
+        && daysFromNow(d.expiresAt, 30)
+        && d.stoppedAt == null
+        && d.pickerCount == 0
+        && d.removed is list && d.removed.size() == 0;
+    }
+
+    // Open to new people: not stopped, and not past its 30 days. (Full is
+    // checked when someone starts.)
+    function sendOpen(send) {
+      return send.stoppedAt == null && request.time < send.expiresAt;
+    }
+
+    // Still in it: not removed by the sender, and neither has blocked the
+    // other.
+    function stillIn(send) {
+      return !(uid() in send.removed) && !eitherBlocked(uid(), send.createdBy);
+    }
+
+    // The sender stops sharing, once, or changes who's removed (the app's
+    // Remove also deletes that person's picks, in the same batch). Someone
+    // starting adds exactly 1 to the count, in the batch that creates their
+    // picks (whose rule checks they may start). Nothing else changes.
+    function validSendUpdate(code, before, after) {
+      let changed = after.diff(before).affectedKeys();
+      return (before.createdBy == uid()
+              && ((changed.hasOnly(['stoppedAt']) && before.stoppedAt == null && after.stoppedAt == request.time)
+                  || (changed.hasOnly(['removed']) && after.removed is list && after.removed.size() <= 50)))
+        || (changed.hasOnly(['pickerCount'])
+            && after.pickerCount == before.pickerCount + 1
+            && !exists(pickPath(code, uid()))
+            && existsAfter(pickPath(code, uid())));
+    }
+
+    // Someone's picks: their name, and the films they've kept and skipped so
+    // far. Only the send's films, and no more decisions than it has films (so
+    // at most 200 of each).
+    function validPick(d, send, code, pickerId) {
+      return d.keys().hasOnly(['uid', 'sendCode', 'sendOwner', 'name', 'kept', 'skipped', 'done',
+                                'startedAt', 'finishedAt', 'updatedAt', 'expiresAt'])
+        && d.size() == 11
+        && d.uid == pickerId
+        && d.sendCode == code
+        && d.sendOwner == send.createdBy
+        && str(d.name, 1, 60)
+        && d.kept is list && d.kept.hasOnly(send.filmIds)
+        && d.skipped is list && d.skipped.hasOnly(send.filmIds)
+        && d.kept.size() + d.skipped.size() <= send.filmCount
+        && d.done is bool
+        && d.updatedAt == request.time;
+    }
+
+    // Starting: the send is open to new people and not full, they aren't its
+    // sender and are still in it, and they add themselves to its count in the
+    // same batch. Not finished, with 30 days to finish.
+    function startsPick(d, send, after) {
+      return send.createdBy != uid()
+        && sendOpen(send)
+        && send.pickerCount < 50
+        && stillIn(send)
+        && after.pickerCount == send.pickerCount + 1
+        && d.done == false
+        && d.startedAt == request.time
+        && d.finishedAt == null
+        && daysFromNow(d.expiresAt, 30);
+    }
+
+    // Continuing: more decisions, nothing else. Finishing: done now, and kept
+    // for 90 days from now.
+    function continuesPick(d, before) {
+      let changed = d.diff(before).affectedKeys();
+      return changed.hasOnly(['kept', 'skipped', 'updatedAt'])
+        || (changed.hasOnly(['kept', 'skipped', 'updatedAt', 'done', 'finishedAt', 'expiresAt'])
+            && d.done == true
+            && d.finishedAt == request.time
+            && daysFromNow(d.expiresAt, 90));
+    }
+
+    match /sends/{code} {
+      // While it's open, anyone with the code, signed in or not, unless one of
+      // the two has blocked the other. Once it's stopped or past its 30 days,
+      // only its sender and those who had started it (blocks still count).
+      allow get: if (request.auth == null && sendOpen(resource.data))
+        || (request.auth != null
+            && (resource.data.createdBy == uid()
+                || (!eitherBlocked(uid(), resource.data.createdBy)
+                    && (sendOpen(resource.data) || exists(pickPath(code, uid()))))));
+      // Sends can't be found without their code, except by their sender.
+      allow list: if signedIn() && resource.data.createdBy == uid();
+      allow create: if signedIn() && roundCode(code) && validSend(request.resource.data);
+      allow update: if signedIn() && validSendUpdate(code, resource.data, request.resource.data);
+      // With the sender's account. (Stop sharing only sets stoppedAt.)
+      allow delete: if signedIn() && resource.data.createdBy == uid();
+
+      match /pickers/{pickerId} {
+        allow get: if signedIn() && (pickerId == uid() || get(sendPath(code)).data.createdBy == uid());
+        allow list: if signedIn() && get(sendPath(code)).data.createdBy == uid();
+        allow create: if signedIn() && pickerId == uid()
+          && validPick(request.resource.data, get(sendPath(code)).data, code, pickerId)
+          && startsPick(request.resource.data, get(sendPath(code)).data, getAfter(sendPath(code)).data);
+        // Until they finish or their own 30 days are up, whether or not the
+        // send is still open to new people.
+        allow update: if signedIn() && pickerId == uid()
+          && resource.data.done == false
+          && request.time < resource.data.expiresAt
+          && stillIn(get(sendPath(code)).data)
+          && validPick(request.resource.data, get(sendPath(code)).data, code, pickerId)
+          && continuesPick(request.resource.data, resource.data);
+        // Their own, or the sender's Remove.
+        allow delete: if signedIn() && (pickerId == uid() || get(sendPath(code)).data.createdBy == uid());
+      }
+    }
+
+    // Across sends: the finished picks on my sends, for my copies of their
+    // collections, and my own picks wherever they are (to delete them with my
+    // account).
+    match /{path=**}/pickers/{pickerId} {
+      allow list: if signedIn()
+        && (resource.data.uid == uid() || (resource.data.sendOwner == uid() && resource.data.done == true));
     }
   }
 }

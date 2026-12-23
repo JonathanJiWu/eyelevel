@@ -781,6 +781,26 @@ describe("watchlists", () => {
   ])("rejects a list with %s", async (_label, data) => {
     await assertFails(setDoc(ref(), data()));
   });
+
+  test("a list with a valid collection marker can be created and updated; unknown keys in it, an empty `with` or a 61-character fromTitle are refused", async () => {
+    const marker = { with: ["Sam"], fromTitle: "Watchlist", fromName: "Alex", source: "K7P4QX_sam" };
+    await assertSucceeds(setDoc(ref(), listData({ name: "Alex & Sam", visibility: "private", collection: marker })));
+    await assertSucceeds(updateDoc(ref(), { name: "Alex & Sam: Friday", visibility: "friends", updatedAt: Timestamp.now() }));
+    expect((await readAsAdmin("users/alice/watchlists/list1"))?.collection).toEqual(marker);
+    await assertFails(updateDoc(ref(), { "collection.with": [], updatedAt: Timestamp.now() }));
+
+    const other = (id: string) => doc(userDb("alice"), `users/alice/watchlists/${id}`);
+    const longest = { with: Array.from({ length: 10 }, (_, i) => `Person ${i}`), fromTitle: "t".repeat(60), fromName: "n".repeat(60), source: "s".repeat(80) };
+    await assertSucceeds(setDoc(other("list2"), listData({ collection: longest })));
+    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, extra: true } })));
+    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, with: [] } })));
+    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, fromTitle: "t".repeat(61) } })));
+    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, with: [...longest.with, "One more"] } })));
+    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, fromName: "n".repeat(61) } })));
+    await assertFails(setDoc(other("list3"), listData({ collection: { ...marker, source: "s".repeat(81) } })));
+    await assertFails(setDoc(other("list3"), listData({ collection: without(marker, "source") })));
+    await assertFails(setDoc(other("list3"), listData({ collection: true })));
+  });
 });
 
 describe("library entries", () => {

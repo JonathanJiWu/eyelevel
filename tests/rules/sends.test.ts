@@ -1,0 +1,498 @@
+/**
+ * Sending a list by link, against the Firestore emulator with the real rules:
+ * the send anyone with the link can read while it's open (sends/{code}), each
+ * person's picks under it (sends/{code}/pickers/{uid}), and the queries across
+ * sends that the sender's and the picker's apps make. Raw allow/deny checks;
+ * the app's data layer comes with src/data/sends.ts.
+ *
+ * Needs the Firestore emulator: run with `npm run test:rules`.
+ */
+import { readFileSync } from "fs";
+import { resolve } from "path";
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import {
+  arrayUnion,
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  query,
+  serverTimestamp,
+  setDoc,
+  setLogLevel,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+  type Firestore,
+  type QueryConstraint,
+} from "firebase/firestore";
+
+jest.setTimeout(60_000);
+setLogLevel("error");
+
+let testEnv: RulesTestEnvironment;
+const RULES = readFileSync(resolve(__dirname, "../../firestore.rules"), "utf8");
+
+beforeAll(async () => {
+  testEnv = await initializeTestEnvironment({ projectId: "demo-eyelevel", firestore: { rules: RULES, host: "127.0.0.1", port: 8080 } });
+});
+afterAll(async () => testEnv?.cleanup());
+beforeEach(async () => testEnv.clearFirestore());
+
+const member = (uid: string) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: "password" } }).firestore() as unknown as Firestore;
+// Someone signed in without an account: Firebase anonymous sign-in.
+const guest = (uid: string) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore() as unknown as Firestore;
+const nobody = () => testEnv.unauthenticatedContext().firestore() as unknown as Firestore;
+
+async function asAdmin<T>(fn: (db: Firestore) => Promise<T>): Promise<T> {
+  let result: T | undefined;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    result = await fn(ctx.firestore() as unknown as Firestore);
+  });
+  return result as T;
+}
+const adminGet = (path: string) => asAdmin(async (db) => (await getDoc(doc(db, path))).data());
+const adminUpdate = (path: string, data: DocumentData) => asAdmin((db) => updateDoc(doc(db, path), data));
+
+const CODE = "K7P4QX";
+const SEND = `sends/${CODE}`;
+const pickerPath = (uid: string) => `${SEND}/pickers/${uid}`;
+const DAY = 24 * 3600 * 1000;
+const fromNow = (days: number) => Timestamp.fromMillis(Date.now() + days * DAY);
+const past = () => Timestamp.fromMillis(Date.now() - 60_000);
+
+/** A film as a list holds it (MovieSnapshot). */
+const film = (id: number) => ({
+  movieId: id,
+  title: `Film ${id}`,
+  posterPath: `/p${id}.jpg`,
+  releaseDate: "2001-06-01",
+  year: 2001,
+  genreIds: [18, 10749],
+  voteAverage: 7.4,
+  originalLanguage: "en",
+});
+const FILMS = [1, 2, 3, 4].map(film);
+
+/** Alex's Watchlist, sent: four films, open for 30 days. */
+function send(overrides: DocumentData = {}): DocumentData {
+  const films: DocumentData[] = overrides.films ?? FILMS;
+  return {
+    createdBy: "alex",
+    senderName: "Alex",
+    title: "Watchlist",
+    note: "For the weekend",
+    films,
+    filmIds: films.map((f) => f.movieId),
+    filmCount: films.length,
+    from: { kind: "list", listId: "list1" },
+    createdAt: serverTimestamp(),
+    expiresAt: fromNow(30),
+    stoppedAt: null,
+    pickerCount: 0,
+    removed: [],
+    ...overrides,
+  };
+}
+
+const sendIt = (overrides: DocumentData = {}) => assertSucceeds(setDoc(doc(member("alex"), SEND), send(overrides)));
+
+/** Someone's picks as they start: nothing decided yet, 30 days to finish. */
+const pick = (uid: string, overrides: DocumentData = {}): DocumentData => ({
+  uid,
+  sendCode: CODE,
+  sendOwner: "alex",
+  name: uid.charAt(0).toUpperCase() + uid.slice(1),
+  kept: [],
+  skipped: [],
+  done: false,
+  startedAt: serverTimestamp(),
+  finishedAt: null,
+  updatedAt: serverTimestamp(),
+  expiresAt: fromNow(30),
+  ...overrides,
+});
+
+/** Starting: my picks, and the send's pickerCount + `by`, in one batch. */
+function start(db: Firestore, uid: string, overrides: DocumentData = {}, by = 1) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, pickerPath(uid)), pick(uid, overrides));
+  if (by) batch.update(doc(db, SEND), { pickerCount: increment(by) });
+  return batch.commit();
+}
+
+/** Continuing: what I've kept and skipped so far. */
+const decide = (db: Firestore, uid: string, kept: number[], skipped: number[], extra: DocumentData = {}) =>
+  updateDoc(doc(db, pickerPath(uid)), { kept, skipped, updatedAt: serverTimestamp(), ...extra });
+
+/** Finishing: done now, kept for 90 days. */
+const finish = (db: Firestore, uid: string, kept: number[], skipped: number[], extra: DocumentData = {}) =>
+  updateDoc(doc(db, pickerPath(uid)), {
+    kept,
+    skipped,
+    done: true,
+    finishedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    expiresAt: fromNow(90),
+    ...extra,
+  });
+
+/** Remove: the sender adds the person to `removed` and deletes their picks, in one batch. */
+function remove(db: Firestore, uid: string) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, SEND), { removed: arrayUnion(uid) });
+  batch.delete(doc(db, pickerPath(uid)));
+  return batch.commit();
+}
+
+const stopSharing = (db: Firestore) => updateDoc(doc(db, SEND), { stoppedAt: serverTimestamp() });
+
+/** `owner` blocks `other` (written with rules off; blocking has its own tests). */
+const block = (owner: string, other: string) => asAdmin((db) => setDoc(doc(db, `users/${owner}/blocked/${other}`), { createdAt: Timestamp.now() }));
+
+const readSend = (db: Firestore) => getDoc(doc(db, SEND));
+
+describe("a send", () => {
+  it("a member creates a valid send; guests, signed-out visitors, other uids, 201 films, a 141-character note and a 31-day expiry are refused", async () => {
+    const alex = member("alex");
+    const at = (code: string) => doc(alex, `sends/${code}`);
+    await assertFails(setDoc(doc(guest("gus"), SEND), send({ createdBy: "gus" })));
+    await assertFails(setDoc(doc(nobody(), SEND), send()));
+    await assertFails(setDoc(at(CODE), send({ createdBy: "sam" })));
+    await assertFails(setDoc(at(CODE), send({ films: Array.from({ length: 201 }, (_, i) => film(i + 1)) })));
+    await assertFails(setDoc(at(CODE), send({ note: "n".repeat(141) })));
+    await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(31) })));
+    // The rest of its shape.
+    await assertFails(setDoc(at("K0P4QX"), send())); // 0 never appears in codes
+    await assertFails(setDoc(at(CODE), send({ films: [] })));
+    await assertFails(setDoc(at(CODE), send({ filmIds: [1, 2, 3] })));
+    await assertFails(setDoc(at(CODE), send({ filmCount: 5 })));
+    await assertFails(setDoc(at(CODE), send({ title: "" })));
+    await assertFails(setDoc(at(CODE), send({ title: "t".repeat(61) })));
+    await assertFails(setDoc(at(CODE), send({ senderName: "s".repeat(61) })));
+    await assertFails(setDoc(at(CODE), send({ from: { kind: "diary", listId: "list1" } })));
+    await assertFails(setDoc(at(CODE), send({ from: { kind: "list", listId: "l".repeat(65) } })));
+    await assertFails(setDoc(at(CODE), send({ from: { kind: "list", listId: "list1", owner: "alex" } })));
+    await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(29) })));
+    await assertFails(setDoc(at(CODE), send({ createdAt: past() })));
+    await assertFails(setDoc(at(CODE), send({ stoppedAt: serverTimestamp() })));
+    await assertFails(setDoc(at(CODE), send({ pickerCount: 1 })));
+    await assertFails(setDoc(at(CODE), send({ removed: ["sam"] })));
+    await assertFails(setDoc(at(CODE), send({ extra: true })));
+
+    await assertSucceeds(setDoc(at(CODE), send()));
+    // Taken: sending under it again would be changing it, which is refused.
+    await assertFails(setDoc(doc(member("sam"), SEND), send({ createdBy: "sam" })));
+  });
+
+  // Rules stop after 1,000 expressions per request: the most a send and a
+  // pick ever ask of them must still pass.
+  it("the longest send, every text at its longest, can be sent and gone through to the end", async () => {
+    const films = Array.from({ length: 200 }, (_, i) => ({ ...film(i + 1), title: "T".repeat(300), posterPath: "/".padEnd(200, "p") }));
+    await sendIt({ films, senderName: "S".repeat(60), title: "T".repeat(60), note: "N".repeat(140), from: { kind: "collection", listId: "l".repeat(64) } });
+    const sam = member("sam");
+    const ids = films.map((f) => f.movieId);
+    await assertSucceeds(start(sam, "sam", { name: "S".repeat(60) }));
+    await assertSucceeds(decide(sam, "sam", ids.slice(0, 100), ids.slice(100, 199)));
+    await assertSucceeds(finish(sam, "sam", ids.slice(0, 100), ids.slice(100)));
+    expect(await adminGet(pickerPath("sam"))).toMatchObject({ done: true, kept: ids.slice(0, 100), skipped: ids.slice(100) });
+  });
+
+  it("anyone can get an open send by its code, except a signed-in person blocked either way; nobody can list sends except the sender's own (createdBy == me)", async () => {
+    await sendIt();
+    await assertSucceeds(readSend(nobody()));
+    await assertSucceeds(readSend(guest("gus")));
+    await assertSucceeds(readSend(member("sam")));
+    await block("alex", "sam");
+    await block("jo", "alex");
+    await assertFails(readSend(member("sam")));
+    await assertFails(readSend(member("jo")));
+    await assertSucceeds(readSend(member("alex")));
+
+    const sends = (db: Firestore, ...filters: QueryConstraint[]) => getDocs(query(collection(db, "sends"), ...filters));
+    await assertFails(sends(nobody()));
+    await assertFails(sends(member("kim")));
+    await assertFails(sends(member("alex")));
+    await assertFails(sends(member("kim"), where("createdBy", "==", "alex")));
+    await assertFails(sends(nobody(), where("createdBy", "==", "alex")));
+    const mine = await assertSucceeds(sends(member("alex"), where("createdBy", "==", "alex")));
+    expect(mine.docs.map((d) => d.id)).toEqual([CODE]);
+  });
+
+  it("after Stop sharing, or after expiresAt: a newcomer and a signed-out visitor are refused, while the sender and an existing picker can still get it", async () => {
+    await sendIt();
+    await start(member("sam"), "sam");
+    const closed = async () => {
+      await assertFails(readSend(member("jo")));
+      await assertFails(readSend(guest("gus")));
+      await assertFails(readSend(nobody()));
+      await assertSucceeds(readSend(member("alex")));
+      await assertSucceeds(readSend(member("sam")));
+    };
+    await assertSucceeds(stopSharing(member("alex")));
+    await closed();
+    await adminUpdate(SEND, { stoppedAt: null, expiresAt: past() });
+    await closed();
+  });
+
+  it("only the sender can set stoppedAt, once, to request.time; nobody can change other fields", async () => {
+    await sendIt();
+    const alex = member("alex");
+    const sam = member("sam");
+    await assertFails(stopSharing(sam));
+    await assertFails(stopSharing(guest("gus")));
+    await assertFails(stopSharing(nobody()));
+    await assertFails(updateDoc(doc(alex, SEND), { stoppedAt: past() }));
+    for (const change of [
+      { title: "Renamed" },
+      { note: "" },
+      { senderName: "Al" },
+      { films: FILMS.slice(0, 1), filmIds: [1], filmCount: 1 },
+      { from: { kind: "collection", listId: "list2" } },
+      { createdBy: "sam" },
+      { createdAt: Timestamp.now() },
+      { expiresAt: fromNow(60) },
+      { pickerCount: 3 },
+    ]) {
+      await assertFails(updateDoc(doc(alex, SEND), change));
+    }
+    await assertFails(updateDoc(doc(sam, SEND), { createdBy: "sam" }));
+
+    // The first exception: someone starting adds exactly 1 to pickerCount, in
+    // the batch that creates their picks; never more, never without them.
+    await assertFails(updateDoc(doc(sam, SEND), { pickerCount: increment(1) }));
+    await assertFails(start(sam, "sam", {}, 2));
+    await assertSucceeds(start(sam, "sam"));
+    expect((await adminGet(SEND))!.pickerCount).toBe(1);
+    await assertFails(updateDoc(doc(sam, SEND), { pickerCount: increment(1) }));
+    await assertFails(updateDoc(doc(alex, SEND), { pickerCount: increment(1) }));
+
+    // The second: the sender changes who is removed, up to 50 people.
+    await assertFails(updateDoc(doc(sam, SEND), { removed: ["jo"] }));
+    await assertFails(updateDoc(doc(alex, SEND), { removed: Array.from({ length: 51 }, (_, i) => `p${i}`) }));
+    await assertFails(updateDoc(doc(alex, SEND), { removed: ["jo"], title: "Renamed" }));
+    await assertSucceeds(updateDoc(doc(alex, SEND), { removed: Array.from({ length: 50 }, (_, i) => `p${i}`) }));
+    await assertSucceeds(updateDoc(doc(alex, SEND), { removed: ["jo"] }));
+
+    // Stop sharing: once.
+    await assertSucceeds(stopSharing(alex));
+    await assertFails(stopSharing(alex));
+    await assertFails(updateDoc(doc(alex, SEND), { stoppedAt: null }));
+    expect((await adminGet(SEND))!).toMatchObject({ title: "Watchlist", createdBy: "alex", pickerCount: 1, removed: ["jo"] });
+  });
+
+  it("only the sender can delete it, as deleting their account does", async () => {
+    await sendIt();
+    await assertFails(deleteDoc(doc(member("sam"), SEND)));
+    await assertFails(deleteDoc(doc(guest("gus"), SEND)));
+    await assertFails(deleteDoc(doc(nobody(), SEND)));
+    await assertSucceeds(deleteDoc(doc(member("alex"), SEND)));
+  });
+});
+
+describe("picks", () => {
+  beforeEach(async () => {
+    await sendIt();
+  });
+
+  it("starting a pick: creating my picker document together with pickerCount + 1 in one batch succeeds; without the increment, as the sender, as a guest, on a stopped, expired or full (pickerCount 50) send, or across a block either way, it is refused", async () => {
+    const sam = member("sam");
+    await assertFails(start(sam, "sam", {}, 0));
+    await assertFails(start(sam, "sam", {}, 2));
+    await assertFails(start(member("alex"), "alex", { name: "Alex" }));
+    await assertFails(start(guest("gus"), "gus"));
+    // Only my own picks, for this send, as they are when starting.
+    await assertFails(start(sam, "jo"));
+    await assertFails(start(sam, "sam", { uid: "jo" }));
+    await assertFails(start(sam, "sam", { sendCode: "MN23XY" }));
+    await assertFails(start(sam, "sam", { sendOwner: "sam" }));
+    await assertFails(start(sam, "sam", { name: "" }));
+    await assertFails(start(sam, "sam", { kept: [99] }));
+    await assertFails(start(sam, "sam", { done: true }));
+    await assertFails(start(sam, "sam", { startedAt: past() }));
+    await assertFails(start(sam, "sam", { finishedAt: serverTimestamp() }));
+    await assertFails(start(sam, "sam", { expiresAt: fromNow(31) }));
+    await assertFails(start(sam, "sam", { extra: true }));
+    // No picks for a send that doesn't exist.
+    await assertFails(setDoc(doc(sam, "sends/MN23XY/pickers/sam"), pick("sam", { sendCode: "MN23XY" })));
+
+    await assertSucceeds(start(sam, "sam"));
+    expect((await adminGet(SEND))!.pickerCount).toBe(1);
+    expect(await adminGet(pickerPath("sam"))).toMatchObject({ uid: "sam", sendCode: CODE, sendOwner: "alex", name: "Sam", done: false });
+    // Only once.
+    await assertFails(start(sam, "sam"));
+
+    // Across a block, either way.
+    await block("alex", "jo");
+    await block("kim", "alex");
+    await assertFails(start(member("jo"), "jo"));
+    await assertFails(start(member("kim"), "kim"));
+
+    // Full: the 50th person gets in, the 51st doesn't.
+    await adminUpdate(SEND, { pickerCount: 49 });
+    await assertSucceeds(start(member("lee"), "lee"));
+    await assertFails(start(member("max"), "max"));
+    // Stopped, or expired.
+    await adminUpdate(SEND, { pickerCount: 2 });
+    await assertSucceeds(stopSharing(member("alex")));
+    await assertFails(start(member("max"), "max"));
+    await adminUpdate(SEND, { stoppedAt: null, expiresAt: past() });
+    await assertFails(start(member("max"), "max"));
+    expect((await adminGet(SEND))!.pickerCount).toBe(2);
+  });
+
+  it("continuing: I can update my own kept/skipped while not done and before my expiresAt, and not someone else's; ids outside the send's filmIds, or more decisions than filmCount, are refused", async () => {
+    const sam = member("sam");
+    await start(sam, "sam");
+    await start(member("jo"), "jo");
+    await assertSucceeds(decide(sam, "sam", [1], [2]));
+    await assertFails(decide(member("jo"), "sam", [1, 3], [2]));
+    await assertFails(decide(member("alex"), "sam", [1, 3], [2]));
+    await assertFails(decide(nobody(), "sam", [1, 3], [2]));
+    await assertFails(decide(sam, "sam", [1, 99], [2]));
+    await assertFails(decide(sam, "sam", [1], [2, 99]));
+    await assertFails(decide(sam, "sam", [1, 2, 3, 4], [1]));
+    // Nothing else changes while going through it.
+    await assertFails(decide(sam, "sam", [1, 3], [2], { name: "Samuel" }));
+    await assertFails(decide(sam, "sam", [1, 3], [2], { startedAt: Timestamp.now() }));
+    await assertFails(decide(sam, "sam", [1, 3], [2], { expiresAt: fromNow(60) }));
+    await assertFails(decide(sam, "sam", [1, 3], [2], { sendOwner: "jo" }));
+    await assertFails(decide(sam, "sam", [1, 3], [2], { updatedAt: past() }));
+
+    // Stopped mid-way: Sam, already in, carries on, even past the send's 30 days.
+    await assertSucceeds(stopSharing(member("alex")));
+    await assertSucceeds(decide(sam, "sam", [1, 3], [2]));
+    await adminUpdate(SEND, { expiresAt: past() });
+    await assertSucceeds(decide(sam, "sam", [1, 3], [2, 4]));
+    expect(await adminGet(pickerPath("sam"))).toMatchObject({ kept: [1, 3], skipped: [2, 4], done: false });
+    // Until their own 30 days are up.
+    await adminUpdate(pickerPath("sam"), { expiresAt: past() });
+    await assertFails(decide(sam, "sam", [1, 3], [2]));
+  });
+
+  it("finishing sets done, finishedAt = request.time and expiresAt within an hour of request.time + 90 days; after done nothing can be updated", async () => {
+    const sam = member("sam");
+    await start(sam, "sam");
+    await decide(sam, "sam", [1], [2]);
+    await assertFails(finish(sam, "sam", [1, 3], [2], { finishedAt: past() }));
+    await assertFails(finish(sam, "sam", [1, 3], [2], { finishedAt: null }));
+    await assertFails(finish(sam, "sam", [1, 3], [2], { expiresAt: fromNow(30) }));
+    await assertFails(finish(sam, "sam", [1, 3], [2], { expiresAt: fromNow(91) }));
+    await assertFails(finish(sam, "sam", [1, 3], [2], { name: "Samuel" }));
+    await assertFails(decide(sam, "sam", [1, 3], [2], { finishedAt: serverTimestamp() }));
+    await assertFails(finish(member("jo"), "sam", [1, 3], [2]));
+
+    // Stopped mid-way: Sam can still finish.
+    await assertSucceeds(stopSharing(member("alex")));
+    await assertSucceeds(finish(sam, "sam", [1, 3], [2]));
+    const done = (await adminGet(pickerPath("sam")))!;
+    expect(done).toMatchObject({ done: true, kept: [1, 3], skipped: [2] });
+    expect(done.finishedAt).toEqual(done.updatedAt);
+    const kept = (done.expiresAt as Timestamp).toMillis() - (done.finishedAt as Timestamp).toMillis();
+    expect(Math.abs(kept - 90 * DAY)).toBeLessThan(3600 * 1000);
+
+    // Finished is final.
+    await assertFails(decide(sam, "sam", [1], [2, 3]));
+    await assertFails(finish(sam, "sam", [1], [2, 3]));
+    await assertFails(updateDoc(doc(sam, pickerPath("sam")), { done: false, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(sam, pickerPath("sam")), { expiresAt: fromNow(90), updatedAt: serverTimestamp() }));
+  });
+
+  it("a block after starting stops my updates and my reads of the send", async () => {
+    const sam = member("sam");
+    const jo = member("jo");
+    await start(sam, "sam");
+    await start(jo, "jo");
+    await assertSucceeds(decide(sam, "sam", [1], []));
+    await assertSucceeds(decide(jo, "jo", [1], []));
+    await block("alex", "sam");
+    await block("jo", "alex");
+    for (const [db, uid] of [
+      [sam, "sam"],
+      [jo, "jo"],
+    ] as const) {
+      await assertFails(decide(db, uid, [1, 2], []));
+      await assertFails(finish(db, uid, [1, 2], []));
+      await assertFails(readSend(db));
+    }
+    // Once the link is closed too.
+    await assertSucceeds(stopSharing(member("alex")));
+    await assertFails(readSend(sam));
+    await assertFails(readSend(jo));
+  });
+
+  it("a removed person can't start again or continue, and their picker doc is gone", async () => {
+    const sam = member("sam");
+    await start(sam, "sam");
+    await start(member("jo"), "jo");
+    await decide(sam, "sam", [1], [2]);
+    await assertFails(remove(member("jo"), "sam"));
+    await assertSucceeds(remove(member("alex"), "sam"));
+    expect(await adminGet(pickerPath("sam"))).toBeUndefined();
+    expect((await adminGet(SEND))!.removed).toEqual(["sam"]);
+    // Sam can't start again while the link is open; Kim, new, can.
+    await assertFails(start(sam, "sam"));
+    await assertSucceeds(start(member("kim"), "kim"));
+    // Nor carry on: Jo, taken out with `removed` alone, picks still there,
+    // can't change them.
+    await assertSucceeds(updateDoc(doc(member("alex"), SEND), { removed: arrayUnion("jo") }));
+    await assertFails(decide(member("jo"), "jo", [1], []));
+    await assertFails(finish(member("jo"), "jo", [1], []));
+    // Once the link is closed, Sam can't read it either.
+    await assertSucceeds(stopSharing(member("alex")));
+    await assertFails(readSend(sam));
+  });
+
+  it("the sender can list and delete the send's pickers; a picker can get and delete only their own", async () => {
+    await start(member("sam"), "sam");
+    await start(member("jo"), "jo");
+    const pickers = (db: Firestore) => getDocs(collection(db, `${SEND}/pickers`));
+    const all = await assertSucceeds(pickers(member("alex")));
+    expect(all.docs.map((d) => d.id).sort()).toEqual(["jo", "sam"]);
+    await assertSucceeds(getDoc(doc(member("alex"), pickerPath("sam"))));
+    await assertFails(pickers(member("sam")));
+    await assertFails(pickers(member("kim")));
+    await assertFails(pickers(nobody()));
+    await assertSucceeds(getDoc(doc(member("sam"), pickerPath("sam"))));
+    await assertFails(getDoc(doc(member("sam"), pickerPath("jo"))));
+    await assertFails(getDoc(doc(member("kim"), pickerPath("sam"))));
+    await assertFails(getDoc(doc(nobody(), pickerPath("sam"))));
+
+    await assertFails(deleteDoc(doc(member("sam"), pickerPath("jo"))));
+    await assertFails(deleteDoc(doc(member("kim"), pickerPath("jo"))));
+    await assertFails(deleteDoc(doc(nobody(), pickerPath("jo"))));
+    await assertSucceeds(deleteDoc(doc(member("sam"), pickerPath("sam"))));
+    await assertSucceeds(deleteDoc(doc(member("alex"), pickerPath("jo"))));
+    expect((await asAdmin(async (db) => getDocs(collection(db, `${SEND}/pickers`)))).size).toBe(0);
+  });
+
+  it("collection-group: the sender can query pickers where sendOwner == me and done == true; I can query pickers where uid == me; other queries are refused", async () => {
+    // Sam has finished Alex's send and started Kim's; Jo is part-way through Alex's.
+    await asAdmin(async (db) => {
+      await setDoc(doc(db, "sends/MN23XY"), send({ createdBy: "kim", senderName: "Kim" }));
+      await setDoc(doc(db, pickerPath("sam")), pick("sam", { kept: [1], skipped: [2, 3, 4], done: true, finishedAt: Timestamp.now(), updatedAt: Timestamp.now() }));
+      await setDoc(doc(db, pickerPath("jo")), pick("jo", { kept: [2], updatedAt: Timestamp.now() }));
+      await setDoc(doc(db, "sends/MN23XY/pickers/sam"), pick("sam", { sendCode: "MN23XY", sendOwner: "kim", updatedAt: Timestamp.now() }));
+    });
+    const pickers = (db: Firestore, ...filters: QueryConstraint[]) => getDocs(query(collectionGroup(db, "pickers"), ...filters));
+    const paths = (snap: { docs: { ref: { path: string } }[] }) => snap.docs.map((d) => d.ref.path).sort();
+
+    const finished = await assertSucceeds(pickers(member("alex"), where("sendOwner", "==", "alex"), where("done", "==", true)));
+    expect(paths(finished)).toEqual([pickerPath("sam")]);
+    const mine = await assertSucceeds(pickers(member("sam"), where("uid", "==", "sam")));
+    expect(paths(mine)).toEqual(["sends/MN23XY/pickers/sam", pickerPath("sam")].sort());
+
+    await assertFails(pickers(member("alex")));
+    await assertFails(pickers(member("alex"), where("sendOwner", "==", "alex")));
+    await assertFails(pickers(member("alex"), where("done", "==", true)));
+    await assertFails(pickers(member("sam"), where("sendOwner", "==", "alex"), where("done", "==", true)));
+    await assertFails(pickers(member("sam"), where("uid", "==", "jo")));
+    await assertFails(pickers(nobody(), where("uid", "==", "sam")));
+    await assertFails(pickers(nobody(), where("sendOwner", "==", "alex"), where("done", "==", true)));
+  });
+});
