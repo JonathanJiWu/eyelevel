@@ -155,6 +155,18 @@ export default function DiscoverScreen() {
     }
     setView(next);
   }, []);
+  // The switch is drawn in both views, so the one pressed unmounts with its view. A keyboard user's focus would drop to
+  // the top of the page (WCAG 2.4.3): when the switch changes the view, focus goes to the same choice in the switch that
+  // replaces it. Other ways of changing view (a link, the tab, Search movies) move no focus here.
+  const switchChoices = useRef<Partial<Record<DiscoverView, ViewSwitchChoice | null>>>({});
+  const focusSwitchChoice = useRef<DiscoverView | null>(null);
+  const chooseViewFromSwitch = useCallback(
+    (next: DiscoverView) => {
+      focusSwitchChoice.current = next !== (showGrid ? "grid" : "cards") ? next : null;
+      chooseView(next);
+    },
+    [chooseView, showGrid],
+  );
   const onTabPress = useRef(() => undefined as void);
   useLayoutEffect(() => {
     onTabPress.current = () => {
@@ -382,6 +394,11 @@ export default function DiscoverScreen() {
     focusTopField.current = false;
     inputRef.current?.focus();
   }, [showGrid]);
+  useLayoutEffect(() => {
+    const choice = focusSwitchChoice.current;
+    focusSwitchChoice.current = null;
+    if (choice) switchChoices.current[choice]?.focus?.();
+  }, [showGrid]);
   const searchRow = (inCards: boolean) => (
     <>
       <View style={styles.searchRow}>
@@ -415,7 +432,7 @@ export default function DiscoverScreen() {
             />
           )}
         </View>
-        <ViewSwitch value={showGrid ? "grid" : "cards"} onChange={chooseView} />
+        <ViewSwitch value={showGrid ? "grid" : "cards"} onChange={chooseViewFromSwitch} choices={switchChoices} />
         <Button
           title={activeCount ? `Filters (${activeCount})` : "Filters"}
           icon="tune"
@@ -621,8 +638,18 @@ const VIEWS: { value: DiscoverView; icon: React.ComponentProps<typeof MaterialIc
   { value: "grid", icon: "grid-view", label: "Grid" },
 ];
 
-/** Cards or grid. Tapping the Discover tab again switches too. */
-function ViewSwitch({ value, onChange }: { value: DiscoverView; onChange: (view: DiscoverView) => void }) {
+type ViewSwitchChoice = { focus?: () => void };
+
+/** Cards or grid. Tapping the Discover tab again switches too. `choices` collects the choices' elements, to focus one. */
+function ViewSwitch({
+  value,
+  onChange,
+  choices,
+}: {
+  value: DiscoverView;
+  onChange: (view: DiscoverView) => void;
+  choices: React.MutableRefObject<Partial<Record<DiscoverView, ViewSwitchChoice | null>>>;
+}) {
   const { colors } = useTheme();
   return (
     <View
@@ -636,6 +663,9 @@ function ViewSwitch({ value, onChange }: { value: DiscoverView; onChange: (view:
         return (
           <Pressable
             key={option.value}
+            ref={(element: ViewSwitchChoice | null) => {
+              choices.current[option.value] = element;
+            }}
             accessibilityRole="radio"
             aria-checked={active}
             accessibilityLabel={option.label}

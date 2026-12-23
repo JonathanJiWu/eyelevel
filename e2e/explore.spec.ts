@@ -342,6 +342,52 @@ test("with the keyboard, Tab onto the cards' Search movies stays on the cards an
   expect(errors).toEqual([]);
 });
 
+test("choosing the other view with the keyboard keeps focus on that choice in the switch now on screen; other ways of changing view move no focus", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await expect(topTitle(page)).toBeVisible();
+  /** What has the keyboard's focus: its test id (or the nearest one round it), and whether it is <body>. */
+  const focused = () =>
+    page.evaluate(() => ({
+      testID: document.activeElement?.closest("[data-testid]")?.getAttribute("data-testid") ?? null,
+      body: document.activeElement === document.body,
+    }));
+
+  // From the cards, Tab to the switch (Search movies comes first) and choose the grid with the keyboard.
+  await visible(page.getByTestId("open-search")).focus();
+  await page.keyboard.press("Tab");
+  expect((await focused()).testID, "Tab reaches the switch").toMatch(/^discover-view-(cards|grid)$/);
+  if ((await focused()).testID !== "discover-view-grid") await page.keyboard.press("Tab");
+  expect((await focused()).testID).toBe("discover-view-grid");
+  await page.keyboard.press("Enter");
+  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  await expect(page).toHaveURL(/\/\?view=grid$/);
+  // The switch they pressed went with the cards: focus is on the grid choice of the switch in the grid's top bar, not <body>.
+  await expect.poll(focused, { message: "focus stays on the grid choice" }).toEqual({ testID: "discover-view-grid", body: false });
+  await expect(visible(page.getByTestId("discover-view-grid"))).toBeFocused();
+  await expect(visible(page.getByTestId("discover-view-grid"))).toHaveAttribute("aria-checked", "true");
+
+  // Choosing the cards again (Tab to it, Enter) focuses the cards choice of the switch under the deck.
+  await page.keyboard.press("Shift+Tab");
+  expect((await focused()).testID).toBe("discover-view-cards");
+  await page.keyboard.press("Enter");
+  await expect(topTitle(page)).toBeVisible();
+  await expect(page).toHaveURL(HOME);
+  await expect.poll(focused, { message: "focus stays on the cards choice" }).toEqual({ testID: "discover-view-cards", body: false });
+  await expect(visible(page.getByTestId("discover-view-cards"))).toBeFocused();
+  await expect(visible(page.getByTestId("movie-grid"))).toHaveCount(0);
+
+  // Other ways to change the view move no focus: a ?view= link, and tapping Discover again.
+  await page.goto("/?view=grid");
+  await expect(visible(page.getByTestId("movie-grid"))).toBeVisible();
+  expect((await focused()).testID ?? "").not.toMatch(/^discover-view-/);
+  await visible(page.getByTestId("tab-discover")).click();
+  await expect(topTitle(page)).toBeVisible();
+  expect((await focused()).testID ?? "").not.toMatch(/^discover-view-/);
+  expect(errors).toEqual([]);
+});
+
 test("for a visitor who has swiped before, nothing under the deck moves as the cards load", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackErrors(page);
