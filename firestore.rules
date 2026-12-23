@@ -873,12 +873,12 @@ service cloud.firestore {
       return code is string && code.matches('^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{10}$');
     }
 
-    // `days` days after this request, give or take an hour for the phone's
-    // clock.
+    // `days` days after this request, give or take a day for the phone's
+    // clock (one that's a little off can still send, start and finish).
     function daysFromNow(t, days) {
       return t is timestamp
-        && t > request.time + duration.value(days, 'd') - duration.value(1, 'h')
-        && t < request.time + duration.value(days, 'd') + duration.value(1, 'h');
+        && t > request.time + duration.value(days, 'd') - duration.value(1, 'd')
+        && t < request.time + duration.value(days, 'd') + duration.value(1, 'd');
     }
 
     // Its films (a list's MovieSnapshot maps) are only counted: checking each

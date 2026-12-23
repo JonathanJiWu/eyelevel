@@ -18,7 +18,7 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useTheme } from "@/src/context/ThemeContext";
-import { startPick } from "@/src/data/sends";
+import { SendsOffError, startPick } from "@/src/data/sends";
 import type { MovieSnapshot, Send, SendPick } from "@/src/data/types";
 import { sendError, useFinishPick, usePick, usePickDecisions } from "@/src/hooks/usePick";
 import { useResponsive } from "@/src/hooks/useResponsive";
@@ -81,7 +81,7 @@ export default function PickScreen() {
         <AppText variant="caption">Sign in or create an account to go through it: it&apos;s how your collection reaches your lists.</AppText>
       </Intro>
     );
-  } else if (!pick) body = <Start send={send} />;
+  } else if (!pick) body = <Start send={send} recheck={recheck} />;
   else if (pick.done) body = <Done send={send} pick={pick} finishing={finishing} />;
   else {
     picking = true;
@@ -131,7 +131,7 @@ function Intro({ send, testID, children }: { send: Send; testID: string; childre
 }
 
 /** Signed in and not started yet. */
-function Start({ send }: { send: Send }) {
+function Start({ send, recheck }: { send: Send; recheck: () => Promise<boolean> }) {
   const { user, profile, accountReady } = useAuth();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +142,10 @@ function Start({ send }: { send: Send }) {
     try {
       await startPick(getFirebase().db, send, user.uid, profile.displayName);
     } catch (e) {
+      // Refused: the send is read again first (as for a refused save or
+      // finish). If it's closed to you now (stopped, expired, a block either
+      // way) or has filled up, the page says the link isn't available instead.
+      if (e instanceof SendsOffError && !(await recheck())) return;
       setError(sendError(e, "We couldn't start. Try again."));
     } finally {
       setStarting(false);

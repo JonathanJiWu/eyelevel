@@ -439,8 +439,8 @@ test("a finish the database refuses isn't tried again on its own, and Finish tri
   await decideCard(sam.page, INTERSTELLAR, false);
   await expect(progress).toHaveText("3 of 4");
 
-  // Two hours fast: decisions still save, but the rules refuse the finish, whose 90 days run from the phone's clock.
-  await setClockAhead(sam.page, 2 * 3600 * 1000);
+  // Two days fast (the rules allow a day): decisions still save, but the rules refuse the finish, whose 90 days run from the phone's clock.
+  await setClockAhead(sam.page, 2 * 24 * 3600 * 1000);
   const shown = await countShown(sam.page, ["pick-done", "toast"]);
   await decideCard(sam.page, INCEPTION, false);
   await expect(toast(sam.page)).toContainText("Sending lists is coming soon");
@@ -606,6 +606,26 @@ test("a person Alex has blocked sees This link isn't available", async ({ browse
   await sam.page.reload();
   await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
   await expect(sam.page.getByTestId("pick-start")).toHaveCount(0);
+  await Promise.all([alex.context.close(), sam.context.close()]);
+});
+
+test("Alex blocks Sam after Sam opened the link: Start is refused, and the page reads the send again to say This link isn't available, not coming soon", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { alex, path } = await alexSends(browser);
+  const sam = await newUserPage(browser, "sam");
+  await sam.page.goto(path);
+  await expect(sam.page.getByTestId("pick-start")).toBeVisible();
+
+  const { localId } = await lookupAccount(sam.user.email);
+  await alex.page.goto(`/user/${localId}`);
+  await alex.page.getByTestId("user-block").click();
+  await alex.page.getByTestId("confirm-dialog-confirm").click();
+  await expect(toast(alex.page)).toContainText(`Blocked ${sam.user.displayName}`);
+
+  // The page Sam has open still offers Start (nothing tells it of the block).
+  await sam.page.getByTestId("pick-start").click();
+  await expect(sam.page.getByTestId("pick-unavailable")).toContainText("This link isn't available");
+  await expect(sam.page.getByText("Sending lists is coming soon")).toHaveCount(0);
   await Promise.all([alex.context.close(), sam.context.close()]);
 });
 

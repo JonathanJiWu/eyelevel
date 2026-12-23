@@ -170,7 +170,7 @@ const block = (owner: string, other: string) => asAdmin((db) => setDoc(doc(db, `
 const readSend = (db: Firestore) => getDoc(doc(db, SEND));
 
 describe("a send", () => {
-  it("a member creates a valid send; guests, signed-out visitors, other uids, 201 films, a 141-character note and a 31-day expiry are refused", async () => {
+  it("a member creates a valid send; guests, signed-out visitors, other uids, 201 films, a 141-character note and a 32-day expiry are refused", async () => {
     const alex = member("alex");
     const at = (code: string) => doc(alex, `sends/${code}`);
     await assertFails(setDoc(doc(guest("gus"), SEND), send({ createdBy: "gus" })));
@@ -178,7 +178,7 @@ describe("a send", () => {
     await assertFails(setDoc(at(CODE), send({ createdBy: "sam" })));
     await assertFails(setDoc(at(CODE), send({ films: Array.from({ length: 201 }, (_, i) => film(i + 1)) })));
     await assertFails(setDoc(at(CODE), send({ note: "n".repeat(141) })));
-    await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(31) })));
+    await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(32) })));
     // The rest of its shape.
     await assertFails(setDoc(at(CODE), send({ films: [] })));
     await assertFails(setDoc(at(CODE), send({ filmIds: [1, 2, 3] })));
@@ -189,7 +189,7 @@ describe("a send", () => {
     await assertFails(setDoc(at(CODE), send({ from: { kind: "diary", listId: "list1" } })));
     await assertFails(setDoc(at(CODE), send({ from: { kind: "list", listId: "l".repeat(65) } })));
     await assertFails(setDoc(at(CODE), send({ from: { kind: "list", listId: "list1", owner: "alex" } })));
-    await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(29) })));
+    await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(28) })));
     await assertFails(setDoc(at(CODE), send({ createdAt: past() })));
     await assertFails(setDoc(at(CODE), send({ stoppedAt: serverTimestamp() })));
     await assertFails(setDoc(at(CODE), send({ pickerCount: 1 })));
@@ -200,6 +200,28 @@ describe("a send", () => {
     await assertSucceeds(setDoc(at(CODE), send()));
     // Taken: sending under it again would be changing it, which is refused.
     await assertFails(setDoc(doc(member("sam"), SEND), send({ createdBy: "sam" })));
+  });
+
+  it("the 30- and 90-day expiries allow a phone's clock a day off: 23 hours either way is accepted, 25 hours refused, when sending, starting and finishing (M6)", async () => {
+    const HOUR = 3600 * 1000;
+    const off = (days: number, hours: number) => Timestamp.fromMillis(Date.now() + days * DAY + hours * HOUR);
+    const alex = member("alex");
+    // Sending: 30 days.
+    await assertSucceeds(setDoc(doc(alex, "sends/K7P4QXMN22"), send({ expiresAt: off(30, 23) })));
+    await assertSucceeds(setDoc(doc(alex, "sends/K7P4QXMN24"), send({ expiresAt: off(30, -23) })));
+    await assertFails(setDoc(doc(alex, "sends/K7P4QXMN25"), send({ expiresAt: off(30, 25) })));
+    await assertFails(setDoc(doc(alex, "sends/K7P4QXMN26"), send({ expiresAt: off(30, -25) })));
+    // Starting: 30 days to finish.
+    await sendIt();
+    await assertFails(start(member("sam"), "sam", { expiresAt: off(30, 25) }));
+    await assertFails(start(member("sam"), "sam", { expiresAt: off(30, -25) }));
+    await assertSucceeds(start(member("sam"), "sam", { expiresAt: off(30, 23) }));
+    await assertSucceeds(start(member("jo"), "jo", { expiresAt: off(30, -23) }));
+    // Finishing: kept 90 days.
+    await assertFails(finish(member("sam"), "sam", [1], [2], { expiresAt: off(90, 25) }));
+    await assertFails(finish(member("sam"), "sam", [1], [2], { expiresAt: off(90, -25) }));
+    await assertSucceeds(finish(member("sam"), "sam", [1], [2], { expiresAt: off(90, -23) }));
+    await assertSucceeds(finish(member("jo"), "jo", [1], [2], { expiresAt: off(90, 23) }));
   });
 
   it("filmIds that don't start with a whole number, or that repeat a film, are refused (probe A5)", async () => {
@@ -360,7 +382,7 @@ describe("picks", () => {
     await assertFails(start(sam, "sam", { done: true }));
     await assertFails(start(sam, "sam", { startedAt: past() }));
     await assertFails(start(sam, "sam", { finishedAt: serverTimestamp() }));
-    await assertFails(start(sam, "sam", { expiresAt: fromNow(31) }));
+    await assertFails(start(sam, "sam", { expiresAt: fromNow(32) }));
     await assertFails(start(sam, "sam", { extra: true }));
     // No picks for a send that doesn't exist.
     await assertFails(setDoc(doc(sam, "sends/MN23XYPQ45/pickers/sam"), pick("sam", { sendCode: "MN23XYPQ45" })));
@@ -451,14 +473,14 @@ describe("picks", () => {
     await assertFails(decide(sam, "sam", [1, 3], [2]));
   });
 
-  it("finishing sets done, finishedAt = request.time and expiresAt within an hour of request.time + 90 days; after done nothing can be updated", async () => {
+  it("finishing sets done, finishedAt = request.time and expiresAt within a day of request.time + 90 days; after done nothing can be updated", async () => {
     const sam = member("sam");
     await start(sam, "sam");
     await decide(sam, "sam", [1], [2]);
     await assertFails(finish(sam, "sam", [1, 3], [2], { finishedAt: past() }));
     await assertFails(finish(sam, "sam", [1, 3], [2], { finishedAt: null }));
     await assertFails(finish(sam, "sam", [1, 3], [2], { expiresAt: fromNow(30) }));
-    await assertFails(finish(sam, "sam", [1, 3], [2], { expiresAt: fromNow(91) }));
+    await assertFails(finish(sam, "sam", [1, 3], [2], { expiresAt: fromNow(92) }));
     await assertFails(finish(sam, "sam", [1, 3], [2], { name: "Samuel" }));
     await assertFails(decide(sam, "sam", [1, 3], [2], { finishedAt: serverTimestamp() }));
     await assertFails(finish(member("jo"), "sam", [1, 3], [2]));
