@@ -165,19 +165,19 @@ Within approach 2, two further choices:
   - `stoppedAt`. Stop sharing sets it; it's a flag, not a delete, so people already in can finish and the sender's copies can still be made.
 
   Anyone may get it by code, including signed out, for the preview. No one may list sends. Only the sender may create it or stop it.
-- **`sends/{code}/pickers/{uid}`** holds `name`, the decisions so far (kept and skipped film ids), `done`, `finishedAt`, `updatedAt` and `expiresAt`.
+- **`sends/{code}/pickers/{uid}`** holds `name`, the decisions so far (kept and skipped film ids), `done`, `finishedAt`, `updatedAt`, `expiresAt`, and a random 20-character `token` set at the start and never changed (ruling P20, final review).
   - `expiresAt` is 30 days from starting, or 90 days from `finishedAt` once done.
   - Starting (creating your picker document) needs the send open: not stopped, not expired, not full, and no block either way.
   - Continuing (updating your own) needs only that you haven't finished and your own `expiresAt` hasn't passed.
   - The sender reads all pickers of their sends, whatever the send's state, and may delete one ("Remove").
 - **Clean-up:** the nightly clean-up deletes pickers past their `expiresAt`, then sends that are closed and have no pickers left. The existing job's account can only read and delete, which is all this needs.
-- **Collection marker:** the list document gains a collection marker. It records who it's with (names), where it came from (the send's title and the sender's name), and a source key (send code plus picker) so a collection is never created twice.
+- **Collection marker:** the list document gains a collection marker. It records who it's with (names), where it came from (the send's title and the sender's name), and a source key so a collection is never created twice. The source key is the pick's `token`, which is also the collection's id in both people's lists; it never contains the send code (ruling P20, final review: the code leaked through collections sent on or shown to friends).
 
 ## Privacy
 
 The privacy page gains a "Sending a list" section:
 - Anyone with the link can see the list's name, your name, your note and the films, until you stop sharing or 30 days pass. People who already started keep access until they finish, up to 30 days, unless you remove them.
-- When someone goes through it, you see their name and which films they kept, and they see yours.
+- When someone goes through it, you see their name and which films they kept and skipped, and they see yours.
 - Each of you keeps your own collection in your own lists.
 - A finished pick is kept for 90 days, so your copy of the collection can reach you. Then it's deleted.
 - Links shared in chat apps show a generic eyelevel card, not your list's details.
@@ -189,7 +189,7 @@ The page should also say what deleting your account does to your sends and picks
 - The sender opening their own link.
 - A list longer than 200 films.
 - Picking on two devices, or reopening halfway through.
-- The source list being deleted after sending. The link still works, because it's a snapshot.
+- The source list being deleted after sending. Its open links stop taking new people, and anyone already in can finish; the delete confirmation says so (ruling P21, final review: otherwise the links had nowhere left to be managed).
 - The website deployed before the rules are published.
 - The sender stopping sharing while someone is part-way through: they can still finish, and a newcomer can't start.
 - The sender removing someone part-way through: that person loses access.
