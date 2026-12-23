@@ -34,8 +34,10 @@ Narrowing a list down together without both people being online at once. Swipe t
 
   It's a snapshot, so later changes to your list don't change what you sent.
 - **Size:** up to 200 films (my call). A longer list sends its first 200 in the order the list page shows them, and the Send sheet says so.
-- **Your sends** show on the list's page or collection's page, under "Sent": when you sent it, how many people went through it, and **Stop sharing**. Stopping makes the link stop working at once.
-- **Expiry:** a send lasts 30 days, then its link stops working (my call). The nightly clean-up deletes expired sends. Collections already made stay.
+- **Your sends** show on the list's page or collection's page, under "Sent": when you sent it, who has started and who has finished, and **Stop sharing**.
+  - **Stopping closes the link to new people at once** (my call). Anyone who already started can still finish and keep their collection.
+  - **Remove** next to a person takes them out: they lose access, and no collection is made with them.
+- **Expiry:** a send is open to new people for 30 days (my call). Each person who starts has 30 days from starting to finish. Collections already made stay.
 
 ### Opening the link
 
@@ -45,7 +47,8 @@ Narrowing a list down together without both people being online at once. Swipe t
 - **To go through it, they sign in or create an account** (my call: an account is how they receive the collection).
   - After signing in they land back on the same link.
   - Swipe together's guest mode is not offered here.
-- **Unavailable link:** if either of them has blocked the other, or the link expired or was stopped, it says "This link isn't available" and nothing more.
+- **Unavailable link:** if either of them has blocked the other, or the link is closed to new people (stopped, expired or full) and they hadn't started, it says "This link isn't available" and nothing more. Someone who already started still gets in.
+- **Link preview in chat apps:** the same generic card Swipe together links get (my call). A card naming the list and its sender would hand those details to the chat service's servers and caches, and would need a new server step. That's a possible follow-up, not this project.
 - **The sender's own link:** opening it shows the send's status instead: who went through it, and their collections.
 - **No app links yet:** the app has no verified app links today, so a link opens the website. That works on phones too: the website has the same cards. Opening such links in the app is a follow-up, not this project.
 
@@ -67,6 +70,7 @@ Narrowing a list down together without both people being online at once. Swipe t
   - Sam's appears in Sam's Lists tab, under a new **Collections** section, at once.
   - Alex's appears in Alex's Collections the next time Alex opens eyelevel, or right away if it's open.
   - Each person's app saves their own copy, because nobody can write into another person's lists.
+  - **The sender's copy is guaranteed** (my call). A finished pick is kept for 90 days after finishing, even if the send was stopped or has expired, so Alex's copy still arrives if Alex opens eyelevel weeks later. If Sam deletes their account first, it doesn't arrive.
 - **What it shows:** who it's with, when it was made, and where it came from ("from Alex's *Watchlist*").
 - **It behaves like a list.** It can be renamed, have films added or removed, be deleted, or be saved from as usual.
   - It starts **private** (my call), and can be made visible to friends like any list.
@@ -94,7 +98,9 @@ A collection has the same **Send** button. If Sam sends "Alex & Sam" to Jo:
   - 200 films per send;
   - 50 people per send (after that the link says it's full);
   - a 140-character note;
-  - 30 days;
+  - 30 days open to new people;
+  - 30 days from starting to finish;
+  - finished picks kept 90 days for the sender's copy;
   - collections have their own limit of 100, separate from the 50-list limit. Past it, a new collection waits with "Remove a collection to add this one".
 - **Blocking:** a block either way stops the link working for that pair, both for opening and for picking.
 - **Reporting:** the send page has **Report**, which reports the sender's profile through the existing report flow.
@@ -155,20 +161,26 @@ Within approach 2, two further choices:
   - `createdBy`, `senderName`, `title`, `note`;
   - `films[]` (id, title, posterPath, year, genre ids, voteAverage) and `filmCount`;
   - `from` (`{ kind: "list" | "collection", id }`);
-  - `createdAt`, `expiresAt`, and a stopped flag or deletion.
+  - `createdAt` and `expiresAt` (open to new people until then);
+  - `stoppedAt`. Stop sharing sets it; it's a flag, not a delete, so people already in can finish and the sender's copies can still be made.
 
   Anyone may get it by code, including signed out, for the preview. No one may list sends. Only the sender may create it or stop it.
 - **`sends/{code}/pickers/{uid}`** holds `name`, the decisions so far (kept and skipped film ids), `done`, `finishedAt`, `updatedAt` and `expiresAt`.
-  - The picker writes only their own, while the send is live, not full, not blocked, and not after `done`.
-  - The sender reads all pickers of their sends.
+  - `expiresAt` is 30 days from starting, or 90 days from `finishedAt` once done.
+  - Starting (creating your picker document) needs the send open: not stopped, not expired, not full, and no block either way.
+  - Continuing (updating your own) needs only that you haven't finished and your own `expiresAt` hasn't passed.
+  - The sender reads all pickers of their sends, whatever the send's state, and may delete one ("Remove").
+- **Clean-up:** the nightly clean-up deletes pickers past their `expiresAt`, then sends that are closed and have no pickers left. The existing job's account can only read and delete, which is all this needs.
 - **Collection marker:** the list document gains a collection marker. It records who it's with (names), where it came from (the send's title and the sender's name), and a source key (send code plus picker) so a collection is never created twice.
 
 ## Privacy
 
 The privacy page gains a "Sending a list" section:
-- Anyone with the link can see the list's name, your name, your note and the films, until you stop sharing or 30 days pass.
+- Anyone with the link can see the list's name, your name, your note and the films, until you stop sharing or 30 days pass. People who already started keep access until they finish, up to 30 days, unless you remove them.
 - When someone goes through it, you see their name and which films they kept, and they see yours.
 - Each of you keeps your own collection in your own lists.
+- A finished pick is kept for 90 days, so your copy of the collection can reach you. Then it's deleted.
+- Links shared in chat apps show a generic eyelevel card, not your list's details.
 
 The page should also say what deleting your account does to your sends and picks.
 
@@ -179,7 +191,9 @@ The page should also say what deleting your account does to your sends and picks
 - Picking on two devices, or reopening halfway through.
 - The source list being deleted after sending. The link still works, because it's a snapshot.
 - The website deployed before the rules are published.
-- The sender stopping sharing while someone is part-way through.
+- The sender stopping sharing while someone is part-way through: they can still finish, and a newcomer can't start.
+- The sender removing someone part-way through: that person loses access.
+- A sender who opens eyelevel weeks after someone finished: their copy still arrives, within 90 days.
 - An account without a confirmed email.
 - A blocked pair.
 - The 51st person to open a link.
