@@ -79,6 +79,8 @@ test("on phones the top bars slide away while scrolling down and come back on th
     await search.blur();
     // (The screen notices the blur a moment later, so a tap on a suggestion still counts.)
     await page.waitForTimeout(300);
+    // Up first: without Swipe together and Editor's Choice above them, the first page of films can run out under the scrolling so far, and down needs room.
+    await wheel(page, grid, -400);
     await wheel(page, grid, 600);
     await expect(search).not.toBeInViewport();
   });
@@ -117,7 +119,8 @@ test("bigger screens keep their top bars while scrolling", async ({ browser }) =
   const grid = page.getByTestId("movie-grid");
   await expect(grid.getByTestId(/^movie-card-/).first()).toBeVisible();
   await wheel(page, grid, 900);
-  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
+  // The grid no longer has Swipe together and Editor's Choice above its films, so the first page scrolls less far.
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
   await page.waitForTimeout(600);
   await expect(page.getByTestId("search-input")).toBeInViewport();
   await expect(visible(page.getByTestId("theme-toggle"))).toBeInViewport();

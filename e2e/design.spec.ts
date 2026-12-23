@@ -35,6 +35,10 @@ test("shared parts: Main 48, Secondary 44, icon buttons and chips 44 with a chec
   await expect(sheet).toBeVisible();
   expect((await size(sheet.getByTestId("filters-apply"))).height, "Show results (Main)").toBe(48);
   expect((await size(sheet.getByTestId("filters-reset"))).height, "Reset (Secondary)").toBe(44);
+  // Centred on one line: Reset (44) sits in the middle of Show results (48).
+  const apply = (await sheet.getByTestId("filters-apply").boundingBox())!;
+  const reset = (await sheet.getByTestId("filters-reset").boundingBox())!;
+  expect(reset.y + reset.height / 2, "Reset and Show results share a centre line").toBeCloseTo(apply.y + apply.height / 2, 0);
   const chosen = sheet.getByTestId("sort-relevance");
   expect((await size(chosen)).height, "a chip").toBeGreaterThanOrEqual(44);
   await expect(chosen).toHaveAttribute("aria-checked", "true");
@@ -97,17 +101,18 @@ test("the trailer layer is dark in both themes, and so are its buttons: in the l
   await context.close();
 });
 
-test("on a computer a page's column is 1200 px less a 24 px edge each side, and the page sizes from it: More like this is six films to a row", async ({ page }) => {
+test("on a computer a page's column is 1200 px less a 16 px edge each side, and the page sizes from it: More like this is six films to a row", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto(`/movie/${INCEPTION}`);
   const films = visible(page.getByTestId(/^movie-card-\d+$/));
   await expect(films.nth(5)).toBeVisible();
   const row = films.first().locator("..");
   const rowBox = (await row.boundingBox())!;
-  expect(rowBox.width, "the page's column").toBe(1152);
+  expect(rowBox.width, "the page's column").toBe(1168);
   const boxes = await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => (await films.nth(i).boundingBox())!));
   expect(new Set(boxes.map((box) => Math.round(box.y))).size, "the first six films share a row").toBe(1);
   expect(boxes[0].x).toBeCloseTo(rowBox.x, 0);
-  expect(boxes[5].x + boxes[5].width).toBeCloseTo(rowBox.x + rowBox.width, 0);
+  // Tiles are whole pixels (floor), so up to 5 px of the 1168 is left at the end of the row.
+  expect(rowBox.x + rowBox.width - (boxes[5].x + boxes[5].width)).toBeLessThan(6);
   expect(errors).toEqual([]);
 });

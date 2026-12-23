@@ -320,9 +320,10 @@ test("Discover doesn't jump while Editor's Choice loads, so clicks land where th
   const first = visible(page.getByTestId(/^movie-card-\d+$/)).first();
   await expect(first).toBeVisible();
   const { y } = (await first.boundingBox())!;
-  // Its row holds its place while it loads, so the films stay put once it has
-  // answered (within a second or two).
-  await expect(page.getByTestId("editors-choice-picks")).toBeVisible();
+  // The grid has no Editor's Choice row any more: the films stay put once the
+  // lenses and the count have come in (within a second or two).
+  await expect(page.getByTestId("result-count")).toBeVisible();
+  await expect(page.getByTestId("lens-row")).toBeVisible();
   await page.waitForTimeout(2_500);
   expect((await first.boundingBox())!.y).toBe(y);
 });
@@ -387,7 +388,7 @@ test("cards are real links: Ctrl/⌘-click opens a new tab, a plain click opens 
   await page.goto("/?view=grid");
   // Click once the films and the lists above them have loaded, as a person would.
   await expect(visible(page.getByTestId("result-count"))).toBeVisible();
-  await expect(page.getByTestId("editors-choice-picks")).toBeVisible();
+  await expect(page.getByTestId("lens-row")).toBeVisible();
   const card = visible(page.getByTestId(/^movie-card-\d+$/)).first();
   const id = (await card.getAttribute("data-testid"))!.replace("movie-card-", "");
   const link = card.getByRole("link");

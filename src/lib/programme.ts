@@ -14,7 +14,7 @@ import type { Lens } from "@/src/types/movies";
 
 /** The heading Discover shows without a published programme. */
 export const DEFAULT_HEADING: Readonly<Pick<ProgrammeContent, "eyebrow" | "title" | "note">> = Object.freeze({
-  eyebrow: "Tonight’s programme",
+  eyebrow: "",
   title: "Now showing",
   note: "",
 });

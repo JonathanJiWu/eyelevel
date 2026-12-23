@@ -1,5 +1,5 @@
 /**
- * Editor's Choice on Discover: a slim row of lists (three across on wide
+ * Editor's Choice on Discover's cards view: a slim row of lists (three across on wide
  * screens, two on narrower ones, stacked on phones): the ones the Discover
  * programme features, then the first lists on the shelf; and a link to all of
  * them. It is the same height loading or loaded, so nothing below it moves
@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
+import { SectionHeader } from "@/src/components/ui/Layout";
 import { LinkPressable } from "@/src/components/ui/LinkPressable";
 import { Skeleton } from "@/src/components/ui/States";
 import { useTheme } from "@/src/context/ThemeContext";
@@ -21,7 +22,8 @@ import { featuredLists } from "@/src/lib/programme";
 import { radius, spacing } from "@/src/theme/colors";
 import { ListCover, listMeta } from "./parts";
 
-const HEAD_HEIGHT = 20;
+/** The heading row is as tall as its link: a 44 px target. */
+const HEAD_HEIGHT = 44;
 const PICK_HEIGHT = 64;
 
 type Hover = { hovered?: boolean; pressed: boolean };
@@ -52,20 +54,21 @@ export function EditorsChoiceRow({ ready, shelf, picks }: { ready: boolean; shel
   return (
     <View style={styles.strip} testID="editors-choice-strip">
       <View style={styles.head}>
-        <View style={styles.label}>
-          <MaterialIcons name="workspace-premium" size={14} color={colors.textMuted} />
-          <AppText variant="eyebrow">Editor’s Choice</AppText>
-        </View>
-        <LinkPressable href="/editors-choice" onPress={() => router.push("/editors-choice")} hitSlop={8} testID="editors-choice-all" style={styles.all}>
-          {({ hovered }: Hover) => (
-            <>
-              <AppText variant="caption" color={hovered ? colors.primary : colors.textMuted}>
-                {ready ? `All ${shelf.length} lists` : "All lists"}
-              </AppText>
-              <MaterialIcons name="arrow-forward" size={14} color={hovered ? colors.primary : colors.textMuted} />
-            </>
-          )}
-        </LinkPressable>
+        <SectionHeader
+          title="Editor’s Choice"
+          action={
+            <LinkPressable href="/editors-choice" onPress={() => router.push("/editors-choice")} testID="editors-choice-all" style={styles.all}>
+              {({ hovered }: Hover) => (
+                <>
+                  <AppText variant="label" color={hovered ? colors.textStrong : colors.primary}>
+                    {ready ? `All ${shelf.length} lists` : "All lists"}
+                  </AppText>
+                  <MaterialIcons name="arrow-forward" size={14} color={hovered ? colors.textStrong : colors.primary} />
+                </>
+              )}
+            </LinkPressable>
+          }
+        />
       </View>
       {ready ? (
         <View style={[styles.picks, isPhone && styles.stacked]} testID="editors-choice-picks">
@@ -76,7 +79,7 @@ export function EditorsChoiceRow({ ready, shelf, picks }: { ready: boolean; shel
       ) : (
         <View style={[styles.picks, isPhone && styles.stacked]} testID="editors-choice-loading" aria-hidden>
           {Array.from({ length: count }, (_, i) => (
-            <Skeleton key={i} height={PICK_HEIGHT} style={[size, { borderRadius: radius.md }]} />
+            <Skeleton key={i} height={PICK_HEIGHT} style={[size, { borderRadius: radius.lg }]} />
           ))}
         </View>
       )}
@@ -113,13 +116,13 @@ function Pick({ list, style }: { list: EditorialList; style: StyleProp<ViewStyle
 }
 
 const styles = StyleSheet.create({
-  strip: { gap: spacing.sm, marginTop: spacing.sm },
-  head: { height: HEAD_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
-  label: { flexDirection: "row", alignItems: "center", gap: 6 },
-  all: { flexDirection: "row", alignItems: "center", gap: 4 },
+  strip: { marginTop: spacing.sm },
+  // The heading row's own bottom margin is the gap above the picks.
+  head: { height: HEAD_HEIGHT + spacing.md, justifyContent: "flex-start" },
+  all: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingHorizontal: spacing.xs },
   picks: { flexDirection: "row", gap: spacing.md },
   stacked: { flexDirection: "column", gap: spacing.sm },
-  pick: { height: PICK_HEIGHT, flexDirection: "row", alignItems: "stretch", borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, overflow: "hidden" },
+  pick: { height: PICK_HEIGHT, flexDirection: "row", alignItems: "stretch", borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
   thumb: { width: 96 },
   text: { flex: 1, minWidth: 0, justifyContent: "center", gap: 2, paddingHorizontal: spacing.md },
 });

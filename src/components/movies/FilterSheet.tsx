@@ -3,6 +3,7 @@ import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } fro
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
+import { GroupLabel } from "@/src/components/ui/Layout";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -60,9 +61,7 @@ function Section({ title, children, hint, onLayout }: { title: string; children:
   const { colors } = useTheme();
   return (
     <View style={[styles.section, { borderTopColor: colors.border }]} onLayout={onLayout}>
-      <AppText variant="eyebrow" accessibilityRole="header">
-        {title}
-      </AppText>
+      <GroupLabel>{title}</GroupLabel>
       {hint ? <AppText variant="muted">{hint}</AppText> : null}
       {children}
     </View>
@@ -100,7 +99,7 @@ function StreamingSection({
   };
   return (
     <Section title="Streaming" hint={`Only films you can stream in ${regionName}, with a subscription or free. Rentals don't count.`} onLayout={onLayout}>
-      <Button title="Choose my services" variant="ghost" onPress={() => setChoosing(true)} style={styles.start} testID="choose-services" />
+      <Button title="Choose my services" variant="quiet" onPress={() => setChoosing(true)} style={styles.start} testID="choose-services" />
       <ChipRow>
         {streaming.services.length ? (
           <Chip
@@ -176,6 +175,20 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
   const [languageQuery, setLanguageQuery] = useState("");
   const [showAllCountries, setShowAllCountries] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
+  // More filters (Themes, Studios, Country, Language, Reception, Runtime, Age rating) starts open when one of them is set.
+  const [moreOpen, setMoreOpen] = useState(
+    () =>
+      filters.keywords.length > 0 ||
+      filters.companies.length > 0 ||
+      filters.countries.length > 0 ||
+      filters.languages.length > 0 ||
+      filters.ratingMin !== null ||
+      filters.ratingMax !== null ||
+      filters.votesMin !== null ||
+      filters.votesMax !== null ||
+      filters.runtimes.length > 0 ||
+      filters.certifications.length > 0,
+  );
 
   const set = (patch: Partial<MovieFilters>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -284,13 +297,13 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
         <View style={styles.footer}>
           {tooBroad ? <Notice tone="danger">{tooBroad}</Notice> : null}
           <View style={styles.footerButtons}>
-            <Button title="Reset" variant="outline" onPress={reset} testID="filters-reset" />
+            <Button title="Reset" variant="secondary" onPress={reset} testID="filters-reset" />
             <Button title="Show results" onPress={apply} disabled={!!tooBroad} testID="filters-apply" />
           </View>
         </View>
       }
     >
-      <Section title="Sort by">
+      <Section title="Sort">
         <ChipRow>
           {SORT_OPTIONS.map((o) => (
             <Chip key={o.key} label={sortLabels?.[o.key] ?? o.label} selected={draft.sort === o.key} onPress={() => set({ sort: o.key })} testID={`sort-${o.key}`} />
@@ -299,6 +312,69 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
       </Section>
 
       <StreamingSection draft={draft} set={set} onLayout={startAt === "streaming" ? scrollToStart : undefined} />
+
+      <Section title="Genres" hint="Tap once to include a genre, twice to exclude it.">
+        <ChipRow>
+          {genres.map((g) => (
+            <Chip
+              key={g.id}
+              label={g.name}
+              selected={draft.genres.includes(g.id)}
+              tone={draft.excludeGenres.includes(g.id) ? "exclude" : "default"}
+              onPress={() => cycleGenre(g.id)}
+              testID={`genre-${g.id}`}
+            />
+          ))}
+        </ChipRow>
+        {draft.genres.length > 1 ? (
+          <Segmented
+            value={draft.genreMode}
+            onChange={(genreMode) => set({ genreMode })}
+            options={[
+              { value: "any", label: "Match any genre" },
+              { value: "all", label: "Match all genres" },
+            ]}
+          />
+        ) : null}
+      </Section>
+
+      <Section title="Era">
+        <ChipRow>
+          {ERAS.map((era) => (
+            <Chip
+              key={era.key}
+              label={era.label}
+              selected={draft.decades.includes(era.key)}
+              onPress={() => toggleDecade(era.key)}
+              testID={`decade-${era.from ?? "silent"}`}
+            />
+          ))}
+        </ChipRow>
+        <View style={styles.yearRow}>
+          <View style={{ flex: 1 }}>
+            <TextField
+              placeholder="From"
+              value={yearFrom}
+              onChangeText={(t) => setYears(t.replace(/\D/g, "").slice(0, 4), yearTo)}
+              keyboardType="number-pad"
+              accessibilityLabel="Release year from"
+              testID="year-from"
+            />
+          </View>
+          <AppText variant="caption">to</AppText>
+          <View style={{ flex: 1 }}>
+            <TextField
+              placeholder="To"
+              value={yearTo}
+              onChangeText={(t) => setYears(yearFrom, t.replace(/\D/g, "").slice(0, 4))}
+              keyboardType="number-pad"
+              accessibilityLabel="Release year to"
+              testID="year-to"
+            />
+          </View>
+        </View>
+        {yearError ? <Notice tone="danger">{yearError}</Notice> : null}
+      </Section>
 
       <Section title="Who made it" hint="Directors, cast, writers, cinematographers, composers, editors. Every person must match.">
         {draft.people.map((person, index) => (
@@ -343,250 +419,197 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
         ) : null}
       </Section>
 
-      <Section title="Genres" hint="Tap once to include a genre, twice to exclude it.">
-        <ChipRow>
-          {genres.map((g) => (
-            <Chip
-              key={g.id}
-              label={g.name}
-              selected={draft.genres.includes(g.id)}
-              tone={draft.excludeGenres.includes(g.id) ? "exclude" : "default"}
-              onPress={() => cycleGenre(g.id)}
-              testID={`genre-${g.id}`}
+      <Button
+        title={moreOpen ? "Fewer filters" : "More filters"}
+        variant="quiet"
+        onPress={() => setMoreOpen((open) => !open)}
+        aria-expanded={moreOpen}
+        style={styles.start}
+        testID="filters-more"
+      />
+      {moreOpen ? (
+        <>
+          <Section title="Themes">
+            <ChipRow>
+              {suggestions.themes.map((t) => (
+                <Chip key={t.id} label={titleCase(t.name)} selected={draft.keywords.includes(t.id)} onPress={() => toggleKeyword(t.id, t.name)} testID={`theme-${t.id}`} />
+              ))}
+              {extraThemes.map((id) => (
+                <Chip key={id} label={titleCase(labels.keyword(id) ?? `Theme #${id}`)} selected onPress={() => toggleKeyword(id, labels.keyword(id) ?? "")} testID={`theme-${id}`} />
+              ))}
+            </ChipRow>
+            <LookupField
+              placeholder="Search themes: noir, heist, road movie…"
+              search={async (q, signal) => (await lookupApi.keywords(q, signal)).results.map((k) => ({ ...k, name: titleCase(k.name) }))}
+              exclude={draft.keywords}
+              disabled={draft.keywords.length >= FILTER_LIMITS.keywords}
+              onPick={(k) => toggleKeyword(k.id, k.name)}
+              testID="theme-search"
             />
-          ))}
-        </ChipRow>
-        {draft.genres.length > 1 ? (
-          <Segmented
-            value={draft.genreMode}
-            onChange={(genreMode) => set({ genreMode })}
-            options={[
-              { value: "any", label: "Match any genre" },
-              { value: "all", label: "Match all genres" },
-            ]}
-          />
-        ) : null}
-      </Section>
+            {draft.keywords.length > 1 ? (
+              <Segmented
+                value={draft.keywordMode}
+                onChange={(keywordMode) => set({ keywordMode })}
+                options={[
+                  { value: "any", label: "Any of these" },
+                  { value: "all", label: "All of these" },
+                ]}
+              />
+            ) : null}
+          </Section>
 
-      <Section title="Themes & movements">
-        <ChipRow>
-          {suggestions.themes.map((t) => (
-            <Chip key={t.id} label={titleCase(t.name)} selected={draft.keywords.includes(t.id)} onPress={() => toggleKeyword(t.id, t.name)} testID={`theme-${t.id}`} />
-          ))}
-          {extraThemes.map((id) => (
-            <Chip key={id} label={titleCase(labels.keyword(id) ?? `Theme #${id}`)} selected onPress={() => toggleKeyword(id, labels.keyword(id) ?? "")} testID={`theme-${id}`} />
-          ))}
-        </ChipRow>
-        <LookupField
-          placeholder="Search themes: noir, heist, road movie…"
-          search={async (q, signal) => (await lookupApi.keywords(q, signal)).results.map((k) => ({ ...k, name: titleCase(k.name) }))}
-          exclude={draft.keywords}
-          disabled={draft.keywords.length >= FILTER_LIMITS.keywords}
-          onPick={(k) => toggleKeyword(k.id, k.name)}
-          testID="theme-search"
-        />
-        {draft.keywords.length > 1 ? (
-          <Segmented
-            value={draft.keywordMode}
-            onChange={(keywordMode) => set({ keywordMode })}
-            options={[
-              { value: "any", label: "Any of these" },
-              { value: "all", label: "All of these" },
-            ]}
-          />
-        ) : null}
-      </Section>
+          <Section title="Studios">
+            <ChipRow>
+              {suggestions.studios.map((s) => (
+                <Chip key={s.id} label={s.name} selected={draft.companies.includes(s.id)} onPress={() => toggleCompany(s.id, s.name)} testID={`studio-${s.id}`} />
+              ))}
+              {extraStudios.map((id) => (
+                <Chip key={id} label={labels.company(id) ?? `Studio #${id}`} selected onPress={() => toggleCompany(id, labels.company(id) ?? "")} testID={`studio-${id}`} />
+              ))}
+            </ChipRow>
+            <LookupField
+              placeholder="Search studios"
+              search={async (q, signal) => (await lookupApi.companies(q, signal)).results}
+              describe={(c) => c.country}
+              exclude={draft.companies}
+              disabled={draft.companies.length >= FILTER_LIMITS.companies}
+              onPick={(c) => toggleCompany(c.id, c.name)}
+              testID="studio-search"
+            />
+          </Section>
 
-      <Section title="Era" hint="Choose any number of decades, or type a range of years.">
-        <ChipRow>
-          {ERAS.map((era) => (
-            <Chip
-              key={era.key}
-              label={era.label}
-              selected={draft.decades.includes(era.key)}
-              onPress={() => toggleDecade(era.key)}
-              testID={`decade-${era.from ?? "silent"}`}
-            />
-          ))}
-        </ChipRow>
-        <View style={styles.yearRow}>
-          <View style={{ flex: 1 }}>
-            <TextField
-              placeholder="From"
-              value={yearFrom}
-              onChangeText={(t) => setYears(t.replace(/\D/g, "").slice(0, 4), yearTo)}
-              keyboardType="number-pad"
-              accessibilityLabel="Release year from"
-              testID="year-from"
-            />
-          </View>
-          <AppText variant="caption">to</AppText>
-          <View style={{ flex: 1 }}>
-            <TextField
-              placeholder="To"
-              value={yearTo}
-              onChangeText={(t) => setYears(yearFrom, t.replace(/\D/g, "").slice(0, 4))}
-              keyboardType="number-pad"
-              accessibilityLabel="Release year to"
-              testID="year-to"
-            />
-          </View>
-        </View>
-        {yearError ? <Notice tone="danger">{yearError}</Notice> : null}
-      </Section>
+          <Section title="Country">
+            {showAllCountries ? (
+              <TextField placeholder="Search countries" value={countryQuery} onChangeText={setCountryQuery} icon="search" accessibilityLabel="Search countries" />
+            ) : null}
+            <ChipRow>
+              <Chip label="Anywhere" selected={!draft.countries.length} onPress={() => set({ countries: [] })} testID="country-any" />
+              {shownCountries.map((c) => (
+                <Chip
+                  key={c.code}
+                  label={c.name}
+                  selected={draft.countries.includes(c.code)}
+                  onPress={() => set({ countries: toggled(draft.countries, c.code, FILTER_LIMITS.countries) })}
+                  testID={`country-${c.code}`}
+                />
+              ))}
+            </ChipRow>
+            {countries.length > FEATURED_COUNTRIES.length ? (
+              <Button
+                title={showAllCountries ? "Show fewer countries" : "Show all countries"}
+                variant="quiet"
+                onPress={() => setShowAllCountries((v) => !v)}
+                style={{ alignSelf: "flex-start" }}
+              />
+            ) : null}
+          </Section>
 
-      <Section title="Studios">
-        <ChipRow>
-          {suggestions.studios.map((s) => (
-            <Chip key={s.id} label={s.name} selected={draft.companies.includes(s.id)} onPress={() => toggleCompany(s.id, s.name)} testID={`studio-${s.id}`} />
-          ))}
-          {extraStudios.map((id) => (
-            <Chip key={id} label={labels.company(id) ?? `Studio #${id}`} selected onPress={() => toggleCompany(id, labels.company(id) ?? "")} testID={`studio-${id}`} />
-          ))}
-        </ChipRow>
-        <LookupField
-          placeholder="Search studios"
-          search={async (q, signal) => (await lookupApi.companies(q, signal)).results}
-          describe={(c) => c.country}
-          exclude={draft.companies}
-          disabled={draft.companies.length >= FILTER_LIMITS.companies}
-          onPick={(c) => toggleCompany(c.id, c.name)}
-          testID="studio-search"
-        />
-      </Section>
+          <Section title="Language">
+            {showAllLanguages ? (
+              <TextField placeholder="Search languages" value={languageQuery} onChangeText={setLanguageQuery} icon="search" accessibilityLabel="Search languages" />
+            ) : null}
+            <ChipRow>
+              <Chip label="Any" selected={!draft.languages.length} onPress={() => set({ languages: [] })} testID="language-any" />
+              {shownLanguages.map((l) => (
+                <Chip
+                  key={l.code}
+                  label={l.name}
+                  selected={draft.languages.includes(l.code)}
+                  onPress={() => set({ languages: toggled(draft.languages, l.code, FILTER_LIMITS.languages) })}
+                  testID={`language-${l.code}`}
+                />
+              ))}
+            </ChipRow>
+            {languages.length > FEATURED_LANGUAGES ? (
+              <Button
+                title={showAllLanguages ? "Show fewer languages" : `Show all ${languages.length} languages`}
+                variant="quiet"
+                onPress={() => setShowAllLanguages((v) => !v)}
+                style={{ alignSelf: "flex-start" }}
+              />
+            ) : null}
+          </Section>
 
-      <Section title="Country of origin" hint="Choose any number. Films from any of them match.">
-        {showAllCountries ? (
-          <TextField placeholder="Search countries" value={countryQuery} onChangeText={setCountryQuery} icon="search" accessibilityLabel="Search countries" />
-        ) : null}
-        <ChipRow>
-          <Chip label="Anywhere" selected={!draft.countries.length} onPress={() => set({ countries: [] })} testID="country-any" />
-          {shownCountries.map((c) => (
-            <Chip
-              key={c.code}
-              label={c.name}
-              selected={draft.countries.includes(c.code)}
-              onPress={() => set({ countries: toggled(draft.countries, c.code, FILTER_LIMITS.countries) })}
-              testID={`country-${c.code}`}
-            />
-          ))}
-        </ChipRow>
-        {countries.length > FEATURED_COUNTRIES.length ? (
-          <Button
-            title={showAllCountries ? "Show fewer countries" : "Show all countries"}
-            variant="ghost"
-            size="sm"
-            onPress={() => setShowAllCountries((v) => !v)}
-            style={{ alignSelf: "flex-start" }}
-          />
-        ) : null}
-      </Section>
+          <Section title="Reception">
+            <AppText variant="label">TMDB score</AppText>
+            <ChipRow>
+              {RATING_OPTIONS.map((r) => (
+                <Chip
+                  key={String(r)}
+                  label={r === null ? "Any" : `${r}+`}
+                  selected={draft.ratingMin === r}
+                  onPress={() => set({ ratingMin: r, ratingMax: r !== null && draft.ratingMax !== null && r > draft.ratingMax ? null : draft.ratingMax })}
+                  testID={`rating-${r ?? "any"}`}
+                />
+              ))}
+            </ChipRow>
+            <AppText variant="label">Or disliked</AppText>
+            <ChipRow>
+              {RATING_MAX_OPTIONS.map((r) => (
+                <Chip
+                  key={String(r)}
+                  label={r === null ? "Any" : `${r} or less`}
+                  selected={draft.ratingMax === r}
+                  onPress={() => set({ ratingMax: r, ratingMin: r !== null && draft.ratingMin !== null && draft.ratingMin > r ? null : draft.ratingMin })}
+                  testID={`rating-max-${r ?? "any"}`}
+                />
+              ))}
+            </ChipRow>
+            <AppText variant="label">Seen by many</AppText>
+            <ChipRow>
+              {VOTES_OPTIONS.map((v) => (
+                <Chip key={String(v.value)} label={v.label} selected={draft.votesMin === v.value} onPress={() => set({ votesMin: v.value })} testID={`votes-${v.value ?? "any"}`} />
+              ))}
+            </ChipRow>
+            <AppText variant="label">Or lesser-known</AppText>
+            <ChipRow>
+              {VOTES_MAX_OPTIONS.map((v) => (
+                <Chip
+                  key={String(v.value)}
+                  label={v.label}
+                  selected={draft.votesMax === v.value}
+                  onPress={() => set({ votesMax: v.value, votesMin: v.value !== null && draft.votesMin !== null && draft.votesMin > v.value ? null : draft.votesMin })}
+                  testID={`votes-max-${v.value ?? "any"}`}
+                />
+              ))}
+            </ChipRow>
+          </Section>
 
-      <Section title="Original language" hint="Choose any number. Films in any of them match.">
-        {showAllLanguages ? (
-          <TextField placeholder="Search languages" value={languageQuery} onChangeText={setLanguageQuery} icon="search" accessibilityLabel="Search languages" />
-        ) : null}
-        <ChipRow>
-          <Chip label="Any" selected={!draft.languages.length} onPress={() => set({ languages: [] })} testID="language-any" />
-          {shownLanguages.map((l) => (
-            <Chip
-              key={l.code}
-              label={l.name}
-              selected={draft.languages.includes(l.code)}
-              onPress={() => set({ languages: toggled(draft.languages, l.code, FILTER_LIMITS.languages) })}
-              testID={`language-${l.code}`}
-            />
-          ))}
-        </ChipRow>
-        {languages.length > FEATURED_LANGUAGES ? (
-          <Button
-            title={showAllLanguages ? "Show fewer languages" : `Show all ${languages.length} languages`}
-            variant="ghost"
-            size="sm"
-            onPress={() => setShowAllLanguages((v) => !v)}
-            style={{ alignSelf: "flex-start" }}
-          />
-        ) : null}
-      </Section>
+          <Section title="Runtime">
+            <ChipRow>
+              <Chip label="Any length" selected={!draft.runtimes.length} onPress={() => set({ runtimes: [] })} testID="runtime-any" />
+              {RUNTIME_OPTIONS.map((r) => (
+                <Chip
+                  key={r.key}
+                  label={r.label}
+                  selected={draft.runtimes.includes(r.key)}
+                  onPress={() => {
+                    // Every length is the same as any length.
+                    const runtimes = toggled(draft.runtimes, r.key);
+                    set({ runtimes: runtimes.length === RUNTIME_OPTIONS.length ? [] : runtimes });
+                  }}
+                  testID={`runtime-${r.key}`}
+                />
+              ))}
+            </ChipRow>
+          </Section>
 
-      <Section title="Reception">
-        <AppText variant="label">TMDB score</AppText>
-        <ChipRow>
-          {RATING_OPTIONS.map((r) => (
-            <Chip
-              key={String(r)}
-              label={r === null ? "Any" : `${r}+`}
-              selected={draft.ratingMin === r}
-              onPress={() => set({ ratingMin: r, ratingMax: r !== null && draft.ratingMax !== null && r > draft.ratingMax ? null : draft.ratingMax })}
-              testID={`rating-${r ?? "any"}`}
-            />
-          ))}
-        </ChipRow>
-        <AppText variant="label">Or disliked</AppText>
-        <ChipRow>
-          {RATING_MAX_OPTIONS.map((r) => (
-            <Chip
-              key={String(r)}
-              label={r === null ? "Any" : `${r} or less`}
-              selected={draft.ratingMax === r}
-              onPress={() => set({ ratingMax: r, ratingMin: r !== null && draft.ratingMin !== null && draft.ratingMin > r ? null : draft.ratingMin })}
-              testID={`rating-max-${r ?? "any"}`}
-            />
-          ))}
-        </ChipRow>
-        <AppText variant="label">Seen by many</AppText>
-        <ChipRow>
-          {VOTES_OPTIONS.map((v) => (
-            <Chip key={String(v.value)} label={v.label} selected={draft.votesMin === v.value} onPress={() => set({ votesMin: v.value })} testID={`votes-${v.value ?? "any"}`} />
-          ))}
-        </ChipRow>
-        <AppText variant="label">Or lesser-known</AppText>
-        <ChipRow>
-          {VOTES_MAX_OPTIONS.map((v) => (
-            <Chip
-              key={String(v.value)}
-              label={v.label}
-              selected={draft.votesMax === v.value}
-              onPress={() => set({ votesMax: v.value, votesMin: v.value !== null && draft.votesMin !== null && draft.votesMin > v.value ? null : draft.votesMin })}
-              testID={`votes-max-${v.value ?? "any"}`}
-            />
-          ))}
-        </ChipRow>
-      </Section>
-
-      <Section title="Runtime" hint="Choose one or more.">
-        <ChipRow>
-          <Chip label="Any length" selected={!draft.runtimes.length} onPress={() => set({ runtimes: [] })} testID="runtime-any" />
-          {RUNTIME_OPTIONS.map((r) => (
-            <Chip
-              key={r.key}
-              label={r.label}
-              selected={draft.runtimes.includes(r.key)}
-              onPress={() => {
-                // Every length is the same as any length.
-                const runtimes = toggled(draft.runtimes, r.key);
-                set({ runtimes: runtimes.length === RUNTIME_OPTIONS.length ? [] : runtimes });
-              }}
-              testID={`runtime-${r.key}`}
-            />
-          ))}
-        </ChipRow>
-      </Section>
-
-      <Section title="Age rating (US)" hint="Choose one or more.">
-        <ChipRow>
-          <Chip label="Any" selected={!draft.certifications.length} onPress={() => set({ certifications: [] })} testID="cert-any" />
-          {CERTIFICATIONS.map((c) => (
-            <Chip
-              key={c}
-              label={c}
-              selected={draft.certifications.includes(c)}
-              onPress={() => set({ certifications: toggled<string>(draft.certifications, c) })}
-              testID={`cert-${c}`}
-            />
-          ))}
-        </ChipRow>
-      </Section>
+          <Section title="Age rating">
+            <ChipRow>
+              <Chip label="Any" selected={!draft.certifications.length} onPress={() => set({ certifications: [] })} testID="cert-any" />
+              {CERTIFICATIONS.map((c) => (
+                <Chip
+                  key={c}
+                  label={c}
+                  selected={draft.certifications.includes(c)}
+                  onPress={() => set({ certifications: toggled<string>(draft.certifications, c) })}
+                  testID={`cert-${c}`}
+                />
+              ))}
+            </ChipRow>
+          </Section>
+        </>
+      ) : null}
     </Sheet>
   );
 }
@@ -594,7 +617,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
 const styles = StyleSheet.create({
   start: { alignSelf: "flex-start" },
   footer: { flex: 1, gap: 10 },
-  footerButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
+  footerButtons: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 },
   section: { gap: 9, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   yearRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   personRow: { gap: 8, paddingBottom: 6 },

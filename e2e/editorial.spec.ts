@@ -271,11 +271,14 @@ test.describe("editor's choice", () => {
     await test.step("without a programme, Discover shows the built-in heading, lenses and lists", async () => {
       await guest.goto("/?view=grid");
       await expect(guest.getByTestId("discover-title")).toHaveText("Now showing");
-      await expect(guest.getByTestId("discover-eyebrow")).toHaveText("Tonight’s programme");
+      // No built-in eyebrow: an editor's own still shows (below).
+      await expect(guest.getByTestId("discover-eyebrow")).toHaveCount(0);
       await expect(guest.getByTestId("lens-hidden-gems")).toBeVisible();
       builtInLenses = await lensIds(guest);
       expect(builtInLenses.slice(0, 3)).toEqual(["hidden-gems", "the-canon", "internet-hated-it"]);
       expect(builtInLenses).toContain("slow-burn");
+      // The strip is on the cards view, the front page.
+      await guest.goto("/");
       await expect(guest.getByTestId("editors-choice-picks").locator('[data-testid^="editors-choice-pick-"]').first()).toHaveAttribute(
         "data-testid",
         `editors-choice-pick-${WW2}`,
@@ -377,12 +380,15 @@ test.describe("editor's choice", () => {
       expect(ids[1]).toBe("hidden-gems");
       expect(ids).not.toContain("slow-burn");
       expect(ids[ids.length - 1]).toBe("cold-war-thrillers");
+      // The strip is on the cards view, the front page.
+      await guest.goto("/");
       const picks = guest.getByTestId("editors-choice-picks").locator('[data-testid^="editors-choice-pick-"]');
       await expect(picks.first()).toHaveAttribute("data-testid", "editors-choice-pick-so-bad-its-good");
       await expect(guest.getByTestId("editors-choice-all")).toContainText(`All ${BUILT_IN_COUNT - 1} lists`);
       await guest.screenshot({ path: "test-results/programme-discover.png" });
 
       // The new lens is one tap away.
+      await guest.goto("/?view=grid");
       await guest.getByTestId("lens-cold-war-thrillers").click();
       await expect(guest).toHaveURL(/genres=53/);
       await expect(guest).toHaveURL(/decades=1980s/);
@@ -420,6 +426,8 @@ test.describe("editor's choice", () => {
       await expect(guest.getByTestId("discover-title")).toHaveText("Now showing");
       await expect(guest.getByTestId("lens-slow-burn")).toBeVisible();
       expect(await lensIds(guest)).toEqual(builtInLenses);
+      // The strip is on the cards view, the front page.
+      await guest.goto("/");
       await expect(guest.getByTestId("editors-choice-all")).toContainText(`All ${BUILT_IN_COUNT} lists`);
 
       await page.getByTestId("delete-programme").click();

@@ -47,6 +47,6 @@ export function EditorialCard({ list, compact }: { list: EditorialList; compact?
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg, overflow: "hidden", flexGrow: 1 },
+  card: { borderWidth: 1, borderRadius: radius.lg, overflow: "hidden", flexGrow: 1 },
   body: { padding: spacing.lg, paddingTop: 0, gap: 6, marginTop: -spacing.sm },
 });

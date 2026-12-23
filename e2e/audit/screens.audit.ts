@@ -648,7 +648,7 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
         page,
         async () => {
           await shown(page, "lens-hidden-gems").click();
-          await expect(shown(page, "discover-eyebrow")).toHaveText("Lens");
+          await expect(shown(page, "discover-title")).toHaveText("Hidden gems");
           await expect(shown(page, "result-count")).toBeVisible();
         },
         { maxHeight: 3 * vh },

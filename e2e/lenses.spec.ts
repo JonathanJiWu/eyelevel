@@ -72,6 +72,23 @@ test.describe("lenses", () => {
     expect(await filmBelow("lens-row")).toBe(before);
   });
 
+  test("in the grid, lenses are the same one-line pills as over the cards, and the heading is the lens's title", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?view=grid");
+    const pill = page.getByTestId("lens-hidden-gems");
+    await expect(pill).toBeVisible();
+    // LensRow's compact height, one line, no number and no blurb in it.
+    expect(Math.round((await pill.boundingBox())!.height)).toBe(36);
+    await expect(pill).not.toContainText("No. 01");
+    await expect(page.getByTestId("lens-row")).not.toContainText("No. ");
+    await expect(page.getByTestId("lens-row").getByText("Lenses", { exact: true })).toHaveCount(0);
+    await pill.click();
+    await expect(page.getByTestId("discover-title")).toHaveText("Hidden gems");
+    await expect(page.getByTestId("discover-eyebrow")).toHaveCount(0);
+    await expect(page.getByTestId("discover-note")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("phones swipe the lens row instead: no arrows", async ({ browser }) => {
     const context = await browser.newContext({ ...devices["Pixel 7"] });
     const page = patchPage(await context.newPage());

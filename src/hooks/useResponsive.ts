@@ -17,8 +17,8 @@ export function useResponsive() {
   const isDesktop = width >= 1024;
   /** The window's width, up to 1200, less a 16 px edge each side: Discover, the round and the pick page size from it. */
   const contentWidth = Math.min(width, MAX_CONTENT_WIDTH) - 32;
-  /** The width inside a Container, whose edge is 24 on a computer: the pages inside one size from it. */
-  const pageWidth = contentWidth - (isDesktop ? 16 : 0);
+  /** The width inside a Container, whose edge is 16 at every width: the pages inside one size from it. */
+  const pageWidth = contentWidth;
   return {
     width,
     height,

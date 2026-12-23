@@ -451,7 +451,7 @@ export interface EditorialList extends EditorialContent {
  * the published copy have the same shape.
  */
 export interface ProgrammeContent {
-  /** Small line above the heading, e.g. "Tonight’s programme". Empty: none. */
+  /** Small line above the heading, e.g. "This week". Empty: none (the built-in heading has none). */
   eyebrow: string;
   /** The heading over the films, e.g. "Now showing". */
   title: string;

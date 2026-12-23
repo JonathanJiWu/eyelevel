@@ -316,10 +316,11 @@ export default function MovieScreen() {
                 loading={savingId === movie.id}
                 onPress={() => (saved ? openPicker(snapshot) : quickSave(snapshot))}
                 testID="save-movie"
-                // As wide and as high as "Add to watchlist" (Main), so the buttons
-                // after it and the stars under it stay put when your lists load
-                // and it turns into "In 2 lists" (Secondary, 44 high).
-                style={{ minWidth: 188, minHeight: 48 }}
+                // A fixed width, so the buttons after it and the stars under it
+                // stay put when your lists load and "Add to watchlist" (Main)
+                // turns into "In 2 lists" (Secondary, 44 high). It doesn't
+                // depend on the label's font metrics, which differ between machines.
+                style={{ width: 210, minHeight: 48 }}
               />
               <Button title="Choose lists" icon="playlist-add" variant="outline" onPress={() => openPicker(snapshot)} testID="choose-lists" />
               <Button

@@ -72,6 +72,13 @@ export async function wheel(page: Page, scroller: Locator, dy: number) {
   await page.mouse.wheel(0, dy);
 }
 
+/** Opens a Filters sheet's "More filters" (Themes, Studios, Country, Language, Reception, Runtime, Age rating) when it's collapsed. */
+export async function openMoreFilters(sheet: Locator) {
+  const more = sheet.getByTestId("filters-more");
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+}
+
 /** The page fits the window at its current size: nothing scrolls sideways. */
 export async function expectFits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);

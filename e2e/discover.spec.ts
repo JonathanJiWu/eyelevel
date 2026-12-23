@@ -1,4 +1,5 @@
-import { expect, patchPage, test, trackErrors } from "./helpers";
+import { devices } from "@playwright/test";
+import { expect, expectFits, openMoreFilters, patchPage, test, trackErrors } from "./helpers";
 
 const card = (page: import("@playwright/test").Page, title: string) =>
   page.getByTestId("movie-grid").getByRole("link", { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`) });
@@ -56,6 +57,7 @@ test.describe("discovery", () => {
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
     await sheet.getByTestId("genre-16").click();
+    await openMoreFilters(sheet);
     await sheet.getByTestId("language-ja").click();
     await sheet.getByTestId("rating-8").click();
     await sheet.getByTestId("year-from").fill("2000");
@@ -98,6 +100,7 @@ test.describe("discovery", () => {
     const sheet = page.getByTestId("filter-sheet");
     // English, Japanese or Chinese (Mandarin) comedies.
     await sheet.getByTestId("genre-35").click();
+    await openMoreFilters(sheet);
     await sheet.getByTestId("language-en").click();
     await sheet.getByTestId("language-ja").click();
     await sheet.getByTestId("language-zh").click();
@@ -160,6 +163,7 @@ test.describe("discovery", () => {
     // Both Matrix films run under 151 minutes.
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
+    await openMoreFilters(sheet);
     await sheet.getByTestId("runtime-long").click();
     await sheet.getByTestId("filters-apply").click();
     await expect(page).toHaveURL(/runtime=long/);
@@ -236,6 +240,73 @@ test.describe("discovery", () => {
     await page.unroute("**/api/movies/discover**");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByTestId("movie-grid").getByTestId(/^movie-card-/).first()).toBeVisible();
+  });
+
+  test("Filters opens on Sort, Streaming, Genres, Era and Who made it; More filters holds the rest, and opens by itself when one of them is set", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?view=grid");
+    await page.getByTestId("open-filters").click();
+    const sheet = page.getByTestId("filter-sheet");
+    const heading = (name: string) => sheet.getByRole("heading", { name, exact: true });
+    const FIRST = ["Sort", "Streaming", "Genres", "Era", "Who made it"];
+    const MORE = ["Themes", "Studios", "Country", "Language", "Reception", "Runtime", "Age rating"];
+    for (const name of FIRST) await expect(heading(name)).toBeVisible();
+    // In that order, top to bottom.
+    const tops = await Promise.all(FIRST.map(async (name) => (await heading(name).boundingBox())!.y));
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    // Collapsed: the seven are not there; the toggle says so.
+    const more = sheet.getByTestId("filters-more");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    for (const name of MORE) await expect(heading(name)).toHaveCount(0);
+    expect((await more.boundingBox())!.y).toBeGreaterThan(tops[tops.length - 1]);
+
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    for (const name of MORE) await expect(heading(name)).toBeVisible();
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(heading("Runtime")).toHaveCount(0);
+
+    // A filter that lives under More filters opens it by itself.
+    await page.goto("/?view=grid&country=KR");
+    await page.getByTestId("open-filters").click();
+    await expect(sheet.getByTestId("filters-more")).toHaveAttribute("aria-expanded", "true");
+    await expect(sheet.getByTestId("country-KR")).toBeVisible();
+    for (const name of MORE) await expect(heading(name)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("the “Choose one or more” and “Choose any number” hints are gone", async ({ page }) => {
+    await page.goto("/?view=grid");
+    await page.getByTestId("open-filters").click();
+    const sheet = page.getByTestId("filter-sheet");
+    await openMoreFilters(sheet);
+    await expect(sheet.getByTestId("runtime-any")).toBeVisible();
+    await expect(sheet).not.toContainText("Choose one or more");
+    await expect(sheet).not.toContainText("Choose any number");
+  });
+
+  test("the grid opens on films: at 390×844 a film is in the first viewport", async ({ browser }) => {
+    const context = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: 390, height: 844 } });
+    const page = patchPage(await context.newPage());
+    await page.goto("/?view=grid");
+    await expect(page.getByTestId("movie-grid").locator('[data-testid^="movie-card-"]').first()).toBeInViewport();
+    await context.close();
+  });
+
+  test("at 320 px the grid with Filters open fits the window", async ({ browser }) => {
+    const context = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: 320, height: 640 } });
+    const page = patchPage(await context.newPage());
+    await page.goto("/?view=grid");
+    await expect(page.getByTestId("movie-grid").locator('[data-testid^="movie-card-"]').first()).toBeVisible();
+    await expectFits(page);
+    await page.getByTestId("open-filters").click();
+    const sheet = page.getByTestId("filter-sheet");
+    await expect(sheet).toBeVisible();
+    await openMoreFilters(sheet);
+    await expectFits(page);
+    expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await context.close();
   });
 
   test("movie details show full metadata; unknown movies show not-found", async ({ page }) => {

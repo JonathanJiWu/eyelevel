@@ -18,7 +18,7 @@ import { ViewSwitch, type ViewSwitchChoice } from "@/src/components/ViewSwitch";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { FrozenLook } from "@/src/components/ui/FrozenLook";
-import { Container } from "@/src/components/ui/Layout";
+import { Container, SectionHeader } from "@/src/components/ui/Layout";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { snapshotFromMovie } from "@/src/data/library";
@@ -284,9 +284,9 @@ export default function DiscoverScreen() {
   const providersLabel = useProvidersLabel(filters);
   const heading = programmeHeading(published);
   const [eyebrow, title] = searching
-    ? ["Search", `Results for “${query.trim()}”`]
+    ? ["", `Results for “${query.trim()}”`]
     : activeLens
-      ? ["Lens", activeLens.title]
+      ? ["", activeLens.title]
       : single && filters.people.length === 1
         ? ["Filmography", personFilterLabel(filters.people[0], labels.person(filters.people[0].id))]
         : single && filters.keywords.length === 1 && labels.keyword(filters.keywords[0])
@@ -306,14 +306,13 @@ export default function DiscoverScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
-      {atHome ? <EditorsChoiceStrip /> : null}
       {!searching ? (
         <LensRow
           lenses={lenses}
           loading={lensesLoading || !hydrated}
           active={activeLens?.id ?? null}
           onSelect={(lens) => setFilters(lens.id === activeLens?.id ? defaultFilters() : parseFilters(lens.params))}
+          compact
         />
       ) : null}
       {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
@@ -526,7 +525,7 @@ export default function DiscoverScreen() {
       />
       {searchRow(true)}
       </FrozenLook>
-      {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
+      {atHome ? <SwipeHero /> : null}
       {atHome ? <EditorsChoiceStrip /> : null}
       {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
     </View>
@@ -669,7 +668,6 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
   const { friends } = useSocial();
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
-  const { colors } = useTheme();
   const { showTab } = useTabNavigation();
   const names = useMemo(() => new Map(friends.map((f) => [f.uid, f.profile?.displayName ?? "Friend"])), [friends]);
   const movies = useMemo(() => {
@@ -681,17 +679,13 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
   return (
     <View style={{ gap: spacing.sm }} testID="friends-saving">
       <View style={styles.friendsHead}>
-        <View style={{ flex: 1, minWidth: 200, gap: 2 }}>
-          <AppText variant="eyebrow">From your friends</AppText>
-          <AppText variant="title" accessibilityRole="header">
-            Your friends want to watch
-          </AppText>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <SectionHeader title="Your friends want to watch" />
         </View>
         <Button
           title="Find films you all want"
           icon="join-inner"
-          size="sm"
-          variant="ghost"
+          variant="quiet"
           onPress={() => showTab("/together")}
           testID="friends-saving-together"
         />
@@ -724,9 +718,6 @@ function FriendsAreSaving({ width, onOpen }: { width: number; onOpen: (id: numbe
           />
         ))}
       </ScrollView>
-      <AppText variant="caption" style={{ color: colors.textMuted }}>
-        Save the ones you like too, and they show up in Watch together as films you both want.
-      </AppText>
     </View>
   );
 }
@@ -752,5 +743,5 @@ const styles = StyleSheet.create({
   listContent: { alignSelf: "center", paddingBottom: 48 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   footer: { paddingVertical: 24, alignItems: "center", gap: 10 },
-  friendsHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.sm },
+  friendsHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
 });

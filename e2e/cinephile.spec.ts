@@ -1,4 +1,4 @@
-import { expect, test, trackErrors } from "./helpers";
+import { expect, openMoreFilters, test, trackErrors } from "./helpers";
 
 const grid = (page: import("@playwright/test").Page) => page.getByTestId("movie-grid");
 const card = (page: import("@playwright/test").Page, title: string) =>
@@ -82,6 +82,7 @@ test.describe("cinephile filters", () => {
     await page.goto("/?view=grid");
     await page.getByTestId("open-filters").click();
     const sheet = page.getByTestId("filter-sheet");
+    await openMoreFilters(sheet);
     await sheet.getByTestId("country-KR").click();
     await sheet.getByTestId("filters-apply").click();
     await expect(page.getByRole("heading", { name: "Made in South Korea" })).toBeVisible();

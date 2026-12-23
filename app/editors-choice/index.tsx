@@ -1,11 +1,10 @@
-import MaterialIcons from "@/src/components/ui/icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { EditorialCard } from "@/src/components/editorial/EditorialCard";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { Skeleton } from "@/src/components/ui/States";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useEditorsChoice, useEditorStatus } from "@/src/hooks/useEditorial";
@@ -26,17 +25,12 @@ export default function EditorsChoiceScreen() {
     <ScrollScreen testID="editors-choice-screen">
       <View style={{ gap: spacing.xl }}>
         <View style={styles.header}>
-          <View style={{ flex: 1, minWidth: 260, gap: 6 }}>
-            <View style={styles.eyebrowRow}>
-              <MaterialIcons name="workspace-premium" size={16} color={colors.primary} />
-              <AppText variant="eyebrow" color={colors.primary}>
-                Editor’s Choice
-              </AppText>
-            </View>
-            <AppText variant="display" accessibilityRole="header" style={{ fontSize: isPhone ? 36 : 48, lineHeight: isPhone ? 40 : 52 }}>
+          <View style={{ flex: 1, minWidth: 260, gap: spacing.xs }}>
+            <PageTitle testID="editors-choice-title">Editor’s Choice</PageTitle>
+            <AppText variant="muted" testID="editors-choice-tagline">
               Programmed, not recommended
             </AppText>
-            <AppText style={{ maxWidth: 720, fontSize: 16, lineHeight: 24, color: colors.text }}>
+            <AppText style={{ maxWidth: 720, fontSize: 16, lineHeight: 24, color: colors.text, marginTop: spacing.sm }}>
               Histories, canons, cult favorites and deep dives, picked by hand. Every list has an order and a reason.
             </AppText>
           </View>
@@ -71,6 +65,5 @@ export default function EditorsChoiceScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: spacing.md },
-  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap" },
 });

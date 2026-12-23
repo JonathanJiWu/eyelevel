@@ -4,16 +4,16 @@ import React, { isValidElement, useRef } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { useTheme } from "@/src/context/ThemeContext";
-import { useResponsive } from "@/src/hooks/useResponsive";
 import { MAX_CONTENT_WIDTH, radius, spacing } from "@/src/theme/colors";
 import { AppText } from "./AppText";
 import { LinkPressable } from "./LinkPressable";
 
 /**
  * Centered content column (keeps desktop layouts readable): up to 1200 px, 760
- * (`column`) or 640 (`narrow`), with the page's edge: 16, or 24 on a computer.
- * `edge` sets another (Discover's grid search bar keeps the grid's 16). Its
- * inner width at full width is useResponsive().pageWidth.
+ * (`column`) or 640 (`narrow`), with the page's edge: 16 at every width (the
+ * server draws before it knows the width, so a width-based edge would jump
+ * after load). `edge` sets another. Its inner width at full width is
+ * useResponsive().pageWidth.
  */
 export function Container({
   children,
@@ -28,9 +28,8 @@ export function Container({
   column?: boolean;
   edge?: number;
 }) {
-  const { isDesktop } = useResponsive();
   return (
-    <View style={[styles.container, { maxWidth: narrow ? 640 : column ? 760 : MAX_CONTENT_WIDTH, paddingHorizontal: edge ?? (isDesktop ? spacing.xl : spacing.lg) }, style]}>
+    <View style={[styles.container, { maxWidth: narrow ? 640 : column ? 760 : MAX_CONTENT_WIDTH, paddingHorizontal: edge ?? spacing.lg }, style]}>
       {children}
     </View>
   );
@@ -76,13 +75,11 @@ export function ScrollScreen({
   );
 }
 
-/** The one card: a surface with a 1 px edge, radius 8, padding 16 (24 on a computer), no shadow. Never a card in a card. */
+/** The one card: a surface with a 1 px edge, radius 8, padding 16, no shadow. Never a card in a card. */
 export function Card({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { colors } = useTheme();
-  const { isDesktop } = useResponsive();
-  const inset = isDesktop ? spacing.xl : spacing.lg;
   return (
-    <View testID={testID} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, paddingHorizontal: inset, paddingVertical: inset }, style]}>
+    <View testID={testID} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, style]}>
       {children}
     </View>
   );
@@ -176,11 +173,10 @@ export function Row({
   );
 }
 
-/** A page's title, once per page and with nothing over it: display 36/40 on a phone, 40/44 from 600 px. */
+/** A page's title, once per page and with nothing over it: display 36/40 at every width. */
 export function PageTitle({ children, testID }: { children: React.ReactNode; testID?: string }) {
-  const { isPhone } = useResponsive();
   return (
-    <AppText variant="display" accessibilityRole="header" testID={testID} style={isPhone ? styles.pageTitlePhone : null}>
+    <AppText variant="display" accessibilityRole="header" testID={testID} style={styles.pageTitle}>
       {children}
     </AppText>
   );
@@ -273,13 +269,13 @@ export function Divider() {
 
 const styles = StyleSheet.create({
   container: { width: "100%", alignSelf: "center" },
-  card: { borderRadius: radius.lg, borderWidth: 1 },
+  card: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.lg },
   rowCard: { paddingVertical: 0 },
   hairline: { height: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 56, paddingVertical: spacing.md },
   rowText: { flex: 1, gap: spacing.xs },
   rowTitle: { fontSize: 15 },
-  pageTitlePhone: { fontSize: 36, lineHeight: 40 },
+  pageTitle: { fontSize: 36, lineHeight: 40 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md },
   sectionTitle: { fontSize: 24, lineHeight: 28 },
   toggleRow: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingVertical: spacing.md },

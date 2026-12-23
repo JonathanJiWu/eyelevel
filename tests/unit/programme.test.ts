@@ -36,7 +36,7 @@ const content = (over: Partial<ProgrammeContent> = {}): ProgrammeContent => ({ .
 describe("a new programme", () => {
   it("starts from what Discover shows without one", () => {
     expect(defaultProgramme(LENSES)).toEqual({
-      eyebrow: "Tonight’s programme",
+      eyebrow: "",
       title: "Now showing",
       note: "",
       picks: [],
