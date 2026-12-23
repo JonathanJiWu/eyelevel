@@ -1,9 +1,10 @@
 /**
  * The frozen guard. The card-swiping parts of the app that the declutter
- * leaves exactly as they were (frozen.ts) are compared, pixel for pixel, with
- * shots of the pre-declutter build, on a Pixel 7, an iPhone SE and a computer,
- * in both themes; and the files only they use, with the commit those shots
- * were taken at.
+ * leaves exactly as they were (frozen.ts) are compared with shots of the
+ * pre-declutter build, every channel of every pixel, on a Pixel 7, an iPhone
+ * SE and a computer, in both themes; and the files only they use, with the
+ * commit those shots were taken at. (Playwright's own comparison runs too, for
+ * its diff image, but it leaves out pixels it takes for anti-aliasing.)
  *
  *   E2E_AUDIT=1 node scripts/run-e2e.js e2e/audit/frozen.audit.ts --project=audit --trace off
  *
@@ -305,6 +306,45 @@ async function shootRegion(page: Page, stitcher: Page, region: FrozenRegion): Pr
   return shootBox(page, stitcher, await lineUp(anchor, parts, dpr));
 }
 
+/**
+ * How a shot differs from its baseline, every channel of every pixel compared:
+ * "identical", or the size, or how many pixels differ and the first. Both are
+ * decoded on the stitcher page as stored (no colour conversion). Playwright's
+ * own comparison (pixelmatch) leaves out pixels it takes for anti-aliasing,
+ * which are what a change of a fraction of a pixel touches first.
+ */
+async function exactDifference(stitcher: Page, shot: Buffer, baseline: Buffer): Promise<string> {
+  return stitcher.evaluate(
+    async ({ shot, baseline }) => {
+      const decode = async (base64: string) => {
+        const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
+        const bitmap = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d", { willReadFrequently: true })!;
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [a, b] = await Promise.all([decode(shot), decode(baseline)]);
+      if (a.width !== b.width || a.height !== b.height) return `it is ${a.width}×${a.height} px, its baseline ${b.width}×${b.height} px`;
+      let count = 0;
+      let first = -1;
+      for (let i = 0; i < a.data.length; i += 4) {
+        if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2] || a.data[i + 3] !== b.data[i + 3]) {
+          if (first < 0) first = i;
+          count++;
+        }
+      }
+      if (!count) return "identical";
+      const rgba = (data: Uint8ClampedArray) => `rgba(${Array.from(data.slice(first, first + 4)).join(", ")})`;
+      const at = first / 4;
+      return `${count} of ${a.width * a.height} pixels differ, the first at x ${at % a.width}, y ${Math.floor(at / a.width)}: ${rgba(a.data)}, its baseline ${rgba(b.data)}`;
+    },
+    { shot: shot.toString("base64"), baseline: baseline.toString("base64") },
+  );
+}
+
 /** Discover's cards are dealt and its lenses are in. */
 async function discoverReady(page: Page) {
   await expect(shown(page, "explore-card")).toBeVisible();
@@ -327,7 +367,7 @@ async function shootAt(
   viewport: Viewport,
   scheme: Scheme,
   data: Data,
-  compare: (shot: Shot, png: Buffer) => void,
+  compare: (shot: Shot, png: Buffer) => Promise<void>,
 ) {
   const shots = shotsAt(viewport, browser);
   const options = { ...viewport.options(browser), colorScheme: scheme };
@@ -342,7 +382,7 @@ async function shootAt(
   const take = async (shot: Shot, page: Page, region: FrozenRegion, ready: () => Promise<void>) => {
     if (!shots.includes(shot)) return;
     await ready();
-    compare(shot, await shootRegion(page, stitcher, region));
+    await compare(shot, await shootRegion(page, stitcher, region));
     console.log(`[frozen] ${viewport.name}/${scheme}/${shot}`);
   };
   try {
@@ -413,9 +453,17 @@ test("the frozen card-swiping regions are pixel-identical to the pre-declutter b
     for (const viewport of VIEWPORTS) {
       for (const scheme of SCHEMES) {
         await test.step(`shoot ${viewport.name}, ${scheme}`, () =>
-          shootAt(browser, stitcher, viewport, scheme, data, (shot, png) =>
-            expect.soft(png).toMatchSnapshot([viewport.name, scheme, `${shot}.png`], { threshold: 0, maxDiffPixels: 0 }),
-          ),
+          shootAt(browser, stitcher, viewport, scheme, data, async (shot, png) => {
+            const name = [viewport.name, scheme, `${shot}.png`];
+            // Playwright's comparison, for its diff image and for writing the baselines.
+            expect.soft(png).toMatchSnapshot(name, { threshold: 0, maxDiffPixels: 0 });
+            // And every pixel exactly, anti-aliasing included.
+            const baseline = testInfo.snapshotPath(...name);
+            const difference = await exactDifference(stitcher, png, fs.readFileSync(baseline));
+            // A bare --update-snapshots rewrites only what Playwright's comparison sees: what only this one sees is rewritten here.
+            if (making && difference !== "identical") fs.writeFileSync(baseline, png);
+            if (!making) expect.soft(difference, `${name.join("/")}, every channel of every pixel`).toBe("identical");
+          }),
         );
       }
     }
