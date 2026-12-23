@@ -42,11 +42,21 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
     // Screenshots of every screen for a UI audit, before and after a redesign
-    // (e2e/audit/screens.audit.ts; it opens phones and a computer of its own).
+    // (e2e/audit/screens.audit.ts; it opens phones and a computer of its own),
+    // and the frozen guard (e2e/audit/frozen.audit.ts), whose baselines are
+    // its snapshots: <folder>/<viewport>/<scheme>/<region>.png, git-ignored.
     // Only with E2E_AUDIT=1, never in the default run: its files end in
     // .audit.ts, which the other projects' file patterns don't match.
     ...(process.env.E2E_AUDIT
-      ? [{ name: "audit", testDir: "./e2e/audit", testMatch: /\.audit\.ts$/, use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } }]
+      ? [
+          {
+            name: "audit",
+            testDir: "./e2e/audit",
+            testMatch: /\.audit\.ts$/,
+            snapshotPathTemplate: `${process.env.FROZEN_DIR ?? ".superpowers/sdd/2026-12-23-declutter/audit/frozen"}/{arg}{ext}`,
+            use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+          },
+        ]
       : []),
   ],
 });

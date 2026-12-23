@@ -22,7 +22,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { devices, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import {
   addToLists,
@@ -32,7 +32,6 @@ import {
   makeEditor,
   newPage,
   patchPage,
-  phoneOptions,
   register,
   signIn,
   test,
@@ -43,6 +42,7 @@ import {
   type TestUser,
 } from "../helpers";
 import { onScreen, swipeAll } from "../swipe-helpers";
+import { growPage, settle, shown, undoGrow, VIEWPORTS, type Viewport } from "./camera";
 
 const OUT = path.resolve(process.env.AUDIT_OUT ?? "test-results/audit");
 const SCHEME = process.env.AUDIT_SCHEME === "light" ? "light" : "dark";
@@ -63,22 +63,8 @@ const CRITERION = 258;
 const WW2 = "world-war-ii-in-cinema";
 
 // ---------------------------------------------------------------------------
-// Viewports
+// Viewports (camera.ts)
 // ---------------------------------------------------------------------------
-
-interface Viewport {
-  name: string;
-  options: (browser: Browser) => Parameters<Browser["newContext"]>[0];
-}
-
-const { defaultBrowserType: _desktopBrowser, ...DESKTOP } = devices["Desktop Chrome"];
-
-const VIEWPORTS: Viewport[] = [
-  // The presets set each phone's own pixel density.
-  { name: "pixel-7", options: (browser) => phoneOptions(browser, "Pixel 7") },
-  { name: "iphone-se", options: (browser) => phoneOptions(browser, "iPhone SE") },
-  { name: "desktop", options: () => ({ ...DESKTOP, viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 }) },
-];
 
 function chosenViewports(): Viewport[] {
   const wanted = String(process.env.AUDIT_VIEWPORTS ?? "")
@@ -111,76 +97,6 @@ interface ShotOptions {
 }
 
 /**
- * One round of making the page tall enough to show the screen's main
- * scrolling area (the biggest visible one outside a dialog) without
- * scrolling. Runs in the page. Returns how many pixels the page grew.
- */
-function growOnce({ mode, cap }: { mode: "grow" | "overflow"; cap: number }): number {
-  type Audit = { undo: (() => void)[]; fixed: HTMLElement[]; last?: { el: HTMLElement; height: number }; cut?: boolean };
-  const w = window as unknown as { __audit?: Audit };
-  const audit = (w.__audit ??= { undo: [], fixed: [] });
-  const set = (el: HTMLElement, prop: string, value: string) => {
-    const before = el.style.getPropertyValue(prop);
-    const priority = el.style.getPropertyPriority(prop);
-    audit.undo.push(() => (before ? el.style.setProperty(prop, before, priority) : el.style.removeProperty(prop)));
-    el.style.setProperty(prop, value, "important");
-  };
-  // Keeps its height and lets its content run on below it.
-  const fix = (el: HTMLElement) => {
-    audit.fixed.push(el);
-    set(el, "height", `${el.clientHeight}px`);
-    set(el, "flex", "none");
-    set(el, "overflow", "visible");
-    for (let parent = el.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) set(parent, "overflow", "visible");
-  };
-  // Screens left behind stay in the page: hidden, or moved out of the window.
-  const onScreen = (el: HTMLElement) => {
-    const box = el.getBoundingClientRect();
-    return el.checkVisibility({ visibilityProperty: true }) && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight;
-  };
-  const scrolls = (el: HTMLElement) => {
-    if (el.clientHeight === 0 || el.scrollHeight - el.clientHeight < 2) return false;
-    const { overflowY } = getComputedStyle(el);
-    return (overflowY === "auto" || overflowY === "scroll") && onScreen(el) && !el.closest('[role="dialog"]');
-  };
-  const scrollers = Array.from(document.body.querySelectorAll<HTMLElement>("*")).filter(scrolls);
-  if (!scrollers.length) return 0;
-  const main = scrollers.reduce((a, b) => (b.clientWidth * b.clientHeight > a.clientWidth * a.clientHeight ? b : a));
-  // It didn't grow with the page last time (something gives it a fixed height): the room is there, let its content use it.
-  if (audit.last?.el === main && main.clientHeight <= audit.last.height + 1) {
-    if (!audit.fixed.includes(main)) fix(main);
-    return 0;
-  }
-  const html = document.documentElement;
-  const height = html.getBoundingClientRect().height;
-  const wanted = Math.ceil(height + main.scrollHeight - main.clientHeight);
-  const target = Math.min(cap, wanted);
-  if (wanted > cap) audit.cut = true;
-  if (target - height < 1) return 0;
-  if (mode === "overflow" && !audit.fixed.includes(main)) fix(main);
-  if (!document.getElementById("audit-grain")) {
-    // The film grain over everything (body::after, app/+html.tsx) is fixed to the window: over the whole page instead, without a seam.
-    const grain = document.createElement("style");
-    grain.id = "audit-grain";
-    grain.textContent = "body { position: relative !important; } body::after { position: absolute !important; }";
-    document.head.appendChild(grain);
-    audit.undo.push(() => grain.remove());
-  }
-  audit.last = { el: main, height: main.clientHeight };
-  for (const el of [html, document.body, document.getElementById("root")]) if (el) set(el, "height", `${target}px`);
-  set(html, "overflow", "visible");
-  set(document.body, "overflow", "visible");
-  return target - height;
-}
-
-/** Puts the page back as it was before growOnce. */
-function undoGrow() {
-  const w = window as unknown as { __audit?: { undo: (() => void)[] } };
-  for (const undo of (w.__audit?.undo ?? []).reverse()) undo();
-  delete w.__audit;
-}
-
-/**
  * Scrolls the open sheet or dialog (the last one) by a screenful, keeping a
  * little of what was shown. Runs in the page. False when it's at its end.
  */
@@ -199,35 +115,6 @@ function scrollDialog(): boolean {
   el.scrollTop = Math.min(el.scrollTop + el.clientHeight - 48, el.scrollHeight - el.clientHeight);
   return true;
 }
-
-/** Waits for fonts and images, and briefly for spinners, so the shot shows the screen, not its loading. */
-async function settle(page: Page) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    const pending = Array.from(document.images).filter((img) => !img.complete);
-    await Promise.race([
-      Promise.all(
-        pending.map(
-          (img) =>
-            new Promise((done) => {
-              img.addEventListener("load", done, { once: true });
-              img.addEventListener("error", done, { once: true });
-            }),
-        ),
-      ),
-      new Promise((done) => setTimeout(done, 5000)),
-    ]);
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  });
-  await expect
-    .poll(() => page.locator('[role="progressbar"]').filter({ visible: true }).count(), { timeout: 5000 })
-    .toBe(0)
-    .catch(() => undefined);
-  await page.waitForTimeout(300);
-}
-
-/** The visible element with this test id (screens left behind stay in the page, hidden). */
-const shown = (page: Page, testId: string) => visible(page.getByTestId(testId)).first();
 
 /** Closes a sheet with the close button in its header. */
 async function closeSheet(page: Page, testId: string) {
@@ -301,11 +188,7 @@ class Camera {
         }
         return;
       }
-      const cap = Math.min(maxHeight, this.limit);
-      for (let round = 0; round < 6; round++) {
-        if ((await page.evaluate(growOnce, { mode, cap })) < 1) break;
-        await page.waitForTimeout(500);
-      }
+      await growPage(page, mode, Math.min(maxHeight, this.limit));
       await settle(page);
       await this.saveTall(page, name);
       if (await page.evaluate(() => (window as unknown as { __audit?: { cut?: boolean } }).__audit?.cut === true)) this.cut.push(name);
