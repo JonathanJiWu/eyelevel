@@ -70,13 +70,13 @@ const SMALL_WORDS = new Set(["the", "a", "an", "of", "and", "in", "on", "to", "f
  * accents or other marks. Symbols (™, ®, ©) break words; superscripts, fractions and the like (³, ½) are words of
  * their own ("3"; "1" and "2"); a lower-case letter meeting an upper-case one starts a new word ("#DuneReaction").
  */
-function words(text: string): string[] {
+function words(text: string, splitCase = true): string[] {
   return text
     .replace(/\p{So}+/gu, " ")
     .replace(/\p{No}/gu, (digit) => ` ${digit.normalize("NFKD")} `)
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
-    .replace(/(?<=\p{Ll})(?=\p{Lu})/gu, " ")
+    .replace(splitCase ? /(?<=\p{Ll})(?=\p{Lu})/gu : /$^/gu, " ")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
@@ -90,6 +90,18 @@ function hasPhrase(words: readonly string[], phrase: string, prefix = false): bo
   const parts = phrase.split(" ");
   for (let i = 0; i + parts.length <= words.length; i++) {
     if (parts.every((part, j) => (prefix ? words[i + j].startsWith(part) : words[i + j] === part))) return true;
+  }
+  return false;
+}
+
+/** Whether some run of consecutive `words`, joined with nothing between them, is exactly `target`. */
+function hasJoinedRun(words: readonly string[], target: string): boolean {
+  for (let i = 0; i < words.length; i++) {
+    let run = "";
+    for (let j = i; j < words.length && run.length < target.length; j++) {
+      run += words[j];
+      if (run === target) return true;
+    }
   }
   return false;
 }
@@ -114,10 +126,13 @@ const isYear = (word: string) => /^\d{4}$/.test(word) && Number(word) >= 1870 &&
 export function rankYoutubeResults(items: unknown, film: { title: string; year: number | null }): TrailerCandidate[] {
   if (!Array.isArray(items)) return [];
   const own = words(film.title);
+  // To match a result's words the film's are kept whole ("RoboCop" is "robocop", as in "ROBOCOP"), not split at its capitals.
+  const ownPlain = words(film.title, false);
   // A title with no letters or digits at all can't be checked against a video's: none is taken, rather than any.
   if (!own.length) return [];
-  const filmWords = own.filter((w) => !SMALL_WORDS.has(w));
-  const needed = filmWords.length ? filmWords : own;
+  const filmWords = ownPlain.filter((w) => !SMALL_WORDS.has(w));
+  const needed = filmWords.length ? filmWords : ownPlain;
+  const joined = ownPlain.join("");
   // A word the film's own title has ("Chain Reaction", "Honest Thief") says nothing against its videos.
   const excluded = SEARCH_EXCLUDED.filter(({ phrase, prefix }) => !hasPhrase(own, phrase, prefix));
   const { year } = film;
@@ -132,9 +147,12 @@ export function rankYoutubeResults(items: unknown, film: { title: string; year: 
     if (!isTrailer && !/teaser/i.test(title)) continue;
     const titleWords = words(title);
     if (excluded.some(({ phrase, prefix }) => hasPhrase(titleWords, phrase, prefix))) continue;
-    const present = new Set(titleWords);
+    // The result's words split at its capitals or whole; either can match. The film's words run together (4 or more
+    // characters) can match a result word or a run of them ("Alien³" and "Alien3"), never a part of a longer word.
+    const plainWords = words(title, false);
+    const present = new Set([...titleWords, ...plainWords]);
     const matched = needed.filter((w) => present.has(w)).length;
-    if (matched < Math.ceil(needed.length * 0.6)) continue;
+    if (matched < Math.ceil(needed.length * 0.6) && !(joined.length >= 4 && [titleWords, plainWords].some((run) => hasJoinedRun(run, joined)))) continue;
     // Years in the title, none within one of the film's: another film's ("Halloween (2018)" for the 1978 film, a remake
     // or a sequel). A re-release trailer names both years ("Tokyo Story (1953) | 2023 Re-release Trailer"), and a number in
     // the film's own title ("Blade Runner 2049", "1917") isn't a year here.

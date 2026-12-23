@@ -60,6 +60,7 @@ None of these can be checked off an Android device:
   - stop Unicode normalisation gluing ™, ³ and ½ onto words ("Barbie™" finds no trailer);
   - keep re-release trailers that carry the re-release year.
 - **Keyboard focus:** Fixed. The cards/grid switch drops keyboard focus to the top of the page when it changes view, because the switch is drawn in both views (WCAG 2.4.3).
+- **Switch and Space:** Space doesn't select a cards/grid choice (Enter does): RN Web's Pressable handles Space only for buttons.
 - **Phones by touch (M6):** decide "phone" by a touch screen, not only width, as the spec says. A narrow desktop window keeps its arrows, and a short, wide view (568×320) doesn't get a card taller than the window.
 - **YouTube quota (M8):** a per-visitor YouTube search budget. One visitor can spend the day's quota today. Searches then fail to TMDB-only, and nothing is billed.
 - **Side arrow:** the touch side arrow can be reached by Tab and has no name. This predates this branch.

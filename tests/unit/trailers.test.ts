@@ -211,6 +211,21 @@ describe("rankYoutubeResults", () => {
     expect(keys("ＤＵＮＥ", 2021, ["Dune (2021) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
   });
 
+  it("matches a mixed-case film title against an all-caps or flattened result, but not inside another word", () => {
+    const keys = (title: string, year: number, videos: string[]) =>
+      rankYoutubeResults(
+        videos.map((name, i) => item(String.fromCharCode(97 + i).repeat(11), name, "Movieclips Classic Trailers")),
+        { title, year },
+      ).map((t) => t.key);
+    expect(keys("RoboCop", 1987, ["ROBOCOP (1987) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("WarGames", 1983, ["WARGAMES Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("BlacKkKlansman", 2018, ["BLACKKKLANSMAN Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("McFarland, USA", 2015, ["MCFARLAND USA Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Alien³", 1992, ["Alien3 (1992) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("RoboCop", 1987, ["RoboCop (1987) Official Trailer"])).toEqual(["aaaaaaaaaaa"]);
+    expect(keys("Up", 2009, ["Upcoming Movies 2009 Official Trailer", "Up (2009) Official Trailer"])).toEqual(["bbbbbbbbbbb"]);
+  });
+
   it("drops a video whose title names another year (a remake's or a sequel's), but not a number in the film's own title", () => {
     const keys = (title: string, year: number, videos: string[]) =>
       rankYoutubeResults(
