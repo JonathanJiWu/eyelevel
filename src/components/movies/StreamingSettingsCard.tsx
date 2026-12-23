@@ -1,7 +1,8 @@
 /**
- * Profile card: the country and streaming services used for "where to
- * watch". Changes save immediately (to the account when signed in,
- * otherwise to this device).
+ * The country and streaming services used for "where to watch". Changes save
+ * immediately (to the account when signed in, otherwise to this device). They
+ * are chosen in Discover's Filters ("Choose my services" opens ServicesSheet)
+ * and on your profile.
  */
 import React, { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -28,7 +29,8 @@ const fold = (text: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-export function StreamingSettingsCard() {
+/** The picker: the country, your services, and the services to choose from. */
+export function StreamingServicesPicker() {
   const streaming = useStreaming();
   const { toast } = useFeedback();
   const { providers, byId, loading, error, retry } = useWatchProviders(streaming.ready ? streaming.region : null);
@@ -55,10 +57,7 @@ export function StreamingSettingsCard() {
   };
 
   return (
-    <Card testID="streaming-settings">
-      <AppText variant="title" accessibilityRole="header">
-        Streaming services
-      </AppText>
+    <View testID="streaming-settings">
       <AppText variant="muted" style={{ marginBottom: spacing.sm }}>
         Pick the services you have. Movie pages put them first under “Where to watch”, and Discover can show only films streaming on them.
         {streaming.storage === "device" ? " Saved on this device — sign in to keep them with your account." : ""}
@@ -149,7 +148,34 @@ export function StreamingSettingsCard() {
           }}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** Your profile's card: the picker under its heading. */
+export function StreamingSettingsCard() {
+  return (
+    <Card>
+      <AppText variant="title" accessibilityRole="header">
+        Streaming services
+      </AppText>
+      <StreamingServicesPicker />
     </Card>
+  );
+}
+
+/** The picker in a sheet: "Choose my services", in Discover's Filters. */
+export function ServicesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="My services"
+      testID="services-sheet"
+      footer={<Button title="Done" variant="outline" onPress={onClose} testID="services-done" />}
+    >
+      <StreamingServicesPicker />
+    </Sheet>
   );
 }
 

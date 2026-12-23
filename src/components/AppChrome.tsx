@@ -31,6 +31,7 @@ export function Wordmark() {
         requestDiscoverReset();
       }}
       testID="header-home"
+      style={styles.home}
     >
       <AppText style={[styles.wordmark, { color: colors.textStrong }]}>
         eye<AppText style={[styles.wordmark, { color: colors.primary }]}>level</AppText>
@@ -113,12 +114,15 @@ export function AutoHideStackHeader({ back, options, route }: NativeStackHeaderP
 
 const AUTH_ROUTES = ["/login", "/register", "/forgot-password"];
 
-/** Header right side: theme toggle + account shortcut. */
+/**
+ * Header right side: theme toggle + account shortcut. Your picture opens your
+ * profile as a page over this one (Back returns here); on the profile it adds
+ * nothing to go back through.
+ */
 export function HeaderActions() {
   const { isDark, toggle } = useTheme();
   const { user, profile, initializing } = useAuth();
   const router = useRouter();
-  const { showTab } = useTabNavigation();
   const pathname = usePathname();
   return (
     <View style={styles.actions}>
@@ -129,7 +133,13 @@ export function HeaderActions() {
         testID="theme-toggle"
       />
       {initializing || (!user && AUTH_ROUTES.includes(pathname)) ? null : user ? (
-        <LinkPressable href="/profile" accessibilityLabel="Your profile" onPress={() => showTab("/profile")} testID="header-profile" style={{ marginLeft: 4 }}>
+        <LinkPressable
+          href="/profile"
+          accessibilityLabel="Your profile"
+          onPress={() => pathname !== "/profile" && router.push("/profile")}
+          testID="header-profile"
+          style={styles.profile}
+        >
           <Avatar name={profile?.displayName ?? user.email ?? "You"} color={profile?.avatarColor} size={32} />
         </LinkPressable>
       ) : (
@@ -202,7 +212,11 @@ export function RequireAccount({
 
 const styles = StyleSheet.create({
   wordmark: { fontFamily: fonts.displayItalic, fontSize: 30, lineHeight: 34, letterSpacing: -0.4 },
+  // A 44 px target, inside the 64 px bar.
+  home: { minHeight: 44, justifyContent: "center" },
   actions: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 12 },
+  // A 44 px target around the 32 px picture.
+  profile: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   tabHeader: { height: BAR_HEIGHT, flexDirection: "row", alignItems: "center", paddingLeft: 16 },
   floating: { position: "absolute", top: 0, left: 0, right: 0 },
 });

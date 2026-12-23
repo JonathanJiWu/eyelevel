@@ -71,6 +71,8 @@ function ThemedStack() {
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "eyelevel" }} />
+          {/* Your profile: opened from the top bar's picture, over the page you were on. */}
+          <Stack.Screen name="profile" options={{ title: "Profile" }} />
           <Stack.Screen name="movie/[id]" options={{ title: "Movie" }} />
           <Stack.Screen name="list/[id]" options={{ title: "Watchlist" }} />
           <Stack.Screen name="user/[uid]" options={{ title: "Profile" }} />

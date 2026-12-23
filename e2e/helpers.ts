@@ -71,6 +71,11 @@ export async function wheel(page: Page, scroller: Locator, dy: number) {
   await page.mouse.wheel(0, dy);
 }
 
+/** The page fits the window at its current size: nothing scrolls sideways. */
+export async function expectFits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+}
+
 export const AUTH_EMULATOR = process.env.E2E_AUTH_EMULATOR ?? "http://127.0.0.1:9199";
 export const TMDB = process.env.E2E_TMDB ?? "http://127.0.0.1:4010";
 export const PROJECT = process.env.E2E_PROJECT ?? "demo-eyelevel";

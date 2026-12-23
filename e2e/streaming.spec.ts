@@ -1,4 +1,5 @@
-import { addToLists, expect, newPage, register, signIn, test, trackErrors, uniqueUser, visible } from "./helpers";
+import type { Page } from "@playwright/test";
+import { addToLists, expect, newPage, patchPage, register, signIn, test, trackErrors, uniqueUser, visible } from "./helpers";
 
 const INCEPTION = 27205;
 const MOOD_FOR_LOVE = 843;
@@ -7,9 +8,17 @@ const CRITERION = 258;
 const MUBI = 11;
 const NETFLIX = 8;
 
-const grid = (page: import("@playwright/test").Page) => page.getByTestId("movie-grid");
-const card = (page: import("@playwright/test").Page, title: string) =>
-  grid(page).getByRole("link", { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`) });
+const grid = (page: Page) => page.getByTestId("movie-grid");
+const card = (page: Page, title: string) => grid(page).getByRole("link", { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`) });
+
+/** On Discover's grid: Filters, then Choose my services. Returns the services picker, in its sheet over Filters. */
+async function chooseServices(page: Page) {
+  await page.getByTestId("open-filters").click();
+  await page.getByTestId("filter-sheet").getByTestId("choose-services").click();
+  const sheet = page.getByTestId("services-sheet");
+  await expect(sheet).toBeVisible();
+  return sheet.getByTestId("streaming-settings");
+}
 
 test.describe("where to watch", () => {
   test("movie pages show streaming, rental and purchase offers, credited to JustWatch", async ({ page }) => {
@@ -32,15 +41,16 @@ test.describe("where to watch", () => {
 
   test("signed out: services saved on the device drive movie pages, Discover and the filter sheet", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/profile");
-    const settings = page.getByTestId("streaming-settings");
+    // Chosen in Discover's Filters.
+    await page.goto("/?view=grid");
+    const settings = await chooseServices(page);
     await expect(settings).toContainText("Saved on this device");
     await settings.getByTestId("service-search").fill("criterion");
     await settings.getByTestId(`service-${CRITERION}`).click();
     await expect(settings.getByTestId(`my-service-${CRITERION}`)).toBeVisible();
     // Kept on this device across reloads.
     await page.reload();
-    await expect(page.getByTestId("streaming-settings").getByTestId(`my-service-${CRITERION}`)).toBeVisible();
+    await expect((await chooseServices(page)).getByTestId(`my-service-${CRITERION}`)).toBeVisible();
 
     await page.goto(`/movie/${MOOD_FOR_LOVE}`);
     await expect(page.getByTestId("watch-on-mine")).toHaveText("On your services: Criterion Channel");
@@ -81,9 +91,11 @@ test.describe("where to watch", () => {
     const user = uniqueUser("streams");
     const { context, page } = await newPage(browser);
     const errors = trackErrors(page);
-    // Chosen before signing up: carried over to the new account.
-    await page.goto("/profile");
-    await page.getByTestId("streaming-settings").getByTestId(`service-${CRITERION}`).click();
+    // Chosen before signing up, in Discover's Filters: carried over to the new account.
+    await page.goto("/?view=grid");
+    const before = await chooseServices(page);
+    await before.getByTestId(`service-${CRITERION}`).click();
+    await expect(before.getByTestId(`my-service-${CRITERION}`)).toBeVisible();
     await register(page, user);
     await page.goto("/profile");
     const settings = page.getByTestId("streaming-settings");
@@ -127,5 +139,29 @@ test.describe("where to watch", () => {
     await expect(elsewhere.getByTestId(`my-service-${MUBI}`)).toBeVisible();
     await expect(visible(other.page.getByTestId("header-profile"))).toBeVisible();
     await other.context.close();
+  });
+
+  test("Add my services on a film page: signed out, Discover's Filters at Streaming; signed in, the profile", async ({ browser }) => {
+    test.setTimeout(120_000);
+    // The smallest phone, where Filters is far taller than the screen.
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 } });
+    const page = patchPage(await context.newPage());
+    const errors = trackErrors(page);
+    await page.goto(`/movie/${INCEPTION}`);
+    await page.getByTestId("edit-services").click();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    const filters = page.getByTestId("filter-sheet");
+    await expect(filters).toBeVisible();
+    // Scrolled to Streaming: Sort, above it, is out of sight.
+    await expect(filters.getByTestId("choose-services")).toBeInViewport({ ratio: 1 });
+    await expect(filters.getByTestId("sort-relevance")).not.toBeInViewport();
+
+    await register(page, uniqueUser("addservices"));
+    await page.goto(`/movie/${INCEPTION}`);
+    await page.getByTestId("edit-services").click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(visible(page.getByTestId("streaming-settings"))).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
   });
 });

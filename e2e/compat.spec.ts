@@ -6,7 +6,7 @@
  * engines run the smoke and swipe tests in CI.)
  */
 import type { Browser, BrowserContext, BrowserContextOptions, CDPSession, Locator, Page } from "@playwright/test";
-import { expect, newPage, patchPage, phoneOptions, test, trackErrors, visible } from "./helpers";
+import { expect, expectFits, newPage, patchPage, phoneOptions, test, trackErrors, visible } from "./helpers";
 import { escapeRegExp, joinAsGuest, newPhonePage, onScreen, startRound, swipeAll } from "./swipe-helpers";
 
 /** Takes away built-ins that iPhones on iOS 15 and Firefox before 115 don't have. */
@@ -134,11 +134,6 @@ test("keeps working, and counting, while the browser translates the page", async
   await ben.context.close();
 });
 
-/** No part of the page reaches past the side of the screen. */
-async function expectNoSidewaysScroll(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
-}
-
 /** The element is wholly within the screen's width. */
 async function expectWithinWidth(page: Page, locator: Locator) {
   const box = (await locator.boundingBox())!;
@@ -203,7 +198,7 @@ test.describe("every size of screen", () => {
       const errors = trackErrors(page);
       await page.goto("/");
       await expect(page.getByTestId("swipe-hero")).toBeVisible();
-      await expectNoSidewaysScroll(page);
+      await expectFits(page);
       for (const id of ["swipe-hero", "swipe-hero-start", "swipe-hero-join"]) await expectWithinWidth(page, page.getByTestId(id));
 
       await page.goto(`/swipe/${code}`);
@@ -211,7 +206,7 @@ test.describe("every size of screen", () => {
       await page.getByTestId("round-join-button").click();
       const card = onScreen(page, "swipe-card");
       await expect(card).toBeVisible();
-      await expectNoSidewaysScroll(page);
+      await expectFits(page);
       await expectWithinWidth(page, card);
       if (screen.arrows === "none") await expect(page.getByTestId("swipe-arrow-right")).toHaveCount(0);
       else await expectArrows(page, card, screen.arrows);

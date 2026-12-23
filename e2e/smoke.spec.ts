@@ -21,32 +21,34 @@ test("home page opens on popular films to swipe, with the grid a tap away, witho
   expect(errors).toEqual([]);
 });
 
-test("the Profile tab says who made eyelevel and why, with links to the developer's website, LinkedIn and GitHub that open in a new tab", async ({ page }) => {
+test("About, at the bottom of Sign in and Create account, says who made eyelevel and why, with links to the developer's website, LinkedIn and GitHub that open in a new tab", async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto("/profile");
-  const about = visible(page.getByTestId("about-card"));
-  await expect(about).toContainText("About the developer");
-  await expect(about).toContainText("I built eyelevel mostly for my wife.");
-  const links: Record<string, string> = {
-    "about-website": DEVELOPER_LINKS.website,
-    "about-linkedin": DEVELOPER_LINKS.linkedin,
-    "about-github": DEVELOPER_LINKS.github,
-  };
-  // "Buy me a coffee" shows once there's a Ko-fi page to send people to.
-  if (TIP_URL) links["about-coffee"] = TIP_URL;
-  else await expect(about.getByTestId("about-coffee")).toHaveCount(0);
-  for (const [testId, url] of Object.entries(links)) {
-    const link = about.getByTestId(testId);
-    await expect(link).toHaveAttribute("href", url);
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("rel", /noopener/);
+  for (const path of ["/register", "/login"]) {
+    await page.goto(path);
+    const about = visible(page.getByTestId("about-card"));
+    await expect(about.getByRole("heading", { name: "About", exact: true }), path).toBeVisible();
+    await expect(about).toContainText("I built eyelevel mostly for my wife.");
+    const links: Record<string, string> = {
+      "about-website": DEVELOPER_LINKS.website,
+      "about-linkedin": DEVELOPER_LINKS.linkedin,
+      "about-github": DEVELOPER_LINKS.github,
+    };
+    // "Buy me a coffee" shows once there's a Ko-fi page to send people to.
+    if (TIP_URL) links["about-coffee"] = TIP_URL;
+    else await expect(about.getByTestId("about-coffee")).toHaveCount(0);
+    for (const [testId, url] of Object.entries(links)) {
+      const link = about.getByTestId(testId);
+      await expect(link, `${testId} on ${path}`).toHaveAttribute("href", url);
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", /noopener/);
+    }
+    // Contact: eyelevel's support address, shown in full (an email, not a page).
+    const contact = about.getByTestId("about-contact");
+    await expect(contact).toHaveText(SUPPORT_ADDRESS);
+    await expect(contact).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
   }
-  // Contact: eyelevel's support address, shown in full (an email, not a page).
-  const contact = about.getByTestId("about-contact");
-  await expect(contact).toHaveText(SUPPORT_ADDRESS);
-  await expect(contact).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
   // And the community rules, which app reviewers look for in the app.
-  const rules = about.getByRole("link", { name: "Community rules" });
+  const rules = visible(page.getByTestId("about-card")).getByRole("link", { name: "Community rules" });
   await expect(rules).toHaveAttribute("href", "/rules");
   await rules.click();
   await expect(page).toHaveURL(/\/rules$/);
@@ -101,21 +103,25 @@ test("the privacy page has a Sending a list section: the link, what each side se
   expect(errors).toEqual([]);
 });
 
-test("the Profile tab credits TMDB as its terms ask: its logo, linking to TMDB in a new tab, and its notice", async ({ page }) => {
+test("About credits TMDB as its terms ask: its logo, linking to TMDB in a new tab, and its notice", async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto("/profile");
-  const credits = visible(page.getByTestId("credits-card"));
-  await expect(credits).toContainText("Credits");
-  await expect(credits).toContainText("This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.");
-  const logo = credits.getByRole("link", { name: "TMDB" });
-  await expect(logo).toBeVisible();
-  await expect(logo).toHaveAttribute("href", "https://www.themoviedb.org");
-  await expect(logo).toHaveAttribute("target", "_blank");
-  await expect(logo).toHaveAttribute("rel", /noopener/);
-  // The logo keeps its own proportions (about 7.7 : 1).
-  const box = await logo.boundingBox();
-  expect(box && box.width / box.height).toBeGreaterThan(7.3);
-  await credits.screenshot({ path: "test-results/profile-credits.png" });
+  for (const path of ["/register", "/login"]) {
+    await page.goto(path);
+    const about = visible(page.getByTestId("about-card"));
+    await expect(about.getByRole("heading", { name: "About", exact: true }), path).toBeVisible();
+    const credits = about.getByTestId("credits-card");
+    await expect(credits).toContainText("Film details and posters come from TMDB, and where-to-watch information from JustWatch through TMDB.");
+    await expect(credits).toContainText("This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.");
+    const logo = credits.getByRole("link", { name: "TMDB" });
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("href", "https://www.themoviedb.org");
+    await expect(logo).toHaveAttribute("target", "_blank");
+    await expect(logo).toHaveAttribute("rel", /noopener/);
+    // The logo keeps its own proportions (about 7.7 : 1).
+    const box = await logo.boundingBox();
+    expect(box && box.width / box.height).toBeGreaterThan(7.3);
+    await credits.screenshot({ path: `test-results/about-credits${path.replace("/", "-")}.png` });
+  }
   expect(errors).toEqual([]);
 });
 

@@ -1,7 +1,8 @@
 import { limit, onSnapshot, orderBy, query } from "@/src/lib/firestore";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { AboutBlock } from "@/src/components/About";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { DiaryRow } from "@/src/components/diary/EntryViews";
 import { RatingSpread } from "@/src/components/diary/RatingSpread";
@@ -9,11 +10,11 @@ import { StreamingSettingsCard } from "@/src/components/movies/StreamingSettings
 import { FINDABLE_BY, findableNote, findFriendsError } from "@/src/components/social/FindFriends";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
-import { Button, ExternalLinkButton } from "@/src/components/ui/Button";
+import { Button } from "@/src/components/ui/Button";
 import MaterialIcons from "@/src/components/ui/icons";
-import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
+import { Chip, ChipRow } from "@/src/components/ui/Chip";
 import { Card, Divider, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
-import { EmailLink, LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
+import { LinkPressable, TextLink } from "@/src/components/ui/LinkPressable";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -26,7 +27,7 @@ import { useFeedback } from "@/src/context/FeedbackContext";
 import { useLibrary } from "@/src/context/LibraryContext";
 import { useReferenceData } from "@/src/context/ReferenceDataContext";
 import { useSocial } from "@/src/context/SocialContext";
-import { useTheme, type ThemeMode } from "@/src/context/ThemeContext";
+import { useTheme } from "@/src/context/ThemeContext";
 import { useProfiles } from "@/src/hooks/useProfiles";
 import { useDebouncedValue } from "@/src/hooks/useDebouncedValue";
 import { useEditorStatus } from "@/src/hooks/useEditorial";
@@ -36,29 +37,24 @@ import { linkedProviders, PROVIDER_LABELS } from "@/src/lib/authProviders";
 import { todayIso } from "@/src/lib/diary";
 import { friendlyError } from "@/src/lib/errors";
 import { getFirebase } from "@/src/lib/firebase";
-import { DEVELOPER_LINKS, SUPPORT_EMAIL, TIP_URL } from "@/src/lib/links";
 import { isAllowed, MODERATION_MESSAGE } from "@/src/lib/moderation";
-import { appVersion, findUpdate, offersUpdates } from "@/src/lib/updateCheck";
-import { offerUpdate } from "@/src/components/UpdateNotice";
-import { TMDB_NOTICE, TmdbLogoLink } from "@/src/components/TmdbCredit";
 import { type TabPath, useTabNavigation } from "@/src/lib/navigation";
 import { starText } from "@/src/lib/ratings";
 import { validateDisplayName, validatePassword, validateUsername } from "@/src/lib/validation";
 import { radius, spacing } from "@/src/theme/colors";
 
+/**
+ * Your profile: a page over the one you were on, opened from the top bar's
+ * picture (or straight from a link). Signed out, it asks you to sign in.
+ */
 export default function ProfileScreen() {
-  const { user, initializing } = useAuth();
   return (
     <ScrollScreen narrow testID="profile-screen">
       <RequireAccount icon="person" title="Your profile" message="Sign in to manage your profile, privacy settings and preferences.">
         <ProfileContent />
       </RequireAccount>
-      <View style={{ marginTop: spacing.xl, gap: spacing.lg }}>
-        {/* Signed in, the card sits with the account settings instead. */}
-        {!user && !initializing ? <StreamingSettingsCard /> : null}
-        <ThemeCard />
-        <AboutCard />
-        <CreditsCard />
+      <View style={{ marginTop: spacing.xl }}>
+        <AboutBlock />
       </View>
     </ScrollScreen>
   );
@@ -671,112 +667,6 @@ function ActivityCard() {
         </View>
       ))}
     </Card>
-  );
-}
-
-function ThemeCard() {
-  const { mode, setMode } = useTheme();
-  return (
-    <Card>
-      <AppText variant="title" accessibilityRole="header" style={{ marginBottom: spacing.sm }}>
-        Appearance
-      </AppText>
-      <Segmented<ThemeMode>
-        value={mode}
-        onChange={setMode}
-        testID="theme-mode"
-        options={[
-          { value: "system", label: "System" },
-          { value: "light", label: "Light" },
-          { value: "dark", label: "Dark" },
-        ]}
-      />
-    </Card>
-  );
-}
-
-/** Who made eyelevel, and why; how to get in touch, and the community rules. */
-function AboutCard() {
-  const router = useRouter();
-  const { colors } = useTheme();
-  // Not in the iPhone app: Apple requires tips there to go through its own in-app purchase.
-  const tips = Boolean(TIP_URL) && Platform.OS !== "ios";
-  return (
-    <Card testID="about-card">
-      <AppText variant="title" accessibilityRole="header" style={{ marginBottom: spacing.sm }}>
-        About the developer
-      </AppText>
-      <View style={{ gap: spacing.sm }}>
-        <AppText>Hi, I&apos;m Jonathan. I built eyelevel mostly for my wife.</AppText>
-        <AppText>
-          We love spending time together watching movies. It&apos;s one of the ways we connect. But our tastes are very particular, and we each have our own
-          favorite kinds of film, so finding one we both want to watch is hard. Sometimes it takes longer than the movie itself.
-        </AppText>
-        <AppText>eyelevel is my engineering answer to that: less time picking, more time with my wife.</AppText>
-        {SUPPORT_EMAIL ? (
-          <AppText>
-            Questions or problems? Email me at <EmailLink address={SUPPORT_EMAIL} testID="about-contact" />.
-          </AppText>
-        ) : null}
-        <AppText>
-          The{" "}
-          <TextLink href="/rules" onPress={() => router.push("/rules")} testID="about-rules" style={{ color: colors.primary }}>
-            Community rules
-          </TextLink>{" "}
-          say what isn&apos;t allowed and how to report it.
-        </AppText>
-      </View>
-      <View style={[styles.buttons, { marginTop: spacing.md }]}>
-        {tips ? <ExternalLinkButton url={TIP_URL} title="Buy me a coffee" icon="local-cafe" size="sm" testID="about-coffee" /> : null}
-        <ExternalLinkButton url={DEVELOPER_LINKS.website} title="Website" icon="language" variant="outline" size="sm" testID="about-website" />
-        <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" icon="work-outline" variant="outline" size="sm" testID="about-linkedin" />
-        <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" icon="code" variant="outline" size="sm" testID="about-github" />
-      </View>
-      {offersUpdates ? <AppVersionRow /> : null}
-    </Card>
-  );
-}
-
-/** Where the film data comes from, credited as TMDB's terms ask (in an About or Credits section). */
-function CreditsCard() {
-  return (
-    <Card testID="credits-card">
-      <AppText variant="title" accessibilityRole="header" style={{ marginBottom: spacing.sm }}>
-        Credits
-      </AppText>
-      <View style={{ gap: spacing.sm }}>
-        <TmdbLogoLink />
-        <AppText variant="caption">
-          Film details and posters come from TMDB, and where-to-watch information from JustWatch through TMDB. {TMDB_NOTICE}
-        </AppText>
-      </View>
-    </Card>
-  );
-}
-
-/** In the Android app: its version, and a way to look for a newer one. */
-function AppVersionRow() {
-  const { toast } = useFeedback();
-  const [checking, setChecking] = useState(false);
-  const check = async () => {
-    setChecking(true);
-    try {
-      const update = await findUpdate({ force: true });
-      if (update) offerUpdate(toast, update);
-      else toast("You have the latest version.");
-    } catch (e) {
-      toast(friendlyError(e, "We couldn't check for updates. Please try again."), { type: "error" });
-    } finally {
-      setChecking(false);
-    }
-  };
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, marginTop: spacing.md }}>
-      <AppText variant="caption" testID="app-version">
-        eyelevel {appVersion() ?? ""}
-      </AppText>
-      <Button title="Check for updates" variant="ghost" size="sm" loading={checking} onPress={check} testID="check-updates" />
-    </View>
   );
 }
 

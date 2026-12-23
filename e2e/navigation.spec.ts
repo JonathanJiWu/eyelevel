@@ -1,4 +1,19 @@
-import { expect, register, signedOutHeader, test, toast, trackErrors, uniqueUser, visible, wheel } from "./helpers";
+import type { Page } from "@playwright/test";
+import {
+  createList,
+  expect,
+  expectFits,
+  lookupAccount,
+  patchPage,
+  register,
+  signedOutHeader,
+  test,
+  toast,
+  trackErrors,
+  uniqueUser,
+  visible,
+  wheel,
+} from "./helpers";
 
 const INCEPTION = 27205;
 const HOME = /:\d+\/$/;
@@ -7,6 +22,47 @@ const GRID = /:\d+\/\?view=grid$/;
 /** The page is Discover with exactly these filters in its address. */
 const discoverWith = (params: Record<string, string>) => (url: URL) =>
   url.pathname === "/" && Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value);
+
+/** The bottom tab bar's list of tabs. */
+const tabBar = (page: Page) => page.getByRole("tablist").filter({ has: page.getByTestId("tab-discover") });
+
+/** The page header's back button (a link on the web), on the page on screen. */
+const headerBack = (page: Page) => visible(page.getByRole("button", { name: /back$/i }).or(page.getByRole("link", { name: /back$/i })));
+
+test("four tabs, evenly spaced; the title bar and tab bar keep their 64 px", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = patchPage(await context.newPage());
+  await page.goto("/lists");
+  const tablist = tabBar(page);
+  const tabs = tablist.getByRole("tab");
+  await expect(tabs).toHaveCount(4);
+  // (A tab without a label of its own is named with its icon's glyph too.)
+  for (const name of ["Discover", "Watch together", "My Lists", "Friends"]) await expect(tablist.getByRole("tab", { name })).toHaveCount(1);
+  await expect(page.getByTestId("tab-profile")).toHaveCount(0);
+  const widths = await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  // The tab bar is the tablist's bar (the tablist sits inside its 4 px paddings). Discover's card sizes itself from it.
+  expect((await tablist.locator("..").boundingBox())!.height).toBe(64);
+  const banner = (await visible(page.getByRole("banner")).boundingBox())!.height;
+  expect(banner).toBeGreaterThanOrEqual(64);
+  expect(banner).toBeLessThanOrEqual(65);
+
+  // The smallest phone: every label whole, Together short.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.getByTestId("tab-together")).toContainText("Together");
+  await expect(page.getByTestId("tab-together")).not.toContainText("Watch together");
+  for (const id of ["tab-discover", "tab-together", "tab-lists", "tab-friends"]) {
+    const label = page.getByTestId(id).locator("[dir=auto]").filter({ hasText: /\w/ });
+    await expect(label).toHaveCount(1);
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth), `${id}'s label is cut`).toBe(true);
+  }
+  await expectFits(page);
+
+  // From 600 px it's written out.
+  await page.setViewportSize({ width: 600, height: 860 });
+  await expect(page.getByTestId("tab-together")).toContainText("Watch together");
+  await context.close();
+});
 
 test("the logo opens Discover from any page and starts it over", async ({ page }) => {
   const errors = trackErrors(page);
@@ -64,6 +120,9 @@ test("the avatar opens your profile from every page; profile stats open their ta
     await avatar.click();
     await expect(page, `avatar on ${path}`).toHaveURL(/\/profile$/);
     await expect(visible(page.getByTestId("profile-name"))).toHaveText(user.displayName);
+    // A page over the one you were on, with its way back in the header, and no tab bar.
+    await expect(headerBack(page), `back on the profile from ${path}`).toBeVisible();
+    await expect(tabBar(page)).toBeHidden();
   }
 
   await visible(page.getByTestId("profile-stat-lists")).click();
@@ -72,19 +131,140 @@ test("the avatar opens your profile from every page; profile stats open their ta
   await page.goto("/profile");
   await visible(page.getByTestId("profile-stat-friends")).click();
   await expect(page).toHaveURL(/\/friends$/);
+  expect(errors).toEqual([]);
+});
 
-  // Tapping the current tab again scrolls back to the top.
+test("Back from your profile returns to the tab you came from, as you left it", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("navback"));
+
+  // My Lists, then the profile, then the header's back button.
+  await page.goto("/lists");
+  await expect(visible(page.getByTestId("list-card-Watchlist"))).toBeVisible();
+  await visible(page.getByTestId("header-profile")).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(visible(page.getByTestId("profile-name"))).toBeVisible();
+  await headerBack(page).click();
+  await expect(page).toHaveURL(/\/lists$/);
+  await expect(page.getByTestId("tab-lists")).toHaveAttribute("aria-selected", "true");
+  await expect(visible(page.getByTestId("list-card-Watchlist"))).toBeVisible();
+
+  // Friends on its people view, then the profile, then the browser's Back.
+  await page.goto("/friends?view=people");
+  await expect(visible(page.getByTestId("friends-list"))).toBeVisible();
+  await visible(page.getByTestId("header-profile")).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(visible(page.getByTestId("profile-name"))).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/friends\?view=people$/);
+  await expect(page.getByTestId("tab-friends")).toHaveAttribute("aria-selected", "true");
+  await expect(visible(page.getByTestId("friends-list"))).toBeVisible();
+
+  // On the profile, the avatar goes nowhere new: one Back leaves the profile.
+  await visible(page.getByTestId("header-profile")).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(visible(page.getByTestId("profile-name"))).toBeVisible();
+  await visible(page.getByTestId("header-profile")).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/friends\?view=people$/);
+  await expect(visible(page.getByTestId("friends-list"))).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("old ways in: /profile from a link, your own /user page, and /profile signed out", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  const user = uniqueUser("navlink");
+
+  // Signed out: the sign-in prompt, then About; no streaming services (they're in Discover's Filters).
   await page.goto("/profile");
-  const screen = visible(page.getByTestId("profile-screen"));
-  // Scroll down, again if the page was still loading and too short to scroll.
-  await expect
-    .poll(async () => {
-      await wheel(page, screen, 1500);
-      return screen.evaluate((el) => el.scrollTop);
-    })
-    .toBeGreaterThan(200);
-  await visible(page.getByTestId("tab-profile")).click();
-  await expect.poll(() => screen.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(visible(page.getByTestId("sign-in-prompt"))).toBeVisible();
+  await expect(visible(page.getByTestId("about-card"))).toBeVisible();
+  await expect(page.getByTestId("streaming-settings")).toHaveCount(0);
+
+  // Straight from a link, signed in: no page to go back to, the wordmark leads on, and Back returns.
+  await register(page, user);
+  await page.goto("/profile");
+  await expect(visible(page.getByTestId("profile-name"))).toHaveText(user.displayName);
+  await expect(visible(page.getByTestId("header-home"))).toBeVisible();
+  await expect(headerBack(page)).toHaveCount(0);
+  await visible(page.getByTestId("profile-stat-lists")).click();
+  await expect(page).toHaveURL(/\/lists$/);
+  await expect(visible(page.getByTestId("list-card-Watchlist"))).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(visible(page.getByTestId("profile-name"))).toHaveText(user.displayName);
+
+  // Your own /user page is your profile.
+  const { localId } = await lookupAccount(user.email);
+  await page.goto(`/user/${localId}`);
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(visible(page.getByTestId("profile-name"))).toHaveText(user.displayName);
+  expect(errors).toEqual([]);
+});
+
+test("tapping the current tab scrolls back to the top on My Lists and Friends", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 520 } });
+  const page = patchPage(await context.newPage());
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("navtop"));
+  // Enough lists for My Lists to scroll well past 200 px here: they're two to a row.
+  for (const name of ["Comedies", "Noir", "Sundays", "Westerns", "Musicals", "Silent films"]) await createList(page, name, "private");
+
+  for (const [path, tab, screenId] of [
+    ["/lists", "tab-lists", "lists-screen"],
+    ["/friends?view=people", "tab-friends", "friends-screen"],
+  ] as const) {
+    await page.goto(path);
+    const screen = visible(page.getByTestId(screenId));
+    // Scroll down, again if the page was still loading and too short to scroll.
+    await expect
+      .poll(async () => {
+        await wheel(page, screen, 1500);
+        return screen.evaluate((el) => el.scrollTop);
+      }, { message: `${path} scrolls` })
+      .toBeGreaterThan(200);
+    await page.getByTestId(tab).click();
+    await expect.poll(() => screen.evaluate((el) => el.scrollTop), { message: `${tab} scrolls ${path} to the top` }).toBe(0);
+  }
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("signed out, privacy and the community rules are two taps from any tab", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await signedOutHeader(page).click();
+  await expect(page).toHaveURL(/\/login/);
+  const about = visible(page.getByTestId("about-card"));
+  await about.getByTestId("about-privacy").click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole("heading", { name: "Privacy", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login/);
+  await visible(page.getByTestId("about-card")).getByTestId("about-rules").click();
+  await expect(page).toHaveURL(/\/rules$/);
+  await expect(page.getByRole("heading", { name: "Community rules", exact: true })).toBeVisible();
+  // The rules say where blocked people are now.
+  await expect(page.getByTestId("rules-reporting")).toContainText("on their profile, or in your profile → Privacy → Blocked people.");
+
+  // Create account has the same way in.
+  await page.goto("/register");
+  const onRegister = visible(page.getByTestId("about-card"));
+  await expect(onRegister.getByTestId("about-privacy")).toHaveAttribute("href", "/privacy");
+  await expect(onRegister.getByTestId("about-rules")).toHaveAttribute("href", "/rules");
+
+  // And the appearance: Dark, then Light, as the top bar's switch says.
+  await page.goto("/login");
+  const appearance = visible(page.getByTestId("about-card")).getByTestId("theme-mode");
+  const toggle = visible(page.getByTestId("theme-toggle"));
+  await appearance.getByRole("tab", { name: "Dark", exact: true }).click();
+  await expect(toggle).toHaveAttribute("aria-label", "Switch to light mode");
+  await appearance.getByRole("tab", { name: "Light", exact: true }).click();
+  await expect(toggle).toHaveAttribute("aria-label", "Switch to dark mode");
   expect(errors).toEqual([]);
 });
 

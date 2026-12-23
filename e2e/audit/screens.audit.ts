@@ -722,8 +722,8 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
       await cam.take("15-friends", page, () => signInPrompt("/friends"));
       await cam.take("16-profile", page, async () => {
         await page.goto("/profile");
-        await expect(shown(page, "streaming-settings")).toBeVisible();
-        await expect(shown(page, "credits-card")).toBeVisible();
+        await expect(shown(page, "sign-in-prompt")).toBeVisible();
+        await expect(shown(page, "about-card")).toBeVisible();
       });
       await cam.take("17-login", page, async () => {
         await page.goto("/login");

@@ -1,5 +1,5 @@
 import React from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/src/context/ThemeContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
@@ -15,10 +15,12 @@ export interface SheetProps {
   footer?: React.ReactNode;
   testID?: string;
   maxWidth?: number;
+  /** The sheet's scroll view, to scroll it (for example to a section). */
+  scrollRef?: React.Ref<ScrollViewInstance>;
 }
 
 /** Bottom sheet on phones, centered dialog on wider screens. */
-export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560 }: SheetProps) {
+export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560, scrollRef }: SheetProps) {
   const { colors } = useTheme();
   const { width, height } = useResponsive();
   const insets = useSafeAreaInsets();
@@ -52,7 +54,7 @@ export function Sheet({ visible, onClose, title, children, footer, testID, maxWi
               </AppText>
               <IconButton icon="close" label="Close" onPress={onClose} />
             </View>
-            <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            <ScrollView ref={scrollRef} style={{ flexGrow: 0 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
               {children}
             </ScrollView>
             {footer ? <View style={[styles.footer, { borderTopColor: colors.border }]}>{footer}</View> : null}

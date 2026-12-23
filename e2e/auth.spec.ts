@@ -406,10 +406,12 @@ test.describe("authentication", () => {
 
   test("the privacy page explains what's stored and how to delete it, and the auth pages link to it", async ({ page }) => {
     await page.goto("/login");
-    await page.getByTestId("auth-privacy-link").click();
+    await page.getByTestId("about-card").getByTestId("about-privacy").click();
     await expect(page).toHaveURL(/\/privacy$/);
     await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
-    await expect(page.getByTestId("privacy-delete")).toContainText("Delete account");
+    const deleting = page.getByTestId("privacy-delete");
+    await expect(deleting).toContainText("open your profile (the picture at the top right) → Account → Delete account");
+    await expect(deleting.getByRole("link", { name: "your profile" })).toHaveAttribute("href", "/profile");
     const response = await page.request.get("/privacy");
     expect(response.status()).toBe(200);
   });

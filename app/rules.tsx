@@ -54,7 +54,7 @@ export default function RulesScreen() {
         <Item>
           To stop someone reaching you, tap Block on their profile, or tick Block them too when you report them. You stop being friends, they can’t
           send you a friend request, comment on your logs or like them, and you won’t see their comments or likes anywhere. They aren’t told. You can
-          unblock them on their profile, or in Profile → Privacy → Blocked people.
+          unblock them on their profile, or in your profile → Privacy → Blocked people.
         </Item>
       </Section>
 

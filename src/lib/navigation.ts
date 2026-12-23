@@ -2,7 +2,15 @@ import { useNavigationContainerRef, useRouter } from "expo-router";
 import { useMemo } from "react";
 
 /** The tabs, by path. */
-export type TabPath = "/" | "/together" | "/lists" | "/friends" | "/profile";
+export type TabPath = "/" | "/together" | "/lists" | "/friends";
+
+/** Every tab's path, in the tab bar's order. */
+export const TAB_PATHS: readonly TabPath[] = ["/", "/together", "/lists", "/friends"];
+
+/** Whether a path is one of the tabs, the pages with the tab bar. Your profile isn't: it's a page opened from the top bar. */
+export function isTabPath(pathname: string): pathname is TabPath {
+  return (TAB_PATHS as readonly string[]).includes(pathname);
+}
 
 /** The route of the tab navigator in the app's root stack. */
 const TABS = "(tabs)";
@@ -73,5 +81,34 @@ export function onDiscoverReset(listener: () => void): () => void {
   discoverResetListeners.add(listener);
   return () => {
     discoverResetListeners.delete(listener);
+  };
+}
+
+/** A part of Discover's Filters to open at. */
+type FiltersSection = "streaming";
+
+const discoverFiltersListeners = new Set<(section: FiltersSection) => void>();
+/** A request made while Discover wasn't listening, kept for when it does. */
+let pendingDiscoverFilters: FiltersSection | null = null;
+
+/**
+ * Asks Discover to open its Filters at a section ("Add my services" on a film
+ * page, signed out, opens them at Streaming). Discover may not be on screen
+ * yet, for example after a film page opened straight from a link: then the
+ * request waits, and Discover takes it once, when it subscribes.
+ */
+export function requestDiscoverFilters(section: FiltersSection) {
+  if (discoverFiltersListeners.size) discoverFiltersListeners.forEach((listener) => listener(section));
+  else pendingDiscoverFilters = section;
+}
+
+/** Subscribes Discover to filters requests, delivering one that waited; returns the unsubscribe function. */
+export function onDiscoverFilters(listener: (section: FiltersSection) => void): () => void {
+  discoverFiltersListeners.add(listener);
+  const pending = pendingDiscoverFilters;
+  pendingDiscoverFilters = null;
+  if (pending) listener(pending);
+  return () => {
+    discoverFiltersListeners.delete(listener);
   };
 }

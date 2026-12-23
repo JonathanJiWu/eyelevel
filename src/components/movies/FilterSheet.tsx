@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
@@ -39,6 +39,7 @@ import {
 import { radius } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 import { LookupField } from "./LookupField";
+import { ServicesSheet } from "./StreamingSettingsCard";
 import { JustWatchCredit } from "./WhereToWatch";
 
 /** Era chips, newest first, the silent era last. */
@@ -55,10 +56,10 @@ function toggled<T>(list: T[], value: T, max = Number.POSITIVE_INFINITY): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value].slice(0, max);
 }
 
-function Section({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) {
+function Section({ title, children, hint, onLayout }: { title: string; children: React.ReactNode; hint?: string; onLayout?: (event: LayoutChangeEvent) => void }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.section, { borderTopColor: colors.border }]}>
+    <View style={[styles.section, { borderTopColor: colors.border }]} onLayout={onLayout}>
       <AppText variant="eyebrow" accessibilityRole="header">
         {title}
       </AppText>
@@ -71,9 +72,22 @@ function Section({ title, children, hint }: { title: string; children: React.Rea
 /** Popular services offered next to the viewer's own. */
 const POPULAR_SERVICES = 12;
 
-/** Streaming services: the viewer's own first, then the country's most popular. */
-function StreamingSection({ draft, set }: { draft: MovieFilters; set: (patch: Partial<MovieFilters>) => void }) {
+/**
+ * Streaming services: the viewer's own first, then the country's most popular,
+ * and "Choose my services" to say which they have (saved on the device, or on
+ * the account when signed in).
+ */
+function StreamingSection({
+  draft,
+  set,
+  onLayout,
+}: {
+  draft: MovieFilters;
+  set: (patch: Partial<MovieFilters>) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
   const streaming = useStreaming();
+  const [choosing, setChoosing] = useState(false);
   const region = draft.watchRegion ?? (streaming.ready ? streaming.region : DEFAULT_WATCH_REGION);
   const regions = useWatchRegions();
   const { providers, byId, error } = useWatchProviders(region);
@@ -85,7 +99,8 @@ function StreamingSection({ draft, set }: { draft: MovieFilters; set: (patch: Pa
     set({ providers: next, watchRegion: next.length ? region : null });
   };
   return (
-    <Section title="Streaming" hint={`Only films you can stream in ${regionName}, with a subscription or free. Rentals don't count.`}>
+    <Section title="Streaming" hint={`Only films you can stream in ${regionName}, with a subscription or free. Rentals don't count.`} onLayout={onLayout}>
+      <Button title="Choose my services" variant="ghost" onPress={() => setChoosing(true)} style={styles.start} testID="choose-services" />
       <ChipRow>
         {streaming.services.length ? (
           <Chip
@@ -101,8 +116,9 @@ function StreamingSection({ draft, set }: { draft: MovieFilters; set: (patch: Pa
         ))}
       </ChipRow>
       {error ? <AppText variant="caption">{error}</AppText> : null}
-      {!streaming.services.length ? <AppText variant="caption">Save the services you have in your profile to pick them all in one tap.</AppText> : null}
       <JustWatchCredit />
+      {/* Over Filters, which stay as they were underneath. */}
+      <ServicesSheet visible={choosing} onClose={() => setChoosing(false)} />
     </Section>
   );
 }
@@ -139,6 +155,8 @@ interface FilterSheetProps {
    * Lists filtered in the app (e.g. Watch together) don't need that.
    */
   discoverLimits?: boolean;
+  /** Opens scrolled to this section ("Add my services" on a film page opens them at Streaming). */
+  startAt?: "streaming";
 }
 
 /** Combined filter editor. The draft is created fresh each time it opens. */
@@ -146,7 +164,7 @@ export function FilterSheet(props: FilterSheetProps) {
   return props.visible ? <FilterForm {...props} /> : null;
 }
 
-function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = true }: FilterSheetProps) {
+function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = true, startAt }: FilterSheetProps) {
   const { genres, languages, countries } = useReferenceData();
   const { suggestions } = useCurated();
   const [draft, setDraft] = useState<MovieFilters>(filters);
@@ -160,6 +178,15 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
   const [countryQuery, setCountryQuery] = useState("");
 
   const set = (patch: Partial<MovieFilters>) => setDraft((d) => ({ ...d, ...patch }));
+
+  // Opening at Streaming: scrolled so the section starts at the top, once, when it's first laid out.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const startedAt = useRef(false);
+  const scrollToStart = (event: LayoutChangeEvent) => {
+    if (startedAt.current) return;
+    startedAt.current = true;
+    scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: false });
+  };
 
   /** Genre chips cycle: off → included → excluded → off. */
   const cycleGenre = (id: number) => {
@@ -252,6 +279,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
       title="Filters"
       testID="filter-sheet"
       maxWidth={680}
+      scrollRef={scrollRef}
       footer={
         <View style={styles.footer}>
           {tooBroad ? <Notice tone="danger">{tooBroad}</Notice> : null}
@@ -270,7 +298,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
         </ChipRow>
       </Section>
 
-      <StreamingSection draft={draft} set={set} />
+      <StreamingSection draft={draft} set={set} onLayout={startAt === "streaming" ? scrollToStart : undefined} />
 
       <Section title="Who made it" hint="Directors, cast, writers, cinematographers, composers, editors. Every person must match.">
         {draft.people.map((person, index) => (
@@ -564,6 +592,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
 }
 
 const styles = StyleSheet.create({
+  start: { alignSelf: "flex-start" },
   footer: { flex: 1, gap: 10 },
   footerButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
   section: { gap: 9, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },

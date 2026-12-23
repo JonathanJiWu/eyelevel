@@ -11,10 +11,12 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Card } from "@/src/components/ui/Layout";
 import { Skeleton } from "@/src/components/ui/States";
+import { useAuth } from "@/src/context/AuthContext";
 import { useStreaming } from "@/src/context/StreamingContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { offersOn, useAvailability, useWatchRegions } from "@/src/hooks/useWatch";
 import { tmdbImage } from "@/src/lib/images";
+import { requestDiscoverFilters, useTabNavigation } from "@/src/lib/navigation";
 import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 import type { WatchAvailability, WatchProvider } from "@/src/types/movies";
@@ -87,6 +89,8 @@ function ProviderPill({ provider, mine, onPress, testID }: { provider: WatchProv
 export function WhereToWatch({ movieId, title }: { movieId: number; title: string }) {
   const { colors } = useTheme();
   const router = useRouter();
+  const { user } = useAuth();
+  const { showTab } = useTabNavigation();
   const streaming = useStreaming();
   const regions = useWatchRegions(streaming.ready);
   const { availability, loading, error, retry } = useAvailability([movieId], streaming.region, streaming.ready);
@@ -95,6 +99,15 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
   const mine = offersOn(offers, streaming.services);
   const open = offers?.link ? () => Linking.openURL(offers.link!) : undefined;
   const any = offers ? OFFER_KINDS.some(({ key }) => offers[key].length) : false;
+  // Your services are chosen on your profile, or signed out in Discover's Filters (saved on this device).
+  const editServices = () => {
+    if (user) {
+      router.push("/profile");
+      return;
+    }
+    showTab("/");
+    requestDiscoverFilters("streaming");
+  };
 
   return (
     <Card testID="where-to-watch">
@@ -110,7 +123,7 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
           icon="tune"
           size="sm"
           variant="ghost"
-          onPress={() => router.push("/profile")}
+          onPress={editServices}
           testID="edit-services"
         />
       </View>

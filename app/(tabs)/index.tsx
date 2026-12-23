@@ -49,7 +49,7 @@ import {
   type MovieFilters,
 } from "@/src/lib/filters";
 import { cleanSearchParams } from "@/src/lib/params";
-import { onDiscoverReset, useTabNavigation } from "@/src/lib/navigation";
+import { onDiscoverFilters, onDiscoverReset, useTabNavigation } from "@/src/lib/navigation";
 import { liveLenses, programmeHeading } from "@/src/lib/programme";
 import { MIN_QUERY_LENGTH, SEARCH_SCAN_RESULTS } from "@/src/lib/search";
 import { TAP_AFTER_SCROLL_MS } from "@/src/lib/swipeGesture";
@@ -102,6 +102,8 @@ export default function DiscoverScreen() {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<MovieFilters>(defaultFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Where Filters open when another page asks for them ("Add my services" opens them at Streaming).
+  const [filtersStartAt, setFiltersStartAt] = useState<"streaming" | undefined>(undefined);
   const [focused, setFocused] = useState(false);
   const [view, setView] = useState<DiscoverView>("cards");
   const inputRef = useRef<TextInputInstance>(null);
@@ -124,6 +126,16 @@ export default function DiscoverScreen() {
         setFocused(false);
         setView("cards");
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }),
+    [],
+  );
+
+  // Another page asks for the Filters, at a section.
+  useEffect(
+    () =>
+      onDiscoverFilters((section) => {
+        setFiltersStartAt(section);
+        setFiltersOpen(true);
       }),
     [],
   );
@@ -602,7 +614,16 @@ export default function DiscoverScreen() {
         removeClippedSubviews={false}
       />
       ) : null}
-      <FilterSheet visible={filtersOpen} filters={filters} onApply={setFilters} onClose={() => setFiltersOpen(false)} />
+      <FilterSheet
+        visible={filtersOpen}
+        filters={filters}
+        onApply={setFilters}
+        onClose={() => {
+          setFiltersOpen(false);
+          setFiltersStartAt(undefined);
+        }}
+        startAt={filtersStartAt}
+      />
     </View>
   );
 }

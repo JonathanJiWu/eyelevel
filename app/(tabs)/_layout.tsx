@@ -62,7 +62,7 @@ export default function TabLayout() {
         name="together"
         options={{
           title: "Watch together",
-          // Five tabs leave little room on phones.
+          // Phones get the short label; it's always read out in full.
           tabBarLabel: isPhone ? "Together" : "Watch together",
           tabBarButtonTestID: "tab-together",
           tabBarAccessibilityLabel: "Watch together",
@@ -86,14 +86,6 @@ export default function TabLayout() {
           tabBarBadge: pending > 0 ? pending : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.danger, color: "#FFFFFF", fontFamily: fonts.sansSemiBold },
           tabBarAccessibilityLabel: pending > 0 ? `Friends, ${pending} pending friend request${pending === 1 ? "" : "s"}` : "Friends",
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: "Profile",
-          tabBarButtonTestID: "tab-profile",
-          tabBarIcon: (props) => <TabIcon name="person" {...props} />,
         }}
       />
     </Tabs>

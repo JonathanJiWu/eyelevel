@@ -1,6 +1,6 @@
-import { Link } from "expo-router";
 import React from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { AboutBlock } from "@/src/components/About";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { AppText } from "@/src/components/ui/AppText";
 import { Card } from "@/src/components/ui/Layout";
@@ -16,6 +16,7 @@ export function safeRedirect(value: unknown): string {
   return value;
 }
 
+/** Sign in, Create account and Reset password: the form, then About (privacy, the community rules, the appearance). */
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   const { colors } = useTheme();
   const hideBarsOnScroll = useHideBarsOnScroll();
@@ -40,9 +41,9 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             </View>
             {children}
           </Card>
-          <Link href="/privacy" style={[styles.footer, { color: colors.textMuted }]} testID="auth-privacy-link">
-            Privacy
-          </Link>
+          <View style={styles.about}>
+            <AboutBlock />
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -53,5 +54,6 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, justifyContent: "center", padding: spacing.lg },
   column: { width: "100%", maxWidth: 440, alignSelf: "center", gap: spacing.lg },
   brand: { fontFamily: fonts.displayItalic, fontSize: 40, lineHeight: 44, textAlign: "center", letterSpacing: -0.5 },
-  footer: { fontFamily: fonts.sans, fontSize: 13, textAlign: "center" },
+  // With the column's gap, a section's 24 below the form.
+  about: { marginTop: spacing.sm },
 });

@@ -242,12 +242,13 @@ export default function PrivacyScreen() {
 
       <Section title="Deleting your data" testID="privacy-delete">
         <Item>
-          Sign in, then go to{" "}
+          Sign in, then open{" "}
           <Link href="/profile" style={link}>
-            Profile
+            your profile
           </Link>{" "}
-          → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, diary, friendships, activity, your likes and
-          comments on friends’ logs, the reports you made, the people you blocked, the codes friends find you by and your sign-in account, straight
+          (the picture at the top right) → Account → <B>Delete account</B>. It permanently deletes your profile, watchlists, ratings, diary,
+          friendships, activity, your likes and comments on friends’ logs, the reports you made, the people you blocked, the codes friends find you by
+          and your sign-in account, straight
           away, along with the lists you sent (and the picks people made in them), your own picks in lists others sent you, the notes of collections you
           deleted and your swipes in rounds you joined on that device and your People nearby entries. Collections you kept are lists, so they’re deleted
           with the rest. If a sender had removed you from a link, their note of your account stays until their send is cleaned up (see

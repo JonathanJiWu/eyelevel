@@ -92,19 +92,19 @@ test("on phones the top bars slide away while scrolling down and come back on th
   await test.step("other tabs start with their bars in view and hide them the same way", async () => {
     await wheel(page, grid, 900);
     await expect(header).not.toBeInViewport();
-    // A shorter screen, so the profile page has room to scroll.
-    await page.setViewportSize({ width: 390, height: 600 });
-    await page.getByTestId("tab-profile").click();
-    const profile = page.getByTestId("profile-screen");
-    await expect(profile).toBeVisible();
+    // A shorter screen, so the Together page has room to scroll.
+    await page.setViewportSize({ width: 390, height: 420 });
+    await page.getByTestId("tab-together").click();
+    const together = page.getByTestId("together-screen");
+    await expect(together).toBeVisible();
     // Visited tabs stay mounted underneath, each with its own header: take
-    // the one on the profile screen.
-    const profileHeader = profile.locator("xpath=ancestor::div[.//header][1]").getByTestId("theme-toggle");
-    await expect(profileHeader).toBeInViewport();
-    await wheel(page, profile, 200);
-    await expect(profileHeader).not.toBeInViewport();
-    await wheel(page, profile, -60);
-    await expect(profileHeader).toBeInViewport();
+    // the one on the Together screen.
+    const togetherHeader = together.locator("xpath=ancestor::div[.//header][1]").getByTestId("theme-toggle");
+    await expect(togetherHeader).toBeInViewport();
+    await wheel(page, together, 200);
+    await expect(togetherHeader).not.toBeInViewport();
+    await wheel(page, together, -60);
+    await expect(togetherHeader).toBeInViewport();
   });
   expect(errors).toEqual([]);
   await context.close();
