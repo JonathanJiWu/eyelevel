@@ -73,9 +73,14 @@ test.describe("Editor’s Choice on Discover", () => {
       await page.goto("/");
       const pitch = page.getByTestId("swipe-hero").getByText(/Swipe through the same ten films/);
       await expect(pitch).toBeVisible();
-      const pitchBox = (await pitch.boundingBox())!;
+      // The text's own extent (a Range over it), not the element's fixed-height box: overflowing text doesn't change the box.
+      const textBottom = await pitch.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().bottom;
+      });
       const start = (await page.getByTestId("swipe-hero-start").boundingBox())!;
-      expect(pitchBox.y + pitchBox.height, `the pitch ends above Start swiping at ${width} px`).toBeLessThanOrEqual(start.y);
+      expect(textBottom, `the pitch's last line ends above Start swiping at ${width} px`).toBeLessThanOrEqual(start.y);
     }
   });
 
