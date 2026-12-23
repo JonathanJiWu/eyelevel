@@ -15,9 +15,13 @@ export function nextTrailer(queue: readonly TrailerCandidate[], failed: Readonly
   return queue.find((trailer) => !failed.has(trailer.key)) ?? null;
 }
 
-export type PlayerEvent = { kind: "ready" } | { kind: "ended" } | { kind: "error"; code: number };
+export type PlayerEvent = { kind: "ready" } | { kind: "error"; code: number };
 
-/** Reads a message from YouTube's embedded player (a JSON string or its parsed object); null for anything else. */
+/**
+ * Reads a message from YouTube's embedded player (a JSON string or its parsed object); null for anything else.
+ * After only the handshake the player never posts onStateChange (it does for an addEventListener command), so
+ * the end of a video isn't among its events here.
+ */
 export function parsePlayerMessage(data: unknown): PlayerEvent | null {
   let message: unknown = data;
   if (typeof data === "string") {
@@ -30,7 +34,6 @@ export function parsePlayerMessage(data: unknown): PlayerEvent | null {
   if (!message || typeof message !== "object") return null;
   const { event, info } = message as { event?: unknown; info?: unknown };
   if (event === "onReady") return { kind: "ready" };
-  if (event === "onStateChange" && info === 0) return { kind: "ended" };
   if (event === "onError" && typeof info === "number" && Number.isInteger(info)) return { kind: "error", code: info };
   return null;
 }

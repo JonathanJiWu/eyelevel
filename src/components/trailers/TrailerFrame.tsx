@@ -18,10 +18,9 @@ export interface TrailerFrameProps {
   videoKey: string;
   /** The player's error code (see ADVANCE_ERRORS). */
   onError: (code: number) => void;
-  onEnded?: () => void;
 }
 
-export function TrailerFrame({ videoKey, onError, onEnded }: TrailerFrameProps) {
+export function TrailerFrame({ videoKey, onError }: TrailerFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const handshake = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   useEffect(() => {
@@ -32,11 +31,10 @@ export function TrailerFrame({ videoKey, onError, onEnded }: TrailerFrameProps) 
       clearInterval(handshake.current);
       const message = parsePlayerMessage(event.data);
       if (message?.kind === "error") onError(message.code);
-      else if (message?.kind === "ended") onEnded?.();
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [onError, onEnded]);
+  }, [onError]);
   useEffect(() => () => clearInterval(handshake.current), []);
 
   // The player posts its events once it hears someone is listening.

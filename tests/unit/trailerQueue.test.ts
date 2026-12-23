@@ -32,7 +32,6 @@ describe("nextTrailer", () => {
 describe("parsePlayerMessage", () => {
   it("reads YouTube's player events", () => {
     expect(parsePlayerMessage('{"event":"onError","info":150}')).toEqual({ kind: "error", code: 150 });
-    expect(parsePlayerMessage('{"event":"onStateChange","info":0}')).toEqual({ kind: "ended" });
     expect(parsePlayerMessage('{"event":"onReady"}')).toEqual({ kind: "ready" });
     expect(parsePlayerMessage({ event: "onError", info: 101 })).toEqual({ kind: "error", code: 101 });
   });
@@ -44,6 +43,8 @@ describe("parsePlayerMessage", () => {
       undefined,
       42,
       "[]",
+      // The player never posts onStateChange after only the handshake (it does only for an addEventListener command), so an ended video isn't read.
+      '{"event":"onStateChange","info":0}',
       '{"event":"onStateChange","info":1}',
       '{"event":"onError","info":"150"}',
       '{"event":"infoDelivery","info":{}}',

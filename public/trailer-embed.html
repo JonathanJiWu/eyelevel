@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.youtube-nocookie.com; script-src 'sha256-q2tBxiH4FbMzDhIQD7IgrIOgUyfHxL3lex5t54lFjO4='; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https://www.youtube-nocookie.com; script-src 'sha256-3aMYsMFBCrMCc4xDuMWIDfAM5RkIl0uasmmQ2ES+PAo='; style-src 'unsafe-inline'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Trailer</title>
 <style>
@@ -32,7 +32,6 @@
     }
     if (!message || typeof message !== "object") return null;
     if (message.event === "onReady") return { kind: "ready" };
-    if (message.event === "onStateChange" && message.info === 0) return { kind: "ended" };
     if (message.event === "onError" && typeof message.info === "number" && Math.floor(message.info) === message.info) return { kind: "error", code: message.info };
     return null;
   }

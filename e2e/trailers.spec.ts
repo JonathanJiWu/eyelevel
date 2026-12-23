@@ -230,7 +230,8 @@ test.describe("Trailers", () => {
     await expect(frame).toHaveAttribute("src", embedSrc("abcdefghijk", origin(page)));
     await expectHandshake(page, "abcdefghijk");
 
-    // The app reads {kind, code}; only the player's own messages count.
+    // The app reads {kind, code}; only the player's own messages count, and only the ones it reads (the player posts
+    // no onStateChange after only the handshake, so an ended video isn't one of them).
     await page.evaluate((data) => {
       const source = document.querySelector("iframe")!.contentWindow;
       window.dispatchEvent(new MessageEvent("message", { data, origin: "https://example.com", source }));
@@ -238,7 +239,7 @@ test.describe("Trailers", () => {
       window.dispatchEvent(new MessageEvent("message", { data, origin: "https://www.youtube-nocookie.com", source }));
       window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ event: "onStateChange", info: 0 }), origin: "https://www.youtube-nocookie.com", source }));
     }, CANT_EMBED);
-    expect(await page.evaluate(() => (window as unknown as { relayed: string[] }).relayed)).toEqual(['{"kind":"error","code":150}', '{"kind":"ended"}']);
+    expect(await page.evaluate(() => (window as unknown as { relayed: string[] }).relayed)).toEqual(['{"kind":"error","code":150}']);
 
     await page.goto(`/trailer-embed.html?v=${encodeURIComponent("<script>")}`);
     await expect(frame).toHaveCount(0);

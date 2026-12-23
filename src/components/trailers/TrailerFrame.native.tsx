@@ -2,7 +2,7 @@
  * The trailer player in the app: a web view of the site's embed page
  * (public/trailer-embed.html). YouTube refuses to play without a referring
  * page, so the player can't be inline HTML. The page relays the player's
- * events as JSON, already read: {"kind":"error","code":150}, {"kind":"ended"}.
+ * events as JSON, already read: {"kind":"ready"}, {"kind":"error","code":150}.
  */
 import React, { useEffect } from "react";
 import { StyleSheet } from "react-native";
@@ -16,7 +16,7 @@ import type { TrailerFrameProps } from "./TrailerFrame";
  */
 const NO_PAGE = 153;
 
-export function TrailerFrame({ videoKey, onError, onEnded }: TrailerFrameProps) {
+export function TrailerFrame({ videoKey, onError }: TrailerFrameProps) {
   const uri = siteUrl(`/trailer-embed.html?v=${encodeURIComponent(videoKey)}`);
   // Without the site's address (no origin configured) it's a bare path, which a web view can't load.
   const loadable = /^https?:\/\//.test(uri);
@@ -35,7 +35,6 @@ export function TrailerFrame({ videoKey, onError, onEnded }: TrailerFrameProps) 
     if (!message || typeof message !== "object") return;
     const { kind, code } = message as { kind?: unknown; code?: unknown };
     if (kind === "error" && typeof code === "number") onError(code);
-    else if (kind === "ended") onEnded?.();
   };
   return (
     <WebView
