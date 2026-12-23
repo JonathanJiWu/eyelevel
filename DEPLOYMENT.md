@@ -77,6 +77,16 @@ Swipe together needs them as well, for the `swipes` rounds. Until they're publis
 
 Send a list needs them too, for `sends`, their `pickers` and `removed` people, the `collection` marker on lists and `users/{uid}/dismissed`; the indexes are a collection-group index on `pickers` (`sendOwner` + `done`, for the sender's finished picks) and field exemptions on `pickers.uid` and `pickers.expiresAt` (a person's own picks, for account deletion, and the nightly clean-up). The website deploys when this merges, before the rules are published, and publishing waits for your approval of the *Publish Firestore rules* run ([1.2](#12-publish-firestore-security-rules-and-indexes)). Until then, *Send* says "Sending lists is coming soon" instead of failing, and nothing else changes. Expired picks and closed sends are deleted by the nightly job too (see [1.6](#16-delete-closed-rounds-every-night)).
 
+**Publish Send a list's indexes first, and let them build, before the rules.** The run publishes both at once, and while the `pickers` indexes build, their queries fail: a sender's app that's open stops listening for finished picks until eyelevel is opened again, so their collections wait, and an account deleted meanwhile leaves its picks in others' sends until they expire (30 or 90 days). So before approving the run that brings Send a list, publish the indexes on their own, from a machine logged in to Firebase ([Publishing by hand](#publishing-by-hand)):
+
+```bash
+npx firebase-tools@15.37.0 deploy --only firestore:indexes --project eyelevel-2025
+```
+
+Then wait until the Firebase console (*Firestore Database* → *Indexes*, both the *Composite* and the *Single field* tabs) shows the `pickers` index and exemptions as *Enabled*, and only then approve the run. Publishing the indexes again with it changes nothing.
+
+**Known issue: Android 1.2.2 after the publish.** The 1.2.2 app knows nothing of collections: it shows them as plain lists, which count toward its 50-list limit, and deleting one there writes no `dismissed` note, so a sender's copy deleted in 1.2.2 can come back (made again by 1.2.3 or the website from the finished pick, which lasts 90 days). Updating to 1.2.3 is the fix; there's no code change for it.
+
 The app checks whether the published rules include the diary. If they don't yet, it keeps everything else working and says the diary, friends' activity and importing aren't available yet.
 
 Finding friends you know (Friends → *Find friends you know*) needs the rules too: the `findBy` lookup entries and the *Let friends find me* setting. Until they're published, the Friends tab doesn't ask whether people want to be found and says looking up friends isn't available yet (invite links still work); the profile switch says the same. Signing up works either way; a choice made on the sign-up page just isn't saved, so people are asked on the Friends tab later.

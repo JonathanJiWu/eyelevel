@@ -127,8 +127,8 @@ export default function PrivacyScreen() {
           itself isn’t shared. People who already started keep access until they finish, up to 30 days, unless you remove them.
         </Item>
         <Item>
-          When someone goes through it, you see their name and which films they kept, and they see yours. Each of you keeps your own collection in
-          your own lists. It starts private, and you decide who sees it.
+          When someone goes through it, you see their name and which films they kept and skipped, and they see yours. Each of you keeps your own
+          collection in your own lists. It starts private, and you decide who sees it.
         </Item>
         <Item>
           A finished pick is kept for 90 days, so your copy of the collection can reach you. Then it’s deleted. Unfinished picks are deleted 30 days
@@ -136,9 +136,9 @@ export default function PrivacyScreen() {
         </Item>
         <Item>
           When you remove someone from a link you sent, eyelevel keeps a note of their account, without their name, so they can’t rejoin it. It’s
-          deleted with the send, which the nightly clean-up does once the link has closed and every pick in it has expired: up to 90 days after it
-          closes, if someone finished just before. When you delete a collection made from a sent list, eyelevel keeps a note that you did, so it
-          isn’t made again. It’s deleted with your account.
+          deleted with the send, which the nightly clean-up does once the link has closed and every pick in it has expired: up to about four months
+          after it closes, if someone started just before it closed (they have 30 days to finish, and a finished pick is kept 90 days). When you
+          delete a collection made from a sent list, eyelevel keeps a note that you did, so it isn’t made again. It’s deleted with your account.
         </Item>
         <Item>
           Going through a link needs an eyelevel account. Links shared in chat apps show a generic eyelevel card, not your list’s details.
