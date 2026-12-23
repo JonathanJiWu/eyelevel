@@ -5,6 +5,8 @@ import { StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { HalfStarRating } from "@/src/components/diary/Stars";
 import { ListEditorSheet } from "@/src/components/movies/ListEditorSheet";
+import { SendSheet } from "@/src/components/send/SendSheet";
+import { SentSection } from "@/src/components/send/SentSection";
 import { JustWatchCredit } from "@/src/components/movies/WhereToWatch";
 import { Poster } from "@/src/components/movies/Poster";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
@@ -74,6 +76,7 @@ function ListContent() {
   const [show, setShow] = useState<Show>("all");
   const [onlyMine, setOnlyMine] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [sending, setSending] = useState(false);
   const [busyMovie, setBusyMovie] = useState<number | null>(null);
   const list = library.lists.find((l) => l.id === id);
   const streaming = useStreaming();
@@ -161,6 +164,7 @@ function ListContent() {
           <AppText variant="display" style={{ flex: 1 }} testID="list-title">
             {list.name}
           </AppText>
+          <Button title="Send" icon="send" variant="outline" size="sm" onPress={() => setSending(true)} disabled={entries.length === 0} testID="send-list" />
           <IconButton icon="edit" label="Edit list" onPress={() => setEditing(true)} testID="edit-list" />
           <IconButton icon="delete-outline" label="Delete list" color={colors.danger} onPress={deleteList} testID="delete-list" />
         </View>
@@ -278,7 +282,11 @@ function ListContent() {
 
       {entries.length && Object.keys(watch.availability).length ? <JustWatchCredit /> : null}
 
+      <SentSection listId={list.id} />
+
       <Button title="Back to my lists" variant="ghost" icon="arrow-back" onPress={() => router.dismissTo("/lists")} style={{ alignSelf: "flex-start" }} />
+
+      <SendSheet visible={sending} list={list} entries={entries} onClose={() => setSending(false)} />
 
       <ListEditorSheet
         visible={editing}

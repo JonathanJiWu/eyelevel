@@ -75,6 +75,7 @@ function ThemedStack() {
           <Stack.Screen name="compare" options={{ title: "Watch together" }} />
           <Stack.Screen name="swipe/index" options={{ title: "Swipe together" }} />
           <Stack.Screen name="swipe/[code]" options={{ title: "Swipe together" }} />
+          <Stack.Screen name="pick/[code]" options={{ title: "Sent list" }} />
           <Stack.Screen name="editors-choice/index" options={{ title: "Editor’s Choice" }} />
           <Stack.Screen name="editors-choice/[slug]" options={{ title: "Editor’s Choice" }} />
           <Stack.Screen name="editor/index" options={{ title: "Editor’s desk" }} />

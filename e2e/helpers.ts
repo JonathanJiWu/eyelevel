@@ -226,6 +226,16 @@ export async function addToLists(page: Page, movieId: number, listNames: string[
   await expect(picker).toBeHidden();
 }
 
+/** Creates a list from the lists page and lands on it. */
+export async function createList(page: Page, name: string, visibility: "friends" | "private") {
+  await page.goto("/lists");
+  await page.getByTestId("create-list").click();
+  await page.getByTestId("list-name-input").fill(name);
+  await page.getByTestId(`visibility-${visibility}`).click();
+  await page.getByTestId("list-editor-submit").click();
+  await expect(page.getByTestId("list-title")).toHaveText(name);
+}
+
 export type Provider = "google" | "github" | "facebook";
 
 /**

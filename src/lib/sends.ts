@@ -6,6 +6,7 @@
 import { DEFAULT_GENRES } from "@/src/context/ReferenceDataContext";
 import { LIMITS, type LibraryEntry, type MovieSnapshot, type Send, type SendPick } from "@/src/data/types";
 import { siteUrl } from "./api";
+import { siteOrigin } from "./invite";
 import type { RoundFilm } from "./swipe";
 import { cutText } from "./validation";
 
@@ -124,3 +125,12 @@ export function toRoundFilm(film: MovieSnapshot, genreName: (id: number) => stri
 
 /** The link to a send. */
 export const pickUrl = (code: string) => siteUrl(`/pick/${code}`);
+
+/**
+ * The link to share: pickUrl with the site's address in front where it has
+ * none (on the web it's relative to the page, which isn't a link to send).
+ */
+export function pickLink(code: string): string {
+  const url = pickUrl(code);
+  return url.startsWith("/") ? `${(siteOrigin() ?? "https://eyelevel-pi.vercel.app").replace(/\/+$/, "")}${url}` : url;
+}

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addToLists, expect, newUserPage, test, toast, type TestUser, visible } from "./helpers";
+import { addToLists, createList, expect, newUserPage, test, toast, type TestUser, visible } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -12,15 +12,6 @@ async function findPerson(page: Page, user: TestUser) {
   const row = page.getByTestId("people-results").getByTestId(`user-row-${user.username}`);
   await expect(row).toBeVisible();
   return row;
-}
-
-async function createList(page: Page, name: string, visibility: "friends" | "private") {
-  await page.goto("/lists");
-  await page.getByTestId("create-list").click();
-  await page.getByTestId("list-name-input").fill(name);
-  await page.getByTestId(`visibility-${visibility}`).click();
-  await page.getByTestId("list-editor-submit").click();
-  await expect(page.getByTestId("list-title")).toHaveText(name);
 }
 
 test("friends: requests, shared lists, privacy boundaries and watchlist comparison", async ({ browser }) => {

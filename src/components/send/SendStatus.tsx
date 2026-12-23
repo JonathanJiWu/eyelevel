@@ -1,0 +1,122 @@
+/**
+ * A send as its sender sees it: who has started and finished going through
+ * it and how many films each kept, Remove for anyone, Stop sharing, and the
+ * link's share panel while it's open to new people.
+ */
+import React, { useEffect, useState } from "react";
+import { View } from "react-native";
+import { ShareLinkPanel } from "@/src/components/share/ShareLinkPanel";
+import { AppText } from "@/src/components/ui/AppText";
+import { Button } from "@/src/components/ui/Button";
+import { Card } from "@/src/components/ui/Layout";
+import { Notice } from "@/src/components/ui/States";
+import { useFeedback } from "@/src/context/FeedbackContext";
+import { useNow } from "@/src/hooks/useNow";
+import { removePick, stopSend, subscribeSendPicks } from "@/src/data/sends";
+import type { Send, SendPick } from "@/src/data/types";
+import { friendlyError } from "@/src/lib/errors";
+import { getFirebase, withFirebase } from "@/src/lib/firebase";
+import { pickLink, sendState } from "@/src/lib/sends";
+import { spacing } from "@/src/theme/colors";
+
+/** The people going through a send, live (null until they've loaded, or when they can't be read). */
+export function useSendPicks(send: Send): SendPick[] | null {
+  const [picks, setPicks] = useState<SendPick[] | null>(null);
+  useEffect(
+    () =>
+      withFirebase(
+        ({ db }) => subscribeSendPicks(db, send.code, send.createdBy, setPicks, () => setPicks(null)),
+        () => setPicks(null),
+      ),
+    [send.code, send.createdBy],
+  );
+  return picks;
+}
+
+/** "3 started · 1 finished". */
+export const peopleCounts = (picks: SendPick[] | null, send: Send) =>
+  `${picks ? picks.length : send.pickerCount} started · ${picks ? picks.filter((p) => p.done).length : 0} finished`;
+
+export const keptText = (kept: number) => (kept === 0 ? "kept nothing" : `kept ${kept} film${kept === 1 ? "" : "s"}`);
+
+/** Stops sharing, saying so on failure (the send's own live listener shows the result). */
+export function useStopSharing(send: Send) {
+  const { toast } = useFeedback();
+  const [stopping, setStopping] = useState(false);
+  const stop = async () => {
+    setStopping(true);
+    try {
+      await stopSend(getFirebase().db, send.code);
+    } catch (e) {
+      toast(friendlyError(e, "We couldn't stop sharing."), { type: "error" });
+    } finally {
+      setStopping(false);
+    }
+  };
+  return { stop, stopping };
+}
+
+export function SendStatus({ send }: { send: Send }) {
+  const { toast, confirm } = useFeedback();
+  const picks = useSendPicks(send);
+  const now = useNow();
+  const { stop, stopping } = useStopSharing(send);
+  const state = sendState(send, new Date(now));
+  const url = pickLink(send.code);
+
+  const remove = async (pick: SendPick) => {
+    const ok = await confirm({
+      title: `Remove ${pick.name}?`,
+      message: "Their picks are deleted and they can't start or carry on with this link again.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await removePick(getFirebase().db, send.code, send.createdBy, pick.uid);
+      toast(`${pick.name} is removed`);
+    } catch (e) {
+      toast(friendlyError(e, "We couldn't remove them."), { type: "error" });
+    }
+  };
+
+  return (
+    <View style={{ gap: spacing.lg }} testID="send-status">
+      <View style={{ gap: 4 }}>
+        <AppText variant="display">{send.title}</AppText>
+        <AppText variant="muted" testID="send-counts">
+          {peopleCounts(picks, send)}
+        </AppText>
+        {send.note ? <AppText>“{send.note}”</AppText> : null}
+      </View>
+
+      {picks && picks.length === 0 ? <AppText variant="muted">Nobody has started yet.</AppText> : null}
+      {picks?.map((pick) => (
+        <Card key={pick.uid} testID={`send-person-${pick.uid}`}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <AppText variant="heading">{pick.name}</AppText>
+              <AppText variant="caption">
+                {pick.done ? "Finished" : "Still going"} · {keptText(pick.kept.length)}
+              </AppText>
+            </View>
+            <Button title="Remove" variant="outline" size="sm" onPress={() => remove(pick)} testID={`send-remove-${pick.uid}`} />
+          </View>
+        </Card>
+      ))}
+
+      {state === "open" ? (
+        <>
+          <Card>
+            <ShareLinkPanel url={url} message={`${send.senderName} sent you “${send.title}” on eyelevel: pick the films you want to watch. ${url}`} title="A list from eyelevel" />
+          </Card>
+          <Button title="Stop sharing" variant="outline" onPress={stop} loading={stopping} testID="send-stop" style={{ alignSelf: "flex-start" }} />
+        </>
+      ) : (
+        <Notice tone="info">
+          {state === "stopped" ? "Sharing is stopped. People who already started can still finish." : state === "full" ? "50 people have started, so the link is closed to new people." : "This link has expired for new people."}
+        </Notice>
+      )}
+    </View>
+  );
+}

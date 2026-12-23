@@ -36,6 +36,11 @@ export const SWIPE_METADATA = pageMetadata(
   "Swipe through the same ten films on your phone, and see the ones you all want to watch. No account or app needed.",
 );
 
+const PICK_TITLE = "Pick films together on eyelevel";
+
+/** A sent list's link (/pick/<code>): one page for every send, never naming the list or who sent it. */
+export const PICK_METADATA = pageMetadata(PICK_TITLE, "Someone sent you a list of films on eyelevel. Keep the ones you'd watch and skip the rest.");
+
 /**
  * The title in a page's HTML, by its path. The browser tab keeps the title of
  * the page that was loaded while the app moves between pages without loading
@@ -43,5 +48,6 @@ export const SWIPE_METADATA = pageMetadata(
  * its own title needs its path here too.
  */
 export function pageTitle(pathname: string): string {
-  return /^\/swipe(\/|$)/.test(pathname) ? SWIPE_TITLE : SITE_NAME;
+  if (/^\/swipe(\/|$)/.test(pathname)) return SWIPE_TITLE;
+  return /^\/pick(\/|$)/.test(pathname) ? PICK_TITLE : SITE_NAME;
 }
