@@ -207,6 +207,11 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
 
+    // The name at index i of a list of names, if the list goes that far.
+    function nameAt(names, i) {
+      return names.size() <= i || str(names[i], 1, 60);
+    }
+
     // A collection: a list made from going through a sent list, in the
     // sender's lists and the picker's. Who it's with (names), where it came
     // from (the send's title and its sender's name), and the pick it was made
@@ -216,6 +221,9 @@ service cloud.firestore {
       return c is map
         && c.keys().hasOnly(['with', 'fromTitle', 'fromName', 'source'])
         && c.with is list && c.with.size() >= 1 && c.with.size() <= 10
+        // Each name, one by one (rules can't loop).
+        && nameAt(c.with, 0) && nameAt(c.with, 1) && nameAt(c.with, 2) && nameAt(c.with, 3) && nameAt(c.with, 4)
+        && nameAt(c.with, 5) && nameAt(c.with, 6) && nameAt(c.with, 7) && nameAt(c.with, 8) && nameAt(c.with, 9)
         && str(c.fromTitle, 1, 60)
         && str(c.fromName, 1, 60)
         && str(c.source, 1, 80);
@@ -233,7 +241,8 @@ service cloud.firestore {
         && d.genreIds is list && d.genreIds.size() <= 20
         && d.voteAverage is number
         && optStr(d.originalLanguage, 10)
-        && d.listIds is list && d.listIds.size() <= 50
+        // In up to 50 lists and 100 collections.
+        && d.listIds is list && d.listIds.size() <= 150
         && d.watched is bool
         && optTimestamp(d.watchedAt)
         && validRating(d.rating)
@@ -816,15 +825,16 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------- send a list
-    // A list sent by link (sends/{code}, a code like a round's): a snapshot of
-    // its name, the sender's name, a note and up to 200 films. It's open to
-    // new people for 30 days, until the sender stops sharing (stoppedAt) or 50
-    // people have started (pickerCount). Each person going through it writes
-    // only their own picks (sends/{code}/pickers/{uid}): the films they kept
-    // and skipped. They have 30 days from starting to finish, stopped or not,
-    // unless the sender removes them; a finished pick is kept 90 days, for the
-    // sender's copy of the collection. Each one's expiresAt is when it can be
-    // deleted.
+    // A list sent by link (sends/{code}): a snapshot of its name, the sender's
+    // name, a note and up to 200 films. Its code uses a round's letters, but
+    // ten of them, so a link that stays open for a month can't be guessed.
+    // It's open to new people for 30 days, until the sender stops sharing
+    // (stoppedAt) or 50 people have started (pickerCount). Each person going
+    // through it writes only their own picks (sends/{code}/pickers/{uid}): the
+    // films they kept and skipped. They have 30 days from starting to finish,
+    // stopped or not, unless the sender removes them; a finished pick is kept
+    // 90 days, for the sender's copy of the collection. Each one's expiresAt
+    // is when it can be deleted.
     function sendPath(code) {
       return /databases/$(database)/documents/sends/$(code);
     }
@@ -837,6 +847,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/sends/$(code)/removed/$(personId);
     }
 
+    function isSendCode(code) {
+      return code is string && code.matches('^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{10}$');
+    }
+
     // `days` days after this request, give or take an hour for the phone's
     // clock.
     function daysFromNow(t, days) {
@@ -846,7 +860,8 @@ service cloud.firestore {
     }
 
     // Its films (a list's MovieSnapshot maps) are only counted: checking each
-    // of 200 would run past the rules' 1,000-expression limit.
+    // of 200 would run past the rules' 1,000-expression limit. Its film ids,
+    // as a round's: the first a whole number, and none twice.
     function validSend(d) {
       return d.keys().hasOnly(['createdBy', 'senderName', 'title', 'note', 'films', 'filmIds', 'filmCount', 'from',
                                 'createdAt', 'expiresAt', 'stoppedAt', 'pickerCount'])
@@ -857,6 +872,7 @@ service cloud.firestore {
         && str(d.note, 0, 140)
         && d.films is list && d.films.size() >= 1 && d.films.size() <= 200
         && d.filmIds is list && d.filmIds.size() == d.films.size()
+        && d.filmIds[0] is int && d.filmIds.toSet().size() == d.filmIds.size()
         && d.filmCount == d.films.size()
         && d.from is map && d.from.keys().hasOnly(['kind', 'listId'])
         && d.from.kind in ['list', 'collection'] && str(d.from.listId, 1, 64)
@@ -947,14 +963,18 @@ service cloud.firestore {
                     && (sendOpen(resource.data) || exists(pickPath(code, uid()))))));
       // Sends can't be found without their code, except by their sender.
       allow list: if signedIn() && resource.data.createdBy == uid();
-      allow create: if signedIn() && roundCode(code) && validSend(request.resource.data);
+      allow create: if signedIn() && isSendCode(code) && validSend(request.resource.data);
       allow update: if signedIn() && validSendUpdate(code, resource.data, request.resource.data);
       // With the sender's account. (Stop sharing only sets stoppedAt.)
       allow delete: if signedIn() && resource.data.createdBy == uid();
 
+      // The sender reads and deletes picks by their sendOwner, fixed when they
+      // started, not by who holds the code now: a send deleted and made again
+      // under the same code doesn't hand the old picks to its new sender. The
+      // sender's queries ask for sendOwner == them.
       match /pickers/{pickerId} {
-        allow get: if signedIn() && (pickerId == uid() || get(sendPath(code)).data.createdBy == uid());
-        allow list: if signedIn() && get(sendPath(code)).data.createdBy == uid();
+        allow get: if signedIn() && (pickerId == uid() || resource.data.sendOwner == uid());
+        allow list: if signedIn() && resource.data.sendOwner == uid();
         allow create: if signedIn() && pickerId == uid()
           && validPick(request.resource.data, get(sendPath(code)).data, code, pickerId)
           && startsPick(code, request.resource.data, get(sendPath(code)).data, getAfter(sendPath(code)).data);
@@ -967,17 +987,18 @@ service cloud.firestore {
           && validPick(request.resource.data, get(sendPath(code)).data, code, pickerId)
           && continuesPick(request.resource.data, resource.data);
         // Their own, or the sender's Remove.
-        allow delete: if signedIn() && (pickerId == uid() || get(sendPath(code)).data.createdBy == uid());
+        allow delete: if signedIn() && (pickerId == uid() || resource.data.sendOwner == uid());
       }
 
       // The people the sender removed, who can't read the send, start again
       // or carry on. Kept off the send, which anyone with the link can read:
-      // only the sender sees who. Remove is one batch: this, and deleting
-      // their picks.
+      // only the sender sees who, by sendOwner, like picks. Remove is one
+      // batch: this, and deleting their picks.
       match /removed/{personId} {
-        allow get, list, delete: if signedIn() && get(sendPath(code)).data.createdBy == uid();
+        allow get, list, delete: if signedIn() && resource.data.sendOwner == uid();
         allow create: if signedIn() && get(sendPath(code)).data.createdBy == uid()
-          && request.resource.data.keys().hasOnly(['removedAt'])
+          && request.resource.data.keys().hasOnly(['sendOwner', 'removedAt'])
+          && request.resource.data.sendOwner == uid()
           && request.resource.data.removedAt == request.time;
         allow update: if false;
       }

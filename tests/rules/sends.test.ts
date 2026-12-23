@@ -59,7 +59,7 @@ async function asAdmin<T>(fn: (db: Firestore) => Promise<T>): Promise<T> {
 const adminGet = (path: string) => asAdmin(async (db) => (await getDoc(doc(db, path))).data());
 const adminUpdate = (path: string, data: DocumentData) => asAdmin((db) => updateDoc(doc(db, path), data));
 
-const CODE = "K7P4QX";
+const CODE = "K7P4QXMN23";
 const SEND = `sends/${CODE}`;
 const pickerPath = (uid: string) => `${SEND}/pickers/${uid}`;
 const removedPath = (uid: string) => `${SEND}/removed/${uid}`;
@@ -142,13 +142,21 @@ const finish = (db: Firestore, uid: string, kept: number[], skipped: number[], e
     ...extra,
   });
 
+/** A removed doc, as the sender writes it. */
+const removal = (owner = "alex") => ({ sendOwner: owner, removedAt: serverTimestamp() });
+
 /** Remove: the sender marks the person removed and deletes their picks, in one batch. */
 function remove(db: Firestore, uid: string) {
   const batch = writeBatch(db);
-  batch.set(doc(db, removedPath(uid)), { removedAt: serverTimestamp() });
+  batch.set(doc(db, removedPath(uid)), removal());
   batch.delete(doc(db, pickerPath(uid)));
   return batch.commit();
 }
+
+/** A send's picks, or the people its sender removed, as a query. */
+const pickersOf = (db: Firestore, ...filters: QueryConstraint[]) => getDocs(query(collection(db, `${SEND}/pickers`), ...filters));
+const removedOf = (db: Firestore, ...filters: QueryConstraint[]) => getDocs(query(collection(db, `${SEND}/removed`), ...filters));
+const ownedBy = (uid: string) => where("sendOwner", "==", uid);
 
 const stopSharing = (db: Firestore) => updateDoc(doc(db, SEND), { stoppedAt: serverTimestamp() });
 
@@ -168,7 +176,6 @@ describe("a send", () => {
     await assertFails(setDoc(at(CODE), send({ note: "n".repeat(141) })));
     await assertFails(setDoc(at(CODE), send({ expiresAt: fromNow(31) })));
     // The rest of its shape.
-    await assertFails(setDoc(at("K0P4QX"), send())); // 0 never appears in codes
     await assertFails(setDoc(at(CODE), send({ films: [] })));
     await assertFails(setDoc(at(CODE), send({ filmIds: [1, 2, 3] })));
     await assertFails(setDoc(at(CODE), send({ filmCount: 5 })));
@@ -189,6 +196,24 @@ describe("a send", () => {
     await assertSucceeds(setDoc(at(CODE), send()));
     // Taken: sending under it again would be changing it, which is refused.
     await assertFails(setDoc(doc(member("sam"), SEND), send({ createdBy: "sam" })));
+  });
+
+  it("filmIds that don't start with a whole number, or that repeat a film, are refused (probe A5)", async () => {
+    const at = doc(member("alex"), SEND);
+    await assertFails(setDoc(at, send({ filmIds: ["x", { a: 1 }, null, "x"] })));
+    await assertFails(setDoc(at, send({ filmIds: ["1", 2, 3, 4] })));
+    await assertFails(setDoc(at, send({ filmIds: [1.5, 2, 3, 4] })));
+    await assertFails(setDoc(at, send({ filmIds: [1, 2, 2, 4] })));
+    await assertSucceeds(setDoc(at, send()));
+  });
+
+  it("a send's code is 10 characters of the round alphabet; a round's 6-character code is refused", async () => {
+    const at = (code: string) => doc(member("alex"), `sends/${code}`);
+    // A round's length, one short, one over, a 0, an O, and lower case.
+    for (const code of ["K7P4QX", "K7P4QXMN2", "K7P4QXMN234", "K0P4QXMN23", "K7P4QXMN2O", "k7p4qxmn23"]) {
+      await assertFails(setDoc(at(code), send()));
+    }
+    await assertSucceeds(setDoc(at("K7P4QXMN23"), send()));
   });
 
   // Rules stop after 1,000 expressions per request: the most a send and a
@@ -284,6 +309,23 @@ describe("a send", () => {
     expect(after).not.toHaveProperty("removed");
   });
 
+  it("stopping or starting can't change anything else on the send in the same write (I1)", async () => {
+    await sendIt();
+    const sam = member("sam");
+    // Starting, with a send update that also takes the send over.
+    const hijack = writeBatch(sam);
+    hijack.set(doc(sam, pickerPath("sam")), pick("sam"));
+    hijack.update(doc(sam, SEND), { pickerCount: increment(1), createdBy: "sam", title: "Hijacked" });
+    await assertFails(hijack.commit());
+    // Stopping, while also renaming it, rewriting its films, or taking it over.
+    const alex = member("alex");
+    await assertFails(updateDoc(doc(alex, SEND), { stoppedAt: serverTimestamp(), title: "Renamed" }));
+    await assertFails(updateDoc(doc(alex, SEND), { stoppedAt: serverTimestamp(), films: FILMS.slice(0, 1), filmIds: [1], filmCount: 1 }));
+    await assertFails(updateDoc(doc(alex, SEND), { stoppedAt: serverTimestamp(), createdBy: "sam", pickerCount: 5 }));
+    expect(await adminGet(SEND)).toMatchObject({ createdBy: "alex", title: "Watchlist", stoppedAt: null, pickerCount: 0, filmCount: 4 });
+    expect(await adminGet(pickerPath("sam"))).toBeUndefined();
+  });
+
   it("only the sender can delete it, as deleting their account does", async () => {
     await sendIt();
     await assertFails(deleteDoc(doc(member("sam"), SEND)));
@@ -307,7 +349,7 @@ describe("picks", () => {
     // Only my own picks, for this send, as they are when starting.
     await assertFails(start(sam, "jo"));
     await assertFails(start(sam, "sam", { uid: "jo" }));
-    await assertFails(start(sam, "sam", { sendCode: "MN23XY" }));
+    await assertFails(start(sam, "sam", { sendCode: "MN23XYPQ45" }));
     await assertFails(start(sam, "sam", { sendOwner: "sam" }));
     await assertFails(start(sam, "sam", { name: "" }));
     await assertFails(start(sam, "sam", { kept: [99] }));
@@ -317,7 +359,7 @@ describe("picks", () => {
     await assertFails(start(sam, "sam", { expiresAt: fromNow(31) }));
     await assertFails(start(sam, "sam", { extra: true }));
     // No picks for a send that doesn't exist.
-    await assertFails(setDoc(doc(sam, "sends/MN23XY/pickers/sam"), pick("sam", { sendCode: "MN23XY" })));
+    await assertFails(setDoc(doc(sam, "sends/MN23XYPQ45/pickers/sam"), pick("sam", { sendCode: "MN23XYPQ45" })));
 
     await assertSucceeds(start(sam, "sam"));
     expect((await adminGet(SEND))!.pickerCount).toBe(1);
@@ -432,14 +474,14 @@ describe("picks", () => {
     await assertFails(remove(member("jo"), "sam"));
     await assertSucceeds(remove(member("alex"), "sam"));
     expect(await adminGet(pickerPath("sam"))).toBeUndefined();
-    expect(await adminGet(removedPath("sam"))).toEqual({ removedAt: expect.any(Timestamp) });
+    expect(await adminGet(removedPath("sam"))).toEqual({ sendOwner: "alex", removedAt: expect.any(Timestamp) });
     expect(await adminGet(SEND)).not.toHaveProperty("removed");
     // Sam can't start again while the link is open; Kim, new, can.
     await assertFails(start(sam, "sam"));
     await assertSucceeds(start(member("kim"), "kim"));
     // Nor carry on: Jo, marked removed alone, picks still there, can't
     // change them.
-    await assertSucceeds(setDoc(doc(member("alex"), removedPath("jo")), { removedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(member("alex"), removedPath("jo")), removal()));
     await assertFails(decide(member("jo"), "jo", [1], []));
     await assertFails(finish(member("jo"), "jo", [1], []));
     // Once the link is closed, Sam can't read it either.
@@ -452,21 +494,25 @@ describe("picks", () => {
     await start(member("jo"), "jo");
     await remove(member("alex"), "sam");
     const alex = member("alex");
-    const removed = (db: Firestore) => getDocs(collection(db, `${SEND}/removed`));
-    const all = await assertSucceeds(removed(alex));
+    const all = await assertSucceeds(removedOf(alex, ownedBy("alex")));
     expect(all.docs.map((d) => d.id)).toEqual(["sam"]);
     await assertSucceeds(getDoc(doc(alex, removedPath("sam"))));
+    // Even the sender only asks for their own.
+    await assertFails(removedOf(alex));
     // Sam (removed), Jo (another picker), anyone else: not even to take Sam
-    // back, or to remove someone.
+    // back, or to remove someone in the sender's name.
     for (const db of [member("sam"), member("jo"), member("kim"), guest("gus"), nobody()]) {
       await assertFails(getDoc(doc(db, removedPath("sam"))));
-      await assertFails(removed(db));
+      await assertFails(removedOf(db));
+      await assertFails(removedOf(db, ownedBy("alex")));
       await assertFails(deleteDoc(doc(db, removedPath("sam"))));
-      await assertFails(setDoc(doc(db, removedPath("jo")), { removedAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(db, removedPath("jo")), removal()));
     }
-    // Only when, stamped now, and never changed.
-    await assertFails(setDoc(doc(alex, removedPath("kim")), { removedAt: past() }));
-    await assertFails(setDoc(doc(alex, removedPath("kim")), { removedAt: serverTimestamp(), name: "Kim" }));
+    // The sender, stamped now, and never changed.
+    await assertFails(setDoc(doc(alex, removedPath("kim")), removal("jo")));
+    await assertFails(setDoc(doc(alex, removedPath("kim")), { removedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(alex, removedPath("kim")), { sendOwner: "alex", removedAt: past() }));
+    await assertFails(setDoc(doc(alex, removedPath("kim")), { ...removal(), name: "Kim" }));
     await assertFails(setDoc(doc(alex, removedPath("kim")), {}));
     await assertFails(updateDoc(doc(alex, removedPath("sam")), { removedAt: serverTimestamp() }));
     // The sender can delete one (their account's deletion does).
@@ -481,7 +527,7 @@ describe("picks", () => {
     await assertSucceeds(readSend(member("sam")));
     // Sam removed as the app does it; Jo marked removed with their picks left.
     await assertSucceeds(remove(alex, "sam"));
-    await assertSucceeds(setDoc(doc(alex, removedPath("jo")), { removedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(alex, removedPath("jo")), removal()));
     // Open: not Sam or Jo; the sender, another picker, a newcomer, a guest
     // and a signed-out visitor can.
     await assertFails(readSend(member("sam")));
@@ -500,13 +546,15 @@ describe("picks", () => {
   it("the sender can list and delete the send's pickers; a picker can get and delete only their own", async () => {
     await start(member("sam"), "sam");
     await start(member("jo"), "jo");
-    const pickers = (db: Firestore) => getDocs(collection(db, `${SEND}/pickers`));
-    const all = await assertSucceeds(pickers(member("alex")));
+    const all = await assertSucceeds(pickersOf(member("alex"), ownedBy("alex")));
     expect(all.docs.map((d) => d.id).sort()).toEqual(["jo", "sam"]);
     await assertSucceeds(getDoc(doc(member("alex"), pickerPath("sam"))));
-    await assertFails(pickers(member("sam")));
-    await assertFails(pickers(member("kim")));
-    await assertFails(pickers(nobody()));
+    // Even the sender only asks for their own.
+    await assertFails(pickersOf(member("alex")));
+    await assertFails(pickersOf(member("sam")));
+    await assertFails(pickersOf(member("sam"), ownedBy("alex")));
+    await assertFails(pickersOf(member("kim")));
+    await assertFails(pickersOf(nobody()));
     await assertSucceeds(getDoc(doc(member("sam"), pickerPath("sam"))));
     await assertFails(getDoc(doc(member("sam"), pickerPath("jo"))));
     await assertFails(getDoc(doc(member("kim"), pickerPath("sam"))));
@@ -520,13 +568,44 @@ describe("picks", () => {
     expect((await asAdmin(async (db) => getDocs(collection(db, `${SEND}/pickers`)))).size).toBe(0);
   });
 
+  it("a reused code's new owner can't read the old picks or removed docs (probe A3)", async () => {
+    const alex = member("alex");
+    const sam = member("sam");
+    await start(sam, "sam");
+    await decide(sam, "sam", [1, 2], []);
+    // Jo was removed (her removed doc is written with rules off).
+    await asAdmin((db) => setDoc(doc(db, removedPath("jo")), { sendOwner: "alex", removedAt: Timestamp.now() }));
+    // Alex deletes the send, leaving its picks and removed list behind, and
+    // Bob sends a list under the same code.
+    await assertSucceeds(deleteDoc(doc(alex, SEND)));
+    const bob = member("bob");
+    await assertSucceeds(setDoc(doc(bob, SEND), send({ createdBy: "bob", senderName: "Bob" })));
+    // Bob can't read or delete what was Alex's.
+    await assertFails(pickersOf(bob));
+    await assertFails(pickersOf(bob, ownedBy("alex")));
+    await assertFails(getDoc(doc(bob, pickerPath("sam"))));
+    await assertFails(deleteDoc(doc(bob, pickerPath("sam"))));
+    await assertFails(removedOf(bob));
+    await assertFails(removedOf(bob, ownedBy("alex")));
+    await assertFails(getDoc(doc(bob, removedPath("jo"))));
+    await assertFails(deleteDoc(doc(bob, removedPath("jo"))));
+    // Asking for his own finds none of them.
+    expect((await assertSucceeds(pickersOf(bob, ownedBy("bob")))).size).toBe(0);
+    expect((await assertSucceeds(removedOf(bob, ownedBy("bob")))).size).toBe(0);
+    // Alex still can, to delete them (as deleting an account does).
+    expect((await assertSucceeds(pickersOf(alex, ownedBy("alex")))).docs.map((d) => d.id)).toEqual(["sam"]);
+    expect((await assertSucceeds(removedOf(alex, ownedBy("alex")))).docs.map((d) => d.id)).toEqual(["jo"]);
+    await assertSucceeds(deleteDoc(doc(alex, pickerPath("sam"))));
+    await assertSucceeds(deleteDoc(doc(alex, removedPath("jo"))));
+  });
+
   it("collection-group: the sender can query pickers where sendOwner == me and done == true; I can query pickers where uid == me; other queries are refused", async () => {
     // Sam has finished Alex's send and started Kim's; Jo is part-way through Alex's.
     await asAdmin(async (db) => {
-      await setDoc(doc(db, "sends/MN23XY"), send({ createdBy: "kim", senderName: "Kim" }));
+      await setDoc(doc(db, "sends/MN23XYPQ45"), send({ createdBy: "kim", senderName: "Kim" }));
       await setDoc(doc(db, pickerPath("sam")), pick("sam", { kept: [1], skipped: [2, 3, 4], done: true, finishedAt: Timestamp.now(), updatedAt: Timestamp.now() }));
       await setDoc(doc(db, pickerPath("jo")), pick("jo", { kept: [2], updatedAt: Timestamp.now() }));
-      await setDoc(doc(db, "sends/MN23XY/pickers/sam"), pick("sam", { sendCode: "MN23XY", sendOwner: "kim", updatedAt: Timestamp.now() }));
+      await setDoc(doc(db, "sends/MN23XYPQ45/pickers/sam"), pick("sam", { sendCode: "MN23XYPQ45", sendOwner: "kim", updatedAt: Timestamp.now() }));
     });
     const pickers = (db: Firestore, ...filters: QueryConstraint[]) => getDocs(query(collectionGroup(db, "pickers"), ...filters));
     const paths = (snap: { docs: { ref: { path: string } }[] }) => snap.docs.map((d) => d.ref.path).sort();
@@ -534,7 +613,7 @@ describe("picks", () => {
     const finished = await assertSucceeds(pickers(member("alex"), where("sendOwner", "==", "alex"), where("done", "==", true)));
     expect(paths(finished)).toEqual([pickerPath("sam")]);
     const mine = await assertSucceeds(pickers(member("sam"), where("uid", "==", "sam")));
-    expect(paths(mine)).toEqual(["sends/MN23XY/pickers/sam", pickerPath("sam")].sort());
+    expect(paths(mine)).toEqual(["sends/MN23XYPQ45/pickers/sam", pickerPath("sam")].sort());
 
     await assertFails(pickers(member("alex")));
     await assertFails(pickers(member("alex"), where("sendOwner", "==", "alex")));

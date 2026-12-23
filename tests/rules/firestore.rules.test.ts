@@ -809,6 +809,18 @@ describe("watchlists", () => {
     await assertFails(setDoc(other("list3"), listData({ collection: without(marker, "source") })));
     await assertFails(setDoc(other("list3"), listData({ collection: true })));
   });
+
+  test("a collection's `with` holds only names of 1–60 characters, all ten checked (probe A6)", async () => {
+    const at = (id: string) => doc(userDb("alice"), `users/alice/watchlists/${id}`);
+    const withNames = (names: unknown[]) => listData({ collection: { with: names, fromTitle: "Watchlist", fromName: "Alex", source: "K7P4QXMN23_sam" } });
+    await assertFails(setDoc(at("list2"), withNames([{ a: "x".repeat(5000) }, 5, null])));
+    const ten = Array.from({ length: 10 }, (_, i) => `Person ${i} `.padEnd(60, "x"));
+    await assertFails(setDoc(at("list2"), withNames([""])));
+    await assertFails(setDoc(at("list2"), withNames(["n".repeat(61)])));
+    await assertFails(setDoc(at("list2"), withNames(["Sam", null])));
+    await assertFails(setDoc(at("list2"), withNames([...ten.slice(0, 9), 7])));
+    await assertSucceeds(setDoc(at("list2"), withNames(ten)));
+  });
 });
 
 describe("library entries", () => {
@@ -846,7 +858,6 @@ describe("library entries", () => {
     ["a rating between half stars", () => entryData(603, { rating: 3.3 })],
     ["a non-bool liked", () => entryData(603, { liked: "yes" })],
     ["a string rating", () => entryData(603, { rating: "4" })],
-    ["51 listIds", () => entryData(603, { listIds: Array.from({ length: 51 }, (_, i) => `list${i}`) })],
     ["listIds as a string", () => entryData(603, { listIds: "list1" })],
     ["an extra key", () => entryData(603, { notes: "secret" })],
     ["a client-side updatedAt", () => entryData(603, { updatedAt: Timestamp.now() })],
@@ -858,6 +869,14 @@ describe("library entries", () => {
     ["a null addedAt", () => entryData(603, { addedAt: null })],
   ])("rejects an entry with %s", async (_label, data) => {
     await assertFails(setDoc(ref(), data()));
+  });
+
+  // In every one of 50 lists and 100 collections.
+  test("a library entry in 150 lists is accepted; 151 is refused", async () => {
+    const lists = (count: number) => Array.from({ length: count }, (_, i) => `list${i}`);
+    await assertFails(setDoc(ref(), entryData(603, { listIds: lists(151) })));
+    await assertSucceeds(setDoc(ref(), entryData(603, { listIds: lists(150) })));
+    await assertFails(setDoc(ref(), entryData(603, { listIds: lists(151) })));
   });
 
   test("movieId must be a positive integer, even when it matches the doc id", async () => {
