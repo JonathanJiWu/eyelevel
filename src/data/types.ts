@@ -107,8 +107,56 @@ export interface Watchlist {
   name: string;
   description: string;
   visibility: Visibility;
+  /** Set on a collection: a list made from going through a sent list. Null on a plain list. */
+  collection: CollectionInfo | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
+}
+
+/**
+ * What makes a list a collection: who it's with (names), where it came from
+ * (the send's title and its sender's name), and the pick it was made from
+ * (`<code>_<picker uid>`), so it's never made twice.
+ */
+export interface CollectionInfo {
+  with: string[];
+  fromTitle: string;
+  fromName: string;
+  source: string;
+}
+
+/** A list or collection sent by link: sends/{code}. Its films are a snapshot. */
+export interface Send {
+  code: string;
+  createdBy: string;
+  senderName: string;
+  title: string;
+  note: string;
+  films: MovieSnapshot[];
+  filmIds: number[];
+  filmCount: number;
+  from: { kind: "list" | "collection"; listId: string };
+  /** Null for a moment after it's written, until the server stamps it. */
+  createdAt: Timestamp | null;
+  expiresAt: Timestamp;
+  /** Set when the sender stops sharing: closed to new people only. */
+  stoppedAt: Timestamp | null;
+  pickerCount: number;
+}
+
+/** One person's decisions on a send: sends/{code}/pickers/{uid}. */
+export interface SendPick {
+  uid: string;
+  sendCode: string;
+  sendOwner: string;
+  name: string;
+  kept: number[];
+  skipped: number[];
+  done: boolean;
+  startedAt: Timestamp | null;
+  finishedAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+  expiresAt: Timestamp | null;
 }
 
 /** The subset of movie data stored with a user's library entries. */
@@ -459,8 +507,14 @@ export const LIMITS = {
   bio: 160,
   listName: 60,
   listDescription: 280,
+  /** Plain lists only: collections have their own limit. */
   listsPerUser: 50,
-  listIdsPerMovie: 50,
+  collectionsPerUser: 100,
+  /** In up to 50 lists and 100 collections. */
+  listIdsPerMovie: 150,
+  filmsPerSend: 200,
+  pickersPerSend: 50,
+  sendNote: 140,
   favoriteGenres: 10,
   streamingServices: 20,
   sharedMovies: 4000,

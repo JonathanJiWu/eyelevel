@@ -207,13 +207,13 @@ export function planImport(
         (list.kind === "watchlist" ? state.lists.find((l) => l.name.trim().toLowerCase() === "watchlist") : undefined);
       if (own) {
         target = { id: own.id, name: own.name, kind: list.kind, created: false, added: 0 };
-      } else if (state.lists.length + newLists.length >= LIMITS.listsPerUser) {
+      } else if (state.lists.filter((l) => !l.collection).length + newLists.length >= LIMITS.listsPerUser) {
         listsLeftOut.push(list.name);
         continue;
       } else {
         const name = list.kind === "watchlist" && !taken.has("watchlist") ? "Watchlist" : uniqueListName(list.name, taken, sourceName(source));
         taken.add(name.toLowerCase());
-        newLists.push({ id, name, description: list.description, visibility: options.visibility, createdAt: stamp, updatedAt: stamp });
+        newLists.push({ id, name, description: list.description, visibility: options.visibility, collection: null, createdAt: stamp, updatedAt: stamp });
         target = { id, name, kind: list.kind, created: true, added: 0 };
       }
       lists.push(target);

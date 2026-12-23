@@ -3,7 +3,7 @@ import { moviesApi } from "@/src/lib/api";
 import type { Country, Genre, Language } from "@/src/types/movies";
 
 // Mirrors the server fallback so filters render instantly and offline.
-const DEFAULT_GENRES: Genre[] = [
+export const DEFAULT_GENRES: Genre[] = [
   { id: 28, name: "Action" },
   { id: 12, name: "Adventure" },
   { id: 16, name: "Animation" },

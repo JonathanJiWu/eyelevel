@@ -15,6 +15,7 @@ import { refs } from "./refs";
 import {
   LIMITS,
   type ActivityType,
+  type CollectionInfo,
   type LibraryEntry,
   type MovieSnapshot,
   type PrivacySettings,
@@ -156,14 +157,14 @@ export async function createList(
   addMovie?: { movie: MovieSnapshot; listIds: string[] },
 ): Promise<string> {
   await assertAllowed([input.name, input.description], "talk");
-  if (state.lists.length >= LIMITS.listsPerUser) throw new LibraryError(`You can have up to ${LIMITS.listsPerUser} lists.`);
+  if (state.lists.filter((l) => !l.collection).length >= LIMITS.listsPerUser) throw new LibraryError(`You can have up to ${LIMITS.listsPerUser} lists.`);
   const clean = cleanListInput(input);
   if (state.lists.some((l) => l.name.toLowerCase() === clean.name.toLowerCase())) {
     throw new LibraryError("You already have a list with that name.");
   }
   const ref = doc(refs.watchlists(db, uid));
   const now = Timestamp.now();
-  const list: Watchlist = { id: ref.id, ...clean, createdAt: now, updatedAt: now };
+  const list: Watchlist = { id: ref.id, ...clean, collection: null, createdAt: now, updatedAt: now };
   const lists = [...state.lists, list];
   let library = state.library;
   const batch = writeBatch(db);
@@ -190,6 +191,44 @@ export async function createList(
     for (const id of removed) logActivity(batch, db, uid, "removed", { movieId: movie.movieId, title: movie.title, listId: id, listName: name(id) });
   }
   writeSharedIndex(batch, db, uid, { ...state, lists: finalLists, library });
+  await batch.commit();
+  return ref.id;
+}
+
+export interface CollectionInput {
+  name: string;
+  info: CollectionInfo;
+  films: MovieSnapshot[];
+}
+
+/**
+ * Makes a collection: a private list with a `collection` marker, holding
+ * `films`, in one batch with the films' library entries (made from the
+ * snapshots for films not yet in the library). A film already in the most
+ * lists a film can be in is left out. Returns null, writing nothing, if a
+ * list was already made from `info.source`.
+ */
+export async function createCollection(db: Firestore, uid: string, state: LibraryState, input: CollectionInput): Promise<string | null> {
+  if (state.lists.some((l) => l.collection?.source === input.info.source)) return null;
+  if (state.lists.filter((l) => l.collection).length >= LIMITS.collectionsPerUser) {
+    throw new LibraryError(`You can have up to ${LIMITS.collectionsPerUser} collections.`);
+  }
+  const name = sanitizeText(input.name, LIMITS.listName);
+  if (!name) throw new LibraryError("Give your collection a name.");
+  const ref = doc(refs.watchlists(db, uid));
+  const now = Timestamp.now();
+  const batch = writeBatch(db);
+  batch.set(ref, { name, description: "", visibility: "private", collection: input.info, createdAt: now, updatedAt: now });
+  logActivity(batch, db, uid, "list_created", { listId: ref.id, listName: name });
+  const seen = new Set<number>();
+  for (const movie of input.films) {
+    if (seen.has(movie.movieId)) continue;
+    seen.add(movie.movieId);
+    const current = state.library.find((e) => e.movieId === movie.movieId) ?? newEntry(movie);
+    if (current.listIds.length >= LIMITS.listIdsPerMovie) continue;
+    batch.set(refs.libraryEntry(db, uid, movie.movieId), entryData({ ...current, listIds: [...current.listIds, ref.id] }));
+  }
+  // Private, so nothing in the friends-visible index changes.
   await batch.commit();
   return ref.id;
 }

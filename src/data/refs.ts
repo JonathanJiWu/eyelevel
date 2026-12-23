@@ -17,6 +17,7 @@ import {
   type DiaryComment,
   type DiaryEntry,
   type EditorialList,
+  type CollectionInfo,
   type FriendRequest,
   type Friendship,
   type LibraryEntry,
@@ -142,9 +143,17 @@ export function toWatchlist(snap: DocumentSnapshot<DocumentData>): Watchlist | n
     name: str(d.name, "Untitled list"),
     description: str(d.description),
     visibility: d.visibility === "friends" ? "friends" : "private",
+    collection: toCollectionInfo(d.collection),
     createdAt: ts(d.createdAt),
     updatedAt: ts(d.updatedAt),
   };
+}
+
+function toCollectionInfo(value: unknown): CollectionInfo | null {
+  if (!value || typeof value !== "object") return null;
+  const c = value as Record<string, unknown>;
+  if (typeof c.source !== "string" || !c.source) return null;
+  return { with: strList(c.with), fromTitle: str(c.fromTitle), fromName: str(c.fromName), source: c.source };
 }
 
 export function toLibraryEntry(snap: DocumentSnapshot<DocumentData>): LibraryEntry | null {

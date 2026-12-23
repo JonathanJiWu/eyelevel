@@ -9,6 +9,7 @@ import { deleteLog as deleteLogOp, logFilm as logFilmOp, updateLog as updateLogO
 import { writeFeed } from "@/src/data/feed";
 import { fetchImportedLogIds, planImport, saveImport, type ImportOptions, type ImportPlan, type Matches } from "@/src/data/imports";
 import {
+  createCollection as createCollectionOp,
   createList as createListOp,
   deleteList as deleteListOp,
   LibraryError,
@@ -18,6 +19,7 @@ import {
   setWatched as setWatchedOp,
   syncSharedIndex,
   updateList as updateListOp,
+  type CollectionInput,
   type LibraryState,
   type ListInput,
 } from "@/src/data/library";
@@ -63,13 +65,19 @@ export interface ListSummary extends Watchlist {
 interface LibraryValue {
   ready: boolean;
   error: string | null;
+  /** Your lists and your collections, oldest first. */
   lists: ListSummary[];
+  /** The lists that are collections (made from sent lists). */
+  collections: ListSummary[];
   library: LibraryEntry[];
   entryFor: (movieId: number) => LibraryEntry | undefined;
   isSaved: (movieId: number) => boolean;
+  /** Where a quick save goes: your oldest plain list (never a collection). */
   defaultList: ListSummary | null;
   /** Create a list; optionally add `movie` to it atomically (keeping `keepListIds`). */
   createList: (input: ListInput, addMovie?: { movie: MovieSnapshot; keepListIds: string[] }) => Promise<string>;
+  /** Makes a collection (private); null when one was already made from the same source. */
+  createCollection: (input: CollectionInput) => Promise<string | null>;
   updateList: (listId: string, input: ListInput) => Promise<void>;
   deleteList: (listId: string) => Promise<void>;
   setMovieLists: (movie: MovieSnapshot, listIds: string[]) => Promise<void>;
@@ -119,6 +127,7 @@ function newListFor(id: string, input: ListInput): Watchlist {
     name: sanitizeText(input.name, LIMITS.listName),
     description: "",
     visibility: input.visibility === "friends" ? "friends" : "private",
+    collection: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -322,7 +331,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   });
   const byMovie = useMemo(() => new Map(library.map((e) => [e.movieId, e])), [library]);
   const listIds = useMemo(() => new Set(lists.map((l) => l.id)), [lists]);
-  const defaultList = summaries[0] ?? null;
+  const collections = useMemo(() => summaries.filter((l) => l.collection), [summaries]);
+  const defaultList = useMemo(() => summaries.find((l) => !l.collection) ?? null, [summaries]);
 
   const waiters = useRef<(() => void)[]>([]);
   useEffect(() => {
@@ -359,6 +369,10 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       return listId;
     },
     [requireUid, pushFeed],
+  );
+  const createCollection = useCallback(
+    async (input: CollectionInput) => createCollectionOp(getFirebase().db, await requireUid(), stateRef.current, input),
+    [requireUid],
   );
   const updateList = useCallback(
     async (listId: string, input: ListInput) => {
@@ -472,12 +486,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const { db } = getFirebase();
       const before = stateRef.current;
       const existing = listIdsOf(before, movie.movieId);
-      const target = summariesRef.current[0] ?? null;
+      const target = summariesRef.current.find((l) => !l.collection) ?? null;
       if (!target) {
         // No lists yet: create "Watchlist" and add the movie in one batch.
         const newId = await createListOp(db, id, before, { name: "Watchlist", visibility: "friends" }, { movie, listIds: existing });
         const now = Timestamp.now();
-        const created: ListSummary = { id: newId, name: "Watchlist", description: "", visibility: "friends", createdAt: now, updatedAt: now, count: 1, posters: [movie.posterPath] };
+        const created: ListSummary = { id: newId, name: "Watchlist", description: "", visibility: "friends", collection: null, createdAt: now, updatedAt: now, count: 1, posters: [movie.posterPath] };
         const lists = [...before.lists, created];
         pushFeed(listFeedChange(movie, existing, [...existing, newId], lists), { lists });
         return created;
@@ -508,11 +522,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       ready,
       error,
       lists: summaries,
+      collections,
       library,
       entryFor: (movieId) => byMovie.get(movieId),
       isSaved: (movieId) => (byMovie.get(movieId)?.listIds ?? []).some((id) => listIds.has(id)),
       defaultList,
       createList,
+      createCollection,
       updateList,
       deleteList,
       setMovieLists,
@@ -533,11 +549,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       ready,
       error,
       summaries,
+      collections,
       library,
       byMovie,
       listIds,
       defaultList,
       createList,
+      createCollection,
       updateList,
       deleteList,
       setMovieLists,

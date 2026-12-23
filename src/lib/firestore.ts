@@ -18,6 +18,7 @@ export const doc = lazyFunction("firestore", "doc");
 export const getCountFromServer = lazyFunction("firestore", "getCountFromServer");
 export const getDoc = lazyFunction("firestore", "getDoc");
 export const getDocs = lazyFunction("firestore", "getDocs");
+export const increment = lazyFunction("firestore", "increment");
 export const limit = lazyFunction("firestore", "limit");
 export const onSnapshot = lazyFunction("firestore", "onSnapshot");
 export const orderBy = lazyFunction("firestore", "orderBy");

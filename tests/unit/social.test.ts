@@ -9,6 +9,7 @@ const list = (id: string, visibility: Watchlist["visibility"], name = id): Watch
   name,
   description: "",
   visibility,
+  collection: null,
   createdAt: ts(1),
   updatedAt: ts(1000),
 });

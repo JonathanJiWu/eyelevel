@@ -236,7 +236,7 @@ const FILMS: Record<string, MatchedFilm> = {
   dune: film(438631, "Dune", 2021),
 };
 const matchesFor = (refs: ReturnType<typeof filmsToMatch>): Matches => Object.fromEntries(refs.map((f) => [f.key, FILMS[f.title.toLowerCase()] ?? null]));
-const list = (id: string, name: string): Watchlist => ({ id, name, description: "", visibility: "friends", createdAt: ts(1), updatedAt: ts(1) });
+const list = (id: string, name: string): Watchlist => ({ id, name, description: "", visibility: "friends", collection: null, createdAt: ts(1), updatedAt: ts(1) });
 const entry = (f: MatchedFilm, extra: Partial<LibraryEntry> = {}): LibraryEntry => ({
   movieId: f.id,
   title: f.title,

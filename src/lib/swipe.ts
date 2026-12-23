@@ -63,6 +63,15 @@ export function newRoundCode(random: () => number = randomUnit): string {
   return code;
 }
 
+/** A send's code: longer than a round's, as it can be found only by its code and lives for weeks. */
+export const SEND_CODE_LENGTH = 10;
+
+export function newSendCode(random: () => number = randomUnit): string {
+  let code = "";
+  for (let i = 0; i < SEND_CODE_LENGTH; i++) code += CODE_ALPHABET[Math.floor(random() * CODE_ALPHABET.length)];
+  return code;
+}
+
 export function isRoundCode(value: unknown): value is string {
   return typeof value === "string" && CODE_RE.test(value);
 }

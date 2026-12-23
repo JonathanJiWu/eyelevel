@@ -1,0 +1,126 @@
+/**
+ * Send a list: someone sends a list or collection by link, and whoever opens
+ * it goes through its films, keeping or skipping each. Pure logic: the
+ * Firestore reads and writes are in src/data/sends.ts.
+ */
+import { DEFAULT_GENRES } from "@/src/context/ReferenceDataContext";
+import { LIMITS, type LibraryEntry, type MovieSnapshot, type Send, type SendPick } from "@/src/data/types";
+import { siteUrl } from "./api";
+import type { RoundFilm } from "./swipe";
+import { cutText } from "./validation";
+
+/** A send is open to new people this long. */
+export const SEND_OPEN_DAYS = 30;
+/** Someone has this long from starting to finish. */
+export const PICK_DAYS = 30;
+/** A finished pick is kept this long after it's finished. */
+export const KEEP_FINISHED_DAYS = 90;
+
+const millis = (t: { toMillis(): number } | null | undefined) => (t ? t.toMillis() : 0);
+
+/**
+ * The films a list sends: the newest 200 by when they were added (films with
+ * no date last), as snapshots only (no list ids or anything else from the
+ * library). `total` is how many the list has.
+ */
+export function sendFilms(entries: readonly LibraryEntry[]): { films: MovieSnapshot[]; total: number } {
+  const films = [...entries]
+    .sort((a, b) => millis(b.addedAt) - millis(a.addedAt))
+    .slice(0, LIMITS.filmsPerSend)
+    .map((e) => ({
+      movieId: e.movieId,
+      title: e.title,
+      posterPath: e.posterPath,
+      releaseDate: e.releaseDate,
+      year: e.year,
+      genreIds: e.genreIds,
+      voteAverage: e.voteAverage,
+      originalLanguage: e.originalLanguage,
+    }));
+  return { films, total: entries.length };
+}
+
+/** What the Send sheet says about a list too long to send whole. */
+export function sendSizeNote(total: number): string | null {
+  return total > LIMITS.filmsPerSend ? `This sends the newest ${LIMITS.filmsPerSend} of its ${total} films.` : null;
+}
+
+/** Whether new people can start it: stopped by its sender, past its 30 days, full, or open. */
+export function sendState(send: Send, now: Date): "open" | "stopped" | "expired" | "full" {
+  if (send.stoppedAt) return "stopped";
+  if (now.getTime() >= send.expiresAt.toMillis()) return "expired";
+  if (send.pickerCount >= LIMITS.pickersPerSend) return "full";
+  return "open";
+}
+
+/**
+ * A collection's name: "<sender> & <picker>", with " 2", " 3"… when the sender
+ * has one by that name already (case aside). At most 60 characters: long names
+ * are shortened to fit, the number included.
+ */
+export function collectionName(senderName: string, pickerName: string, taken: readonly string[]): string {
+  const max = LIMITS.listName;
+  const used = new Set(taken.map((t) => t.toLowerCase()));
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? "" : ` ${n}`;
+    const room = max - suffix.length - 3;
+    let a = senderName.trim();
+    let b = pickerName.trim();
+    if (a.length + b.length > room) {
+      const half = Math.floor(room / 2);
+      if (a.length <= half) b = cutText(b, room - a.length);
+      else if (b.length <= room - half) a = cutText(a, room - b.length);
+      else {
+        a = cutText(a, half);
+        b = cutText(b, room - half);
+      }
+    }
+    const name = `${a.trim()} & ${b.trim()}${suffix}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
+
+/** What a collection is made from, so making it twice is a no-op. */
+export const collectionSource = (code: string, pickerUid: string) => `${code}_${pickerUid}`;
+
+/**
+ * How far someone is through a send: films decided (kept or skipped), and the
+ * first film they haven't decided (past the end when they have). Opening the
+ * link again, or on another device, carries on from there.
+ */
+export function pickProgress(send: Send, pick: SendPick | null): { decided: number; total: number; nextIndex: number } {
+  const decided = new Set([...(pick?.kept ?? []), ...(pick?.skipped ?? [])]);
+  const index = send.filmIds.findIndex((id) => !decided.has(id));
+  return {
+    decided: send.filmIds.filter((id) => decided.has(id)).length,
+    total: send.filmIds.length,
+    nextIndex: index === -1 ? send.filmIds.length : index,
+  };
+}
+
+const DEFAULT_GENRE_NAMES = new Map(DEFAULT_GENRES.map((g) => [g.id, g.name]));
+
+/**
+ * A send's film as a swipe card shows it. Genre names come from the app's
+ * TMDB genre list (the reference data Discover's cards use); pass its
+ * `genreName` to use the list fetched from the server. A snapshot has no
+ * runtime or overview.
+ */
+export function toRoundFilm(film: MovieSnapshot, genreName: (id: number) => string | undefined = (id) => DEFAULT_GENRE_NAMES.get(id)): RoundFilm {
+  return {
+    id: film.movieId,
+    title: film.title,
+    posterPath: film.posterPath,
+    year: film.year,
+    runtime: null,
+    voteAverage: film.voteAverage || null,
+    genres: film.genreIds
+      .map(genreName)
+      .filter((name): name is string => !!name)
+      .slice(0, 3),
+    overview: "",
+  };
+}
+
+/** The link to a send. */
+export const pickUrl = (code: string) => siteUrl(`/pick/${code}`);

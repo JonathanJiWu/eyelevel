@@ -203,6 +203,7 @@ export async function setupAccount(db: Firestore, input: SetupInput): Promise<Pr
       name: "Watchlist",
       description: legacyCount > 0 ? "Imported from your previous watchlist." : "",
       visibility,
+      collection: null,
       createdAt: now,
       updatedAt: now,
     };

@@ -37,6 +37,7 @@ import { fetchImportedLogIds, importedListId, planImport, saveImport, type Impor
 import { acceptFriendRequest, cancelFriendRequest, declineFriendRequest, FriendError, removeFriend, sendFriendRequest } from "@/src/data/friends";
 import {
   clearActivity,
+  createCollection,
   createList,
   deleteList,
   LibraryError,
@@ -70,10 +71,26 @@ import {
   type ActivityType,
   type MovieSnapshot,
   type Profile,
+  type Send,
+  type SendPick,
   type Report,
   type SharedIndex,
   type SharedMovie,
 } from "@/src/data/types";
+import {
+  createSend,
+  finishPick,
+  removePick,
+  savePick,
+  SendsOffError,
+  startPick,
+  stopSend,
+  subscribeFinishedPicksForMe,
+  subscribeMySends,
+  subscribePick,
+  subscribeSend,
+  subscribeSendPicks,
+} from "@/src/data/sends";
 import { joinRound } from "@/src/data/swipes";
 import { errorCode, friendlyError } from "@/src/lib/errors";
 import { watchedEvent } from "@/src/lib/feed";
@@ -1621,5 +1638,186 @@ describe("the word filter", () => {
     const db = dbFor("rude");
     const profile = await setupAccountWithGeneratedUsername(db, { uid: "rude", email: "rude@example.com", displayName: "you n1gger", existing: null, hasLists: false });
     expect(profile.displayName).toBe("Film fan");
+  });
+});
+
+describe("sends", () => {
+  const films = [matrix, alien, heat];
+  const input = { senderName: "Alex", title: "Date night", note: "No horror", films, from: { kind: "list" as const, listId: "l1" } };
+  const DAY = 24 * 3600 * 1000;
+  const CODE = "K7P4QXMN23";
+
+  /** The next value from `onSnapshot`-style subscribers that matches. */
+  function waitFor<T>(subscribe: (cb: (value: T) => void, onError: (e: unknown) => void) => () => void, ok: (value: T) => boolean): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      let stop = () => {};
+      let done = false;
+      const finish = (fn: () => void) => {
+        done = true;
+        stop();
+        fn();
+      };
+      stop = subscribe(
+        (value) => {
+          if (!done && ok(value)) finish(() => resolve(value));
+        },
+        (e) => finish(() => reject(e)),
+      );
+      if (done) stop();
+    });
+  }
+
+  test("createSend writes a valid send and retries a taken code", async () => {
+    const alex = await signUp("alex");
+    await adminSet(`sends/AAAAAAAAAA`, { createdBy: "someone", stoppedAt: Timestamp.now(), expiresAt: Timestamp.now() });
+    const codes = ["AAAAAAAAAA", CODE];
+    const code = await createSend(alex.db, "alex", input, () => codes.shift()!);
+    expect(code).toBe(CODE);
+    expect((await adminGet("sends/AAAAAAAAAA"))!.createdBy).toBe("someone");
+
+    const stored = (await adminGet(`sends/${CODE}`))!;
+    expect(Object.keys(stored).sort()).toEqual(
+      ["createdAt", "createdBy", "expiresAt", "filmCount", "filmIds", "films", "from", "note", "pickerCount", "senderName", "stoppedAt", "title"].sort(),
+    );
+    expect(stored).toMatchObject({ createdBy: "alex", senderName: "Alex", title: "Date night", note: "No horror", filmIds: [603, 348, 949], filmCount: 3, pickerCount: 0, stoppedAt: null });
+    expect(stored.films).toEqual(films);
+    const days = (stored.expiresAt.toMillis() - stored.createdAt.toMillis()) / DAY;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+
+    // Duplicate films are sent once; a slur in the note is refused.
+    const twice = await createSend(alex.db, "alex", { ...input, films: [matrix, matrix, alien] }, () => "BBBBBBBBBB");
+    expect((await adminGet(`sends/${twice}`))!.filmIds).toEqual([603, 348]);
+    await expect(createSend(alex.db, "alex", { ...input, note: "n1gger" }, () => "CCCCCCCCCC")).rejects.toMatchObject({ name: "ModerationError" });
+    expect(await adminGet("sends/CCCCCCCCCC")).toBeUndefined();
+  });
+
+  test("a permission-denied write becomes SendsOffError", async () => {
+    // A guest (anonymous) can't send: the rules refuse, as old rules would.
+    const guestDb = testEnv.authenticatedContext("guest", { firebase: { sign_in_provider: "anonymous" } }).firestore() as unknown as Firestore;
+    await expect(createSend(guestDb, "guest", input, () => CODE)).rejects.toBeInstanceOf(SendsOffError);
+    await expect(stopSend(guestDb, CODE)).rejects.toBeInstanceOf(SendsOffError);
+    await expect(savePick(guestDb, CODE, "guest", [1], [])).rejects.toBeInstanceOf(SendsOffError);
+  });
+
+  test("startPick then finishPick marks done with a 90-day expiresAt", async () => {
+    const alex = await signUp("alex");
+    const sam = await signUp("sam");
+    const code = await createSend(alex.db, "alex", input, () => CODE);
+    const send = (await new Promise<Send | null>((resolve, reject) => {
+      const stop = subscribeSend(sam.db, code, (s) => {
+        stop();
+        resolve(s);
+      }, reject);
+    }))!;
+    expect(send.filmIds).toEqual([603, 348, 949]);
+
+    await startPick(sam.db, send, "sam", "Sam");
+    expect((await adminGet(`sends/${CODE}`))!.pickerCount).toBe(1);
+    const started = (await adminGet(`sends/${CODE}/pickers/sam`))!;
+    expect(started).toMatchObject({ uid: "sam", sendCode: CODE, sendOwner: "alex", name: "Sam", kept: [], skipped: [], done: false, finishedAt: null });
+    expect((started.expiresAt.toMillis() - Date.now()) / DAY).toBeGreaterThan(29.9);
+
+    await savePick(sam.db, CODE, "sam", [603, 603], [348]);
+    expect(await adminGet(`sends/${CODE}/pickers/sam`)).toMatchObject({ kept: [603], skipped: [348], done: false });
+
+    await finishPick(sam.db, CODE, "sam", [603, 949], [348, 348]);
+    const done = (await adminGet(`sends/${CODE}/pickers/sam`))!;
+    expect(done).toMatchObject({ kept: [603, 949], skipped: [348], done: true });
+    expect(done.finishedAt).toBeInstanceOf(Timestamp);
+    expect((done.expiresAt.toMillis() - done.finishedAt.toMillis()) / DAY).toBeGreaterThan(89.9);
+    expect((done.expiresAt.toMillis() - done.finishedAt.toMillis()) / DAY).toBeLessThan(90.1);
+
+    // The sender can't pick their own send.
+    await expect(startPick(alex.db, send, "alex", "Alex")).rejects.toBeInstanceOf(SendsOffError);
+  });
+
+  test("the sender sees picks and finished picks, stops sharing and removes people; a removed person is out", async () => {
+    const alex = await signUp("alex");
+    const sam = await signUp("sam");
+    const kim = await signUp("kim");
+    await createSend(alex.db, "alex", input, () => CODE);
+    const mine = await waitFor<Send[]>((cb, err) => subscribeMySends(alex.db, "alex", cb, err), (sends) => sends.length === 1);
+    expect(mine[0].code).toBe(CODE);
+    await createSend(alex.db, "alex", { ...input, title: "Newer" }, () => "ZZZZZZZZZZ");
+    const both = await waitFor<Send[]>((cb, err) => subscribeMySends(alex.db, "alex", cb, err), (sends) => sends.length === 2);
+    expect(both.map((s) => s.title)).toEqual(["Newer", "Date night"]);
+
+    const send = both[1];
+    await startPick(sam.db, send, "sam", "Sam");
+    await startPick(kim.db, send, "kim", "Kim");
+    await finishPick(sam.db, CODE, "sam", [603], [348, 949]);
+
+    const picks = await waitFor<SendPick[]>((cb, err) => subscribeSendPicks(alex.db, CODE, "alex", cb, err), (p) => p.length === 2);
+    expect(picks.map((p) => p.uid).sort()).toEqual(["kim", "sam"]);
+    const finished = await waitFor<SendPick[]>((cb, err) => subscribeFinishedPicksForMe(alex.db, "alex", cb, err), (p) => p.length === 1);
+    expect(finished[0]).toMatchObject({ uid: "sam", done: true, kept: [603] });
+    const mineAsPicker = await waitFor<SendPick | null>((cb, err) => subscribePick(sam.db, CODE, "sam", cb, err), (p) => p !== null);
+    expect(mineAsPicker!.done).toBe(true);
+
+    await stopSend(alex.db, CODE);
+    expect((await adminGet(`sends/${CODE}`))!.stoppedAt).toBeInstanceOf(Timestamp);
+    // Kim started before it stopped: she can still finish.
+    await finishPick(kim.db, CODE, "kim", [], [603]);
+
+    await removePick(alex.db, CODE, "alex", "kim");
+    expect(await adminGet(`sends/${CODE}/pickers/kim`)).toBeUndefined();
+    expect(await adminGet(`sends/${CODE}/removed/kim`)).toMatchObject({ sendOwner: "alex" });
+    // Removing someone whose pick is already gone still records it.
+    await removePick(alex.db, CODE, "alex", "kim");
+    await removePick(alex.db, CODE, "alex", "nobody");
+    expect(await adminGet(`sends/${CODE}/removed/nobody`)).toMatchObject({ sendOwner: "alex" });
+    // Kim can't carry on after being removed.
+    await expect(savePick(kim.db, CODE, "kim", [], [])).rejects.toBeDefined();
+  });
+
+  test("createCollection writes the list with its marker and the films' membership, returns null for the same source, and refuses the 101st collection while the 50-list limit ignores collections", async () => {
+    const alice = await signUp("alice");
+    // Alice already has Heat in a list of her own, rated.
+    const planId = await withState(alice, (s) => createList(alice.db, "alice", s, { name: "Plans", visibility: "friends" }, { movie: heat, listIds: [] }));
+    await withState(alice, (s) => setRating(alice.db, "alice", s, heat, 4));
+
+    const info = { with: ["Sam"], fromTitle: "Date night", fromName: "Alex", source: "K7P4QXMN23_sam" };
+    const id = (await withState(alice, (s) => createCollection(alice.db, "alice", s, { name: "Alex & Sam", info, films: [matrix, alien, heat, matrix] })))!;
+    expect(id).toEqual(expect.any(String));
+
+    const state = await loadState(alice.db, "alice");
+    const list = state.lists.find((l) => l.id === id)!;
+    expect(list).toMatchObject({ name: "Alex & Sam", visibility: "private", collection: info });
+    for (const m of [matrix, alien, heat]) expect(entryOf(state, m)!.listIds).toContain(id);
+    expect(entryOf(state, heat)).toMatchObject({ listIds: [planId, id], rating: 4 });
+    expect(entryOf(state, matrix)).toMatchObject({ listIds: [id], watched: false });
+    expect(state.library.filter((e) => e.listIds.includes(id))).toHaveLength(3);
+    await expectSharedIndexInSync(alice);
+
+    // The same source again: nothing is written.
+    const before = await adminGet(`users/alice/watchlists/${id}`);
+    expect(await withState(alice, (s) => createCollection(alice.db, "alice", s, { name: "Alex & Sam 2", info, films: [up] }))).toBeNull();
+    expect((await loadState(alice.db, "alice")).lists).toHaveLength(3); // Watchlist, Plans and the collection
+    expect(await adminGet(`users/alice/watchlists/${id}`)).toEqual(before);
+
+    // 99 more collections make 100; the 101st is refused. Plain lists are counted apart.
+    for (let i = 0; i < 99; i++) {
+      await adminSet(`users/alice/watchlists/c${i}`, {
+        name: `Collection ${i}`,
+        description: "",
+        visibility: "private",
+        collection: { with: ["X"], fromTitle: "T", fromName: "N", source: `S_${i}` },
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      });
+    }
+    const full = await loadState(alice.db, "alice");
+    expect(full.lists.filter((l) => l.collection)).toHaveLength(100);
+    await expect(createCollection(alice.db, "alice", full, { name: "One too many", info: { ...info, source: "S_new" }, films: [up] })).rejects.toBeInstanceOf(LibraryError);
+    // 100 collections and 1 plain list: a plain list is still allowed (the 50 limit counts plain lists).
+    await expect(createList(alice.db, "alice", full, { name: "Plain", visibility: "private" })).resolves.toEqual(expect.any(String));
+    // A film already in 150 lists is skipped.
+    const crowded = { ...full, lists: full.lists.slice(0, 1), library: [{ ...entryOf(full, heat)!, listIds: Array.from({ length: LIMITS.listIdsPerMovie }, (_, i) => `x${i}`) }] };
+    const small = { ...crowded, lists: [] as typeof full.lists };
+    const sid = await createCollection(alice.db, "alice", small, { name: "Crowded", info: { ...info, source: "S_crowded" }, films: [heat, up] });
+    expect(sid).toEqual(expect.any(String));
+    expect(await adminGet("users/alice/library/949")).toMatchObject({ listIds: expect.not.arrayContaining([sid]) });
+    expect((await adminGet("users/alice/library/14160"))!.listIds).toEqual([sid]);
   });
 });
