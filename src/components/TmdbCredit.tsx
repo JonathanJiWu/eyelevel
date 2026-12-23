@@ -15,7 +15,7 @@ const LOGO_RATIO = 273.42 / 35.52;
 /** TMDB's required notice, in the words of its API terms. */
 export const TMDB_NOTICE = `This ${Platform.OS === "web" ? "website" : "app"} uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.`;
 
-/** TMDB's logo, linking to TMDB (a new tab on the web). */
+/** TMDB's logo, linking to TMDB (a new tab on the web): a 44 px target round the logo, which keeps its size. */
 export function TmdbLogoLink({ height = 14 }: { height?: number }) {
   const web = Platform.OS === "web";
   return (
@@ -23,10 +23,10 @@ export function TmdbLogoLink({ height = 14 }: { height?: number }) {
       accessibilityRole="link"
       accessibilityLabel="TMDB"
       testID="tmdb-logo"
-      hitSlop={8}
       {...(web ? ({ href: TMDB_URL, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object) : null)}
       onPress={web ? undefined : () => void Linking.openURL(TMDB_URL)}
-      style={{ alignSelf: "flex-start" }}
+      // The box is the touch target (the web ignores hitSlop).
+      style={{ alignSelf: "flex-start", minWidth: 44, minHeight: 44, justifyContent: "center" }}
     >
       <Image source={require("@/assets/images/tmdb.png")} style={{ height, width: height * LOGO_RATIO }} resizeMode="contain" />
     </Pressable>

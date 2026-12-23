@@ -2,9 +2,12 @@ import MaterialIcons from "@/src/components/ui/icons";
 import React, { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
-import { radius } from "@/src/theme/colors";
+import { over } from "@/src/theme/blend";
+import { radius, spacing, type Palette } from "@/src/theme/colors";
 import { AppText } from "./AppText";
 import type { IconName } from "./Button";
+import { useFrozenLook } from "./FrozenLook";
+import { legacyChipLook } from "./legacyLook";
 import { LinkPressable } from "./LinkPressable";
 
 export interface ChipProps {
@@ -22,25 +25,46 @@ export interface ChipProps {
   href?: string;
 }
 
+/**
+ * What a chosen chip or segment is filled with: primarySoft as it shows over a
+ * surface, so its primary text keeps 4.5:1 on the page as well as in a sheet.
+ */
+const chosenFill = (colors: Palette) => over(colors.primarySoft, colors.surface);
+
+/** A chip: 44 high with an edge that can be seen; chosen, it's tinted and in primary. */
+function chipLook(colors: Palette, { selected, excluded }: { selected?: boolean; excluded: boolean }) {
+  const fill = chosenFill(colors);
+  return {
+    style: styles.chip,
+    fg: excluded ? colors.danger : selected ? colors.primary : colors.text,
+    background: (hovered?: boolean) => (excluded ? colors.dangerSoft : selected ? fill : hovered ? colors.surfaceAlt : "transparent"),
+    border: excluded ? colors.danger : selected ? colors.primary : colors.borderStrong,
+    iconSize: 16,
+  };
+}
+
 export function Chip({ label, selected, tone = "default", onPress, onRemove, icon, disabled, testID, accessibilityLabel, href }: ChipProps) {
   const { colors } = useTheme();
+  const frozen = useFrozenLook();
   const excluded = tone === "exclude";
-  const fg = excluded ? colors.danger : selected ? colors.primaryText : colors.text;
+  const look = frozen ? legacyChipLook(colors, { selected, excluded }) : chipLook(colors, { selected, excluded });
+  // A chosen option leads with a check instead of its own icon. (A filter's chip, with its ×, isn't an option to choose.)
+  const leading = excluded ? "remove" : selected && !onRemove && !frozen ? "check" : icon;
   const style = ({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-    styles.chip,
+    look.style,
     {
-      backgroundColor: excluded ? colors.dangerSoft : selected ? colors.primary : hovered ? colors.surfaceAlt : "transparent",
-      borderColor: excluded ? colors.danger : selected ? colors.primary : colors.border,
+      backgroundColor: look.background(hovered),
+      borderColor: look.border,
       opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
     },
   ];
   const content = (
     <>
-      {excluded ? <MaterialIcons name="remove" size={14} color={fg} /> : icon ? <MaterialIcons name={icon} size={14} color={fg} /> : null}
-      <AppText variant="label" color={fg} style={excluded ? styles.struck : undefined}>
+      {leading ? <MaterialIcons name={leading} size={look.iconSize} color={look.fg} /> : null}
+      <AppText variant="label" color={look.fg} style={excluded ? styles.struck : undefined}>
         {label}
       </AppText>
-      {onRemove ? <MaterialIcons name="close" size={14} color={fg} /> : null}
+      {onRemove ? <MaterialIcons name="close" size={look.iconSize} color={look.fg} /> : null}
     </>
   );
   if (href && onPress && !disabled) {
@@ -79,8 +103,10 @@ export interface SegmentedProps<T extends string> {
   scrollable?: boolean;
 }
 
+/** One choice of several, as chips side by side: the chosen one is tinted, in primary, with a check. */
 export function Segmented<T extends string>({ value, options, onChange, testID, scrollable }: SegmentedProps<T>) {
   const { colors } = useTheme();
+  const fill = chosenFill(colors);
   const scroller = useRef<ScrollViewInstance>(null);
   const offsets = useRef(new Map<string, number>());
   // Keeps the chosen option in sight (with a peek at the one before it).
@@ -92,6 +118,7 @@ export function Segmented<T extends string>({ value, options, onChange, testID, 
   }, [scrollable, value, reveal]);
   const segments = options.map((option) => {
     const active = option.value === value;
+    const fg = active ? colors.primary : colors.text;
     return (
       <Pressable
         key={option.value}
@@ -106,9 +133,14 @@ export function Segmented<T extends string>({ value, options, onChange, testID, 
               }
             : undefined
         }
-        style={[styles.segment, active && { backgroundColor: colors.primary }]}
+        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
+          styles.segment,
+          { backgroundColor: active ? fill : hovered ? colors.surfaceAlt : "transparent", borderColor: active ? colors.primary : colors.borderStrong },
+        ]}
       >
-        <AppText variant="label" color={active ? colors.primaryText : colors.text} numberOfLines={1}>
+        {/* The icon font draws the check as a character: hidden, so the tab is named by its label (aria-selected says it's chosen). */}
+        {active ? <MaterialIcons name="check" size={16} color={fg} aria-hidden /> : null}
+        <AppText variant="label" color={fg} numberOfLines={1}>
           {option.label}
           {option.count !== undefined ? ` (${option.count})` : ""}
         </AppText>
@@ -123,7 +155,7 @@ export function Segmented<T extends string>({ value, options, onChange, testID, 
         showsHorizontalScrollIndicator={false}
         testID={testID}
         accessibilityRole="tablist"
-        style={[styles.segmentedScroll, { backgroundColor: colors.surfaceAlt }]}
+        style={styles.segmentedScroll}
         contentContainerStyle={styles.segmentedTrack}
       >
         {segments}
@@ -131,33 +163,40 @@ export function Segmented<T extends string>({ value, options, onChange, testID, 
     );
   }
   return (
-    <View testID={testID} accessibilityRole="tablist" style={[styles.segmented, { backgroundColor: colors.surfaceAlt }]}>
+    <View testID={testID} accessibilityRole="tablist" style={styles.segmented}>
       {segments}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // 44 high at least: the box is the touch target (the web ignores hitSlop).
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: radius.sm,
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
     borderWidth: 1,
   },
   struck: { textDecorationLine: "line-through" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  segmented: { flexDirection: "row", borderRadius: radius.md, padding: 3, gap: 3, flexWrap: "wrap" },
-  segmentedScroll: { borderRadius: radius.md, flexGrow: 0 },
-  segmentedTrack: { flexGrow: 1, padding: 3, gap: 3 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  segmented: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  segmentedScroll: { flexGrow: 0 },
+  // Room above and below for the focus ring, which the scroller would cut off.
+  segmentedTrack: { flexGrow: 1, gap: spacing.sm, paddingVertical: spacing.xs },
   segment: {
     flexGrow: 1,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: radius.sm,
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    borderWidth: 1,
   },
 });

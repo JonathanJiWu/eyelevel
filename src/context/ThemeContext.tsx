@@ -64,6 +64,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/**
+ * What's inside is drawn in the dark theme whatever the theme is, for what's
+ * dark like a cinema (the trailer layer): the shared parts in it, its buttons,
+ * take the dark colours too.
+ */
+export function DarkTheme({ children }: { children: React.ReactNode }) {
+  const theme = useTheme();
+  const value = useMemo<ThemeValue>(() => ({ ...theme, scheme: "dark", isDark: true, colors: palettes.dark }), [theme]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 export function useTheme(): ThemeValue {
   const value = useContext(ThemeContext);
   if (!value) throw new Error("useTheme must be used inside ThemeProvider");

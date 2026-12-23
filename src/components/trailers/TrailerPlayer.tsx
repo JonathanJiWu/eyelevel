@@ -9,6 +9,8 @@ import { ActivityIndicator, AppState, Modal, Platform, StyleSheet, View, type Vi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, ExternalLinkButton, IconButton } from "@/src/components/ui/Button";
+import { FrozenLook } from "@/src/components/ui/FrozenLook";
+import { DarkTheme } from "@/src/context/ThemeContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { useTrailers } from "@/src/hooks/useTrailers";
 import { ADVANCE_ERRORS, nextTrailer, vimeoUrl, watchUrl, youtubeSearchUrl } from "@/src/lib/trailers";
@@ -34,8 +36,13 @@ export function TrailerPlayer({ film, onClose }: { film: TrailerFilm | null; onC
   return (
     // Under the system bars, with their safe area as padding, as when the app is edge to edge.
     <Modal visible={film !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      {/* Keyed by film, so each starts at its best trailer. Without a film the player unmounts at once, while the layer fades. */}
-      {film ? <Layer key={film.id} film={film} onClose={onClose} /> : null}
+      {/* The current look wherever it opens, Discover's cards included (they keep their pre-declutter look, and it opens from inside them), and in the dark theme, as the layer is dark. */}
+      <FrozenLook off>
+        <DarkTheme>
+          {/* Keyed by film, so each starts at its best trailer. Without a film the player unmounts at once, while the layer fades. */}
+          {film ? <Layer key={film.id} film={film} onClose={onClose} /> : null}
+        </DarkTheme>
+      </FrozenLook>
     </Modal>
   );
 }

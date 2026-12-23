@@ -2,15 +2,32 @@ import MaterialIcons from "@/src/components/ui/icons";
 import React from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
-import { radius } from "@/src/theme/colors";
+import { radius, spacing, type Palette } from "@/src/theme/colors";
 import { AppText } from "./AppText";
+import { useFrozenLook } from "./FrozenLook";
+import { legacyButtonLook, type LegacyVariant } from "./legacyLook";
 
 export type IconName = React.ComponentProps<typeof MaterialIcons>["name"];
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
+
+/**
+ * The button set: Main (filled; one per screen), Secondary (an edge) and Quiet
+ * (words only). The names from before the declutter draw the same looks:
+ * primary is Main, outline is Secondary, ghost is Quiet, and danger is Main in
+ * the danger tone. Inside FrozenLook every name draws its pre-declutter look.
+ */
+type Variant = "main" | "secondary" | "quiet" | "primary" | "outline" | "ghost" | "danger";
+type Look = "main" | "secondary" | "quiet";
+
+const LOOKS: Record<Variant, Look> = { main: "main", primary: "main", danger: "main", secondary: "secondary", outline: "secondary", quiet: "quiet", ghost: "quiet" };
+/** What each name drew before the declutter, for the frozen regions. */
+const LEGACY: Record<Variant, LegacyVariant> = { main: "primary", primary: "primary", danger: "danger", secondary: "secondary", outline: "outline", quiet: "ghost", ghost: "ghost" };
 
 export interface ButtonProps extends Omit<PressableProps, "style" | "children"> {
   title: string;
   variant?: Variant;
+  /** "danger" for what deletes or removes: Main in a darker red, Secondary and Quiet in red. */
+  tone?: "default" | "danger";
+  /** @deprecated Buttons have one size now (Main 48, Secondary and Quiet 44). It's read only inside FrozenLook, which keeps the old sizes. */
   size?: "sm" | "md" | "lg";
   icon?: IconName;
   loading?: boolean;
@@ -18,9 +35,30 @@ export interface ButtonProps extends Omit<PressableProps, "style" | "children"> 
   style?: StyleProp<ViewStyle>;
 }
 
+/** Main 48 high, Secondary and Quiet 44: their touch target is their box (the web ignores hitSlop). */
+function buttonLook(colors: Palette, look: Look, danger: boolean) {
+  const shared = { borderWidth: 0, border: "transparent", iconSize: 18, text: "subtitle" as const };
+  if (look === "main") {
+    return {
+      ...shared,
+      height: 48,
+      paddingHorizontal: 20, // spacing-ok: Main's own padding, from the spec's button set
+      bg: danger ? colors.dangerStrong : colors.primary,
+      fg: danger ? "#FFFFFF" : colors.primaryText,
+      fontSize: 16,
+    };
+  }
+  if (look === "secondary") {
+    const edge = danger ? colors.danger : colors.borderStrong;
+    return { ...shared, height: 44, paddingHorizontal: spacing.lg, borderWidth: 1, border: edge, bg: "transparent", fg: danger ? colors.danger : colors.textStrong, fontSize: 15 };
+  }
+  return { ...shared, height: 44, paddingHorizontal: spacing.md, bg: "transparent", fg: danger ? colors.danger : colors.primary, fontSize: 15 };
+}
+
 export function Button({
   title,
   variant = "primary",
+  tone = "default",
   size = "md",
   icon,
   loading,
@@ -30,16 +68,12 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const { colors } = useTheme();
-  const palette: Record<Variant, { bg: string; fg: string; border: string }> = {
-    primary: { bg: colors.primary, fg: colors.primaryText, border: colors.primary },
-    secondary: { bg: colors.surfaceAlt, fg: colors.textStrong, border: colors.surfaceAlt },
-    ghost: { bg: "transparent", fg: colors.primary, border: "transparent" },
-    outline: { bg: "transparent", fg: colors.text, border: colors.border },
-    danger: { bg: colors.danger, fg: "#FFFFFF", border: colors.danger },
-  };
-  const p = palette[variant];
+  const danger = tone === "danger" || variant === "danger";
+  // In a frozen region, the look the name had, at its size (Main in the danger tone was "danger").
+  const look = useFrozenLook()
+    ? legacyButtonLook(colors, danger && LOOKS[variant] === "main" ? "danger" : LEGACY[variant], size)
+    : buttonLook(colors, LOOKS[variant], danger);
   const isDisabled = disabled || loading;
-  const height = size === "sm" ? 34 : size === "lg" ? 50 : 42;
   return (
     <Pressable
       accessibilityRole="button"
@@ -49,10 +83,11 @@ export function Button({
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.base,
         {
-          height,
-          paddingHorizontal: size === "sm" ? 12 : 18,
-          backgroundColor: p.bg,
-          borderColor: p.border,
+          height: look.height,
+          paddingHorizontal: look.paddingHorizontal,
+          borderWidth: look.borderWidth,
+          backgroundColor: look.bg,
+          borderColor: look.border,
           opacity: isDisabled ? 0.55 : pressed ? 0.85 : hovered ? 0.92 : 1,
         },
         fullWidth && { alignSelf: "stretch" },
@@ -61,11 +96,11 @@ export function Button({
       {...rest}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={p.fg} />
+        <ActivityIndicator size="small" color={look.fg} />
       ) : (
         <View style={styles.row}>
-          {icon ? <MaterialIcons name={icon} size={size === "sm" ? 16 : 18} color={p.fg} /> : null}
-          <AppText variant={size === "sm" ? "label" : "subtitle"} color={p.fg} style={{ fontSize: size === "sm" ? 13 : 15 }}>
+          {icon ? <MaterialIcons name={icon} size={look.iconSize} color={look.fg} /> : null}
+          <AppText variant={look.text} color={look.fg} style={{ fontSize: look.fontSize }}>
             {title}
           </AppText>
         </View>
@@ -107,8 +142,10 @@ export interface IconButtonProps extends Omit<PressableProps, "style" | "childre
   style?: StyleProp<ViewStyle>;
 }
 
+/** A 44 px square at least (a bigger icon gets a bigger box), round, with the icon in `text`. */
 export function IconButton({ icon, label, size = 22, color, background, style, disabled, ...rest }: IconButtonProps) {
   const { colors } = useTheme();
+  const box = Math.max(44, size + 16);
   return (
     <Pressable
       accessibilityRole="button"
@@ -117,7 +154,7 @@ export function IconButton({ icon, label, size = 22, color, background, style, d
       disabled={disabled}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.icon,
-        { width: size + 16, height: size + 16, backgroundColor: background ?? (hovered ? colors.primarySoft : "transparent") },
+        { width: box, height: box, backgroundColor: background ?? (hovered ? colors.primarySoft : "transparent") },
         { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
         style,
       ]}
@@ -131,7 +168,6 @@ export function IconButton({ icon, label, size = 22, color, background, style, d
 const styles = StyleSheet.create({
   base: {
     borderRadius: radius.md,
-    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },

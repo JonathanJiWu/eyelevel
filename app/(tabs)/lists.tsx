@@ -32,10 +32,10 @@ function ListsContent() {
   const library = useLibrary();
   const router = useRouter();
   const { toast } = useFeedback();
-  const { columns, contentWidth } = useResponsive();
+  const { columns, pageWidth } = useResponsive();
   const [creating, setCreating] = useState(false);
-  const cols = Math.min(columns(260, 4), 4);
-  const cardWidth = Math.floor((contentWidth - spacing.md * (cols - 1)) / cols);
+  const cols = Math.min(columns(260, 4, pageWidth), 4);
+  const cardWidth = Math.floor((pageWidth - spacing.md * (cols - 1)) / cols);
   const waiting = useCollectionsWaiting();
   const watched = library.library.filter((e) => e.watched).length;
   const rated = library.library.filter((e) => e.rating !== null).length;

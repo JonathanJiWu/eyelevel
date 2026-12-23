@@ -17,6 +17,7 @@ import { SwipeHero } from "@/src/components/swipe/SwipeHero";
 import { ViewSwitch, type ViewSwitchChoice } from "@/src/components/ViewSwitch";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import { FrozenLook } from "@/src/components/ui/FrozenLook";
 import { Container } from "@/src/components/ui/Layout";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
@@ -496,6 +497,8 @@ export default function DiscoverScreen() {
   const cardsViewport = cardsHeight || Math.max(0, windowHeight - 200);
   const cards = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+      {/* From the lenses to the search row under the deck, the cards keep their look from before the declutter. */}
+      <FrozenLook>
       {/* No heading between them: the lens row shows which lens is on. */}
       <View onLayout={(e) => setAboveDeck(Math.round(e.nativeEvent.layout.height))}>
         <LensRow
@@ -522,6 +525,7 @@ export default function DiscoverScreen() {
         canTap={canTapCard}
       />
       {searchRow(true)}
+      </FrozenLook>
       {atHome ? <SwipeHero posters={movies.slice(0, 3).map((m) => m.posterPath)} /> : null}
       {atHome ? <EditorsChoiceStrip /> : null}
       {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
@@ -549,7 +553,8 @@ export default function DiscoverScreen() {
           containerStyle={{ zIndex: 10 }}
           style={[styles.searchArea, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
         >
-          <Container>{searchRow(false)}</Container>
+          {/* The grid's 16 px edge on a computer too (it sizes from contentWidth), so the bar lines up with it. */}
+          <Container edge={spacing.lg}>{searchRow(false)}</Container>
         </AutoHideBar>
       ) : null}
       {showGrid ? null : (

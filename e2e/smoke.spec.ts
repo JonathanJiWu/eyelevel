@@ -117,9 +117,13 @@ test("About credits TMDB as its terms ask: its logo, linking to TMDB in a new ta
     await expect(logo).toHaveAttribute("href", "https://www.themoviedb.org");
     await expect(logo).toHaveAttribute("target", "_blank");
     await expect(logo).toHaveAttribute("rel", /noopener/);
-    // The logo keeps its own proportions (about 7.7 : 1).
-    const box = await logo.boundingBox();
-    expect(box && box.width / box.height).toBeGreaterThan(7.3);
+    // The link is a 44 × 44 target at least, round the logo, which keeps its drawn size (14 high) and its own proportions (about 7.7 : 1).
+    const target = (await logo.boundingBox())!;
+    expect(target.width, path).toBeGreaterThanOrEqual(44);
+    expect(target.height, path).toBeGreaterThanOrEqual(44);
+    const drawn = (await logo.locator("img").boundingBox())!;
+    expect(drawn.height, path).toBe(14);
+    expect(drawn.width / drawn.height, path).toBeGreaterThan(7.3);
     await credits.screenshot({ path: `test-results/about-credits${path.replace("/", "-")}.png` });
   }
   expect(errors).toEqual([]);

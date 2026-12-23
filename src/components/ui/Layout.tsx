@@ -1,19 +1,45 @@
-import { useScrollToTop } from "expo-router";
-import React, { useRef } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Switch, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
+import MaterialIcons from "@/src/components/ui/icons";
+import { useRouter, useScrollToTop } from "expo-router";
+import React, { isValidElement, useRef } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { useTheme } from "@/src/context/ThemeContext";
+import { useResponsive } from "@/src/hooks/useResponsive";
 import { MAX_CONTENT_WIDTH, radius, spacing } from "@/src/theme/colors";
 import { AppText } from "./AppText";
+import { LinkPressable } from "./LinkPressable";
 
-/** Centered, max-width content column (keeps desktop layouts readable). */
-export function Container({ children, style, narrow }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; narrow?: boolean }) {
-  return <View style={[styles.container, { maxWidth: narrow ? 640 : MAX_CONTENT_WIDTH }, style]}>{children}</View>;
+/**
+ * Centered content column (keeps desktop layouts readable): up to 1200 px, 760
+ * (`column`) or 640 (`narrow`), with the page's edge: 16, or 24 on a computer.
+ * `edge` sets another (Discover's grid search bar keeps the grid's 16). Its
+ * inner width at full width is useResponsive().pageWidth.
+ */
+export function Container({
+  children,
+  style,
+  narrow,
+  column,
+  edge,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  narrow?: boolean;
+  column?: boolean;
+  edge?: number;
+}) {
+  const { isDesktop } = useResponsive();
+  return (
+    <View style={[styles.container, { maxWidth: narrow ? 640 : column ? 760 : MAX_CONTENT_WIDTH, paddingHorizontal: edge ?? (isDesktop ? spacing.xl : spacing.lg) }, style]}>
+      {children}
+    </View>
+  );
 }
 
 export function ScrollScreen({
   children,
   narrow,
+  column,
   refreshing,
   onRefresh,
   contentStyle,
@@ -21,6 +47,7 @@ export function ScrollScreen({
 }: {
   children: React.ReactNode;
   narrow?: boolean;
+  column?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   contentStyle?: StyleProp<ViewStyle>;
@@ -42,25 +69,141 @@ export function ScrollScreen({
       keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}
     >
-      <Container narrow={narrow}>{children}</Container>
+      <Container narrow={narrow} column={column}>
+        {children}
+      </Container>
     </ScrollView>
   );
 }
 
+/** The one card: a surface with a 1 px edge, radius 8, padding 16 (24 on a computer), no shadow. Never a card in a card. */
 export function Card({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { colors } = useTheme();
+  const { isDesktop } = useResponsive();
+  const inset = isDesktop ? spacing.xl : spacing.lg;
   return (
-    <View testID={testID} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, style]}>
+    <View testID={testID} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, paddingHorizontal: inset, paddingVertical: inset }, style]}>
       {children}
     </View>
   );
 }
 
-export function SectionHeader({ title, action, subtitle, subtitleTestID }: { title: string; subtitle?: string; subtitleTestID?: string; action?: React.ReactNode }) {
+/** Things in a list, as rows in one card (Row): no padding above and below, a hairline between them. */
+export function RowCard({ children, testID }: { children: React.ReactNode; testID?: string }) {
+  const { colors } = useTheme();
+  const rows = React.Children.toArray(children);
   return (
-    <View style={styles.sectionHeader}>
+    <Card testID={testID} style={styles.rowCard}>
+      {rows.map((row, i) => (
+        <React.Fragment key={isValidElement(row) && row.key != null ? row.key : i}>
+          {i ? <View style={[styles.hairline, { backgroundColor: colors.border }]} /> : null}
+          {row}
+        </React.Fragment>
+      ))}
+    </Card>
+  );
+}
+
+/**
+ * A row of a RowCard, at least 56 high: a title with a muted line under it,
+ * between what's `left` and `right` of it, and a chevron when it opens
+ * something. With `onPress` or `href` the whole row is pressable; with `href`
+ * it's a real link on the web.
+ */
+export function Row({
+  title,
+  subtitle,
+  subtitleTestID,
+  left,
+  right,
+  onPress,
+  href,
+  chevron,
+  testID,
+  accessibilityLabel,
+  accessibilityRole,
+}: {
+  title: string;
+  subtitle?: string;
+  subtitleTestID?: string;
+  left?: React.ReactNode;
+  right?: React.ReactNode;
+  onPress?: () => void;
+  href?: string;
+  chevron?: boolean;
+  testID?: string;
+  accessibilityLabel?: string;
+  accessibilityRole?: "button" | "link";
+}) {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const content = (
+    <>
+      {left}
+      <View style={styles.rowText}>
+        <AppText variant="subtitle" style={styles.rowTitle}>
+          {title}
+        </AppText>
+        {subtitle ? (
+          <AppText variant="muted" testID={subtitleTestID}>
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
+      {right}
+      {chevron ? <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} /> : null}
+    </>
+  );
+  const pressedStyle = ({ pressed }: { pressed: boolean }) => [styles.row, { opacity: pressed ? 0.7 : 1 }];
+  if (href) {
+    return (
+      <LinkPressable href={href} onPress={onPress ?? (() => router.push(href as never))} testID={testID} accessibilityLabel={accessibilityLabel} style={pressedStyle}>
+        {content}
+      </LinkPressable>
+    );
+  }
+  if (onPress) {
+    return (
+      <Pressable onPress={onPress} accessibilityRole={accessibilityRole ?? "button"} accessibilityLabel={accessibilityLabel} testID={testID} style={pressedStyle}>
+        {content}
+      </Pressable>
+    );
+  }
+  return (
+    <View testID={testID} accessibilityLabel={accessibilityLabel} style={styles.row}>
+      {content}
+    </View>
+  );
+}
+
+/** A page's title, once per page and with nothing over it: display 36/40 on a phone, 40/44 from 600 px. */
+export function PageTitle({ children, testID }: { children: React.ReactNode; testID?: string }) {
+  const { isPhone } = useResponsive();
+  return (
+    <AppText variant="display" accessibilityRole="header" testID={testID} style={isPhone ? styles.pageTitlePhone : null}>
+      {children}
+    </AppText>
+  );
+}
+
+/** A section's heading: serif 24/28, an optional muted line under it, and an action on the right. */
+export function SectionHeader({
+  title,
+  subtitle,
+  subtitleTestID,
+  action,
+  testID,
+}: {
+  title: string;
+  subtitle?: string;
+  subtitleTestID?: string;
+  action?: React.ReactNode;
+  testID?: string;
+}) {
+  return (
+    <View style={styles.sectionHeader} testID={testID}>
       <View style={{ flex: 1 }}>
-        <AppText variant="title" accessibilityRole="header">
+        <AppText variant="title" accessibilityRole="header" style={styles.sectionTitle}>
           {title}
         </AppText>
         {subtitle ? (
@@ -71,6 +214,16 @@ export function SectionHeader({ title, action, subtitle, subtitleTestID }: { tit
       </View>
       {action}
     </View>
+  );
+}
+
+/** A group's name inside a sheet or a form: 13/18 semibold sans, muted. */
+export function GroupLabel({ children, testID }: { children: React.ReactNode; testID?: string }) {
+  const { colors } = useTheme();
+  return (
+    <AppText variant="label" color={colors.textMuted} accessibilityRole="header" testID={testID}>
+      {children}
+    </AppText>
   );
 }
 
@@ -104,7 +257,8 @@ export function ToggleRow({
         value={value}
         onValueChange={onValueChange}
         disabled={disabled}
-        trackColor={{ true: colors.primary, false: colors.border }}
+        // Off, its track is a control's edge: 3:1 on the page.
+        trackColor={{ true: colors.primary, false: colors.borderStrong }}
         thumbColor="#FFFFFF"
         {...({ activeThumbColor: "#FFFFFF" } as object)}
       />
@@ -118,8 +272,15 @@ export function Divider() {
 }
 
 const styles = StyleSheet.create({
-  container: { width: "100%", alignSelf: "center", paddingHorizontal: spacing.lg },
-  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
-  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: spacing.md },
-  toggleRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
+  container: { width: "100%", alignSelf: "center" },
+  card: { borderRadius: radius.lg, borderWidth: 1 },
+  rowCard: { paddingVertical: 0 },
+  hairline: { height: StyleSheet.hairlineWidth },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 56, paddingVertical: spacing.md },
+  rowText: { flex: 1, gap: spacing.xs },
+  rowTitle: { fontSize: 15 },
+  pageTitlePhone: { fontSize: 36, lineHeight: 40 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md },
+  sectionTitle: { fontSize: 24, lineHeight: 28 },
+  toggleRow: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingVertical: spacing.md },
 });

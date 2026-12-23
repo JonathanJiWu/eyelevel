@@ -116,7 +116,7 @@ function TogetherContent() {
   const { quickSave, savingId } = useSaveMovie();
   const router = useRouter();
   const { colors } = useTheme();
-  const { columns, contentWidth } = useResponsive();
+  const { columns, pageWidth } = useResponsive();
   const rawParams = useLocalSearchParams<Record<string, string>>();
   const params = useMemo(() => cleanSearchParams(rawParams), [rawParams]);
   const urlKey = paramsKey(params);
@@ -356,8 +356,8 @@ function TogetherContent() {
   if (!social.ready || !library.ready || selected === null) return <LoadingState label="Lining up your watchlists…" />;
   if (!social.friends.length) return <NoFriends />;
 
-  const tileCols = columns(140, 6);
-  const tileWidth = Math.floor((contentWidth - GAP * (tileCols - 1)) / tileCols);
+  const tileCols = columns(140, 6, pageWidth);
+  const tileWidth = Math.floor((pageWidth - GAP * (tileCols - 1)) / tileCols);
   const activeCount = countActiveFilters(filters);
   const both = pair ? "both" : "all";
   const lookupError = filterFacts.error ?? filterOffers.error ?? people.error;

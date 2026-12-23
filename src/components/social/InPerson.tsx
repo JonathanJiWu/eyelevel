@@ -65,8 +65,8 @@ export function InPerson() {
 /** Your profile's link as a QR code, for a friend's camera, and as an NFC tap where the phone can. */
 function MyCode({ link, name, username }: { link: string; name: string; username: string }) {
   const { colors } = useTheme();
-  const { contentWidth } = useResponsive();
-  const size = Math.max(180, Math.min(260, contentWidth - 64));
+  const { pageWidth } = useResponsive();
+  const size = Math.max(180, Math.min(260, pageWidth - 64));
   return (
     <View style={[styles.panel, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]} testID="my-code-panel">
       <QrCode value={link} size={size} label={`QR code for your profile's link, ${link}`} testID="my-qr" />

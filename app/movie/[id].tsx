@@ -67,7 +67,7 @@ export default function MovieScreen() {
   const router = useRouter();
   const { openDiscover, showTab } = useTabNavigation();
   const { colors, hydrated } = useTheme();
-  const { isWide, columns, contentWidth, width } = useResponsive();
+  const { isWide, columns, pageWidth, width } = useResponsive();
   const { user, waitForAuth } = useAuth();
   const library = useLibrary();
   const social = useSocial();
@@ -155,7 +155,7 @@ export default function MovieScreen() {
     const code = /^[a-z]{2}$/.test(movie.originalLanguage) ? movie.originalLanguage : null;
     facts.push({ key: "language", label: language, ...(code ? { params: { language: code }, description: `More films in ${language}` } : {}) });
   }
-  const posterWidth = isWide ? 300 : Math.min(220, contentWidth * 0.55);
+  const posterWidth = isWide ? 300 : Math.min(220, pageWidth * 0.55);
   // CinemaScope frame (2.39:1) for the backdrop, fading into the page.
   const backdropHeight = Math.round(Math.min(width / 2.39, 480));
   const origins = movie.originCountries
@@ -169,8 +169,8 @@ export default function MovieScreen() {
     rememberLabel("people", id, name);
     browse({ people: `${id}-${role}` });
   };
-  const recColumns = columns(140, 6);
-  const recWidth = Math.floor((contentWidth - 12 * (recColumns - 1)) / recColumns);
+  const recColumns = columns(140, 6, pageWidth);
+  const recWidth = Math.floor((pageWidth - 12 * (recColumns - 1)) / recColumns);
 
   const requireUser = async () => {
     if (!(await waitForAuth())) {
@@ -316,9 +316,10 @@ export default function MovieScreen() {
                 loading={savingId === movie.id}
                 onPress={() => (saved ? openPicker(snapshot) : quickSave(snapshot))}
                 testID="save-movie"
-                // As wide as "Add to watchlist", so the buttons after it stay
-                // put when your lists load and it turns into "In 2 lists".
-                style={{ minWidth: 178 }}
+                // As wide and as high as "Add to watchlist" (Main), so the buttons
+                // after it and the stars under it stay put when your lists load
+                // and it turns into "In 2 lists" (Secondary, 44 high).
+                style={{ minWidth: 188, minHeight: 48 }}
               />
               <Button title="Choose lists" icon="playlist-add" variant="outline" onPress={() => openPicker(snapshot)} testID="choose-lists" />
               <Button
@@ -619,7 +620,7 @@ const styles = StyleSheet.create({
   creditName: { fontFamily: fonts.display, fontSize: 21, lineHeight: 26 },
   creditSmall: { fontFamily: fonts.sansSemiBold, fontSize: 14, lineHeight: 20 },
   linkRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
   yours: {
     flexDirection: "row",
     flexWrap: "wrap",

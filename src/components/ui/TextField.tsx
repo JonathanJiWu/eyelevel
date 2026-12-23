@@ -2,7 +2,7 @@ import MaterialIcons from "@/src/components/ui/icons";
 import React, { forwardRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
-import { radius } from "@/src/theme/colors";
+import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 import { AppText } from "./AppText";
 import type { IconName } from "./Button";
@@ -24,7 +24,9 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const borderColor = error ? colors.danger : focused ? colors.primary : colors.border;
+  // A control's edge (3:1 on the page), primary while focused.
+  const borderColor = error ? colors.danger : focused ? colors.primary : colors.borderStrong;
+  const clearable = Boolean(onClear && rest.value);
   return (
     <View style={styles.wrapper}>
       {label ? (
@@ -35,7 +37,8 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
       <View
         style={[
           styles.field,
-          { borderColor, backgroundColor: editable ? colors.input : colors.surfaceAlt },
+          // The show/hide and clear buttons are 44 px squares at the right edge, their icon where the padding would end.
+          { borderColor, backgroundColor: editable ? colors.input : colors.surfaceAlt, paddingRight: password || clearable ? 0 : spacing.md },
           multiline && { minHeight: 90, alignItems: "flex-start", paddingVertical: 8 },
         ]}
       >
@@ -70,23 +73,23 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
             accessibilityRole="button"
             accessibilityLabel={revealed ? "Hide password" : "Show password"}
             onPress={() => setRevealed((v) => !v)}
-            hitSlop={8}
+            style={styles.fieldButton}
           >
             <MaterialIcons name={revealed ? "visibility-off" : "visibility"} size={20} color={colors.textMuted} />
           </Pressable>
         ) : null}
-        {onClear && rest.value ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear" onPress={onClear} hitSlop={8}>
+        {clearable ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear" onPress={onClear} style={styles.fieldButton}>
             <MaterialIcons name="close" size={20} color={colors.textMuted} />
           </Pressable>
         ) : null}
       </View>
       {error ? (
-        <AppText variant="caption" color={colors.danger} style={styles.message} accessibilityRole="alert">
+        <AppText variant="muted" color={colors.danger} style={styles.message} accessibilityRole="alert">
           {error}
         </AppText>
       ) : helper ? (
-        <AppText variant="caption" style={styles.message}>
+        <AppText variant="muted" style={styles.message}>
           {helper}
         </AppText>
       ) : null}
@@ -96,16 +99,18 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
 
 const styles = StyleSheet.create({
   wrapper: { width: "100%" },
-  label: { marginBottom: 6 },
+  label: { marginBottom: spacing.sm },
   field: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
     borderRadius: radius.md,
-    paddingHorizontal: 12,
+    paddingLeft: spacing.md,
     minHeight: 46,
   },
   // minWidth 0: the input shrinks with its row (it kept its default width and ran under the buttons beside it on narrow phones).
-  input: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: 10, fontFamily: fonts.sans },
-  message: { marginTop: 4 },
+  input: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: spacing.md, fontFamily: fonts.sans },
+  // 44 × 44: the box is the touch target (the web ignores hitSlop), and inside the field's edge it fills its 46.
+  fieldButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  message: { marginTop: spacing.xs },
 });

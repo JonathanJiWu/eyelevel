@@ -9,6 +9,7 @@ export { expect };
  * never interact with server-rendered markup that is about to be replaced.
  */
 export function patchPage(page: Page): Page {
+  printErrors(page);
   const waitForApp = () => page.waitForSelector('html[data-hydrated="true"]', { state: "attached", timeout: 30_000 });
   // A full page load drops Firestore writes that are still in flight (the app
   // keeps no offline cache). Wait for pending writes first, like a person
@@ -81,6 +82,30 @@ export const TMDB = process.env.E2E_TMDB ?? "http://127.0.0.1:4010";
 export const PROJECT = process.env.E2E_PROJECT ?? "demo-eyelevel";
 export { PASSWORD, uniqueUser, type TestUser } from "./testUsers";
 
+/** Expected console noise: failed image loads for intentionally missing posters, aborted fetches, going offline on purpose. */
+const CONSOLE_NOISE = /Failed to load resource|net::ERR_ABORTED|ERR_INTERNET_DISCONNECTED/;
+
+/**
+ * Prints the page's errors as they happen (uncaught ones, console errors and a
+ * crashed tab), with the test and the page's address: a test that times out,
+ * on a blank page say, still shows what went wrong. (trackErrors reports only
+ * when a test ends.)
+ */
+function printErrors(page: Page) {
+  let title = "";
+  try {
+    title = base.info().titlePath.slice(1).join(" › ");
+  } catch {
+    // Not inside a test.
+  }
+  const print = (kind: string, text: string) => console.error(`[${kind}] ${title} · ${page.url()}\n  ${text}`);
+  page.on("pageerror", (e) => print("page error", e.stack ?? e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && !CONSOLE_NOISE.test(msg.text())) print("console error", msg.text());
+  });
+  page.on("crash", () => print("page crashed", "the browser tab crashed"));
+}
+
 /** Collect console errors / page errors so tests can assert a clean console. */
 export function trackErrors(page: Page) {
   const errors: string[] = [];
@@ -88,8 +113,7 @@ export function trackErrors(page: Page) {
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
     const text = msg.text();
-    // Expected noise: failed image loads for intentionally missing posters, aborted fetches.
-    if (/Failed to load resource|net::ERR_ABORTED|ERR_INTERNET_DISCONNECTED/.test(text)) return;
+    if (CONSOLE_NOISE.test(text)) return;
     errors.push(text);
   });
   return errors;

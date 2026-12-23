@@ -31,7 +31,7 @@ function SharedListContent() {
   const library = useLibrary();
   const { quickSave, savingId } = useSaveMovie();
   const router = useRouter();
-  const { columns, contentWidth } = useResponsive();
+  const { columns, pageWidth } = useResponsive();
   const friend = uid ? social.friend(uid) : undefined;
   const list = friend?.index?.lists?.[listId ?? ""];
   const movies = useMemo(
@@ -42,8 +42,8 @@ function SharedListContent() {
         .sort((a, b) => a.t.localeCompare(b.t)),
     [friend, listId],
   );
-  const cols = columns(140, 6);
-  const width = Math.floor((contentWidth - 12 * (cols - 1)) / cols);
+  const cols = columns(140, 6, pageWidth);
+  const width = Math.floor((pageWidth - 12 * (cols - 1)) / cols);
 
   if (!social.ready || (friend && !friend.indexLoaded)) return <LoadingState />;
   if (!friend) {

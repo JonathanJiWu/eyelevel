@@ -60,7 +60,7 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
           {detail ? ` · ${detail}` : ""}
         </AppText>
         {footnote ? (
-          <AppText variant="caption" color={colors.primary} numberOfLines={1}>
+          <AppText variant="muted" numberOfLines={1}>
             {footnote}
           </AppText>
         ) : null}
@@ -73,14 +73,15 @@ function MovieCardBase({ movie, width, onPress, saved, busy, onQuickAdd, footnot
           accessibilityLabel={saved ? `${movie.title} is in your lists. Edit lists` : `Add ${movie.title} to watchlist`}
           onPress={onQuickAdd}
           disabled={busy}
-          hitSlop={6}
-          style={[styles.quickAdd, { backgroundColor: saved ? colors.primary : "rgba(14,13,11,0.72)" }]}
+          style={styles.quickAdd}
         >
-          {busy ? (
-            <ActivityIndicator size="small" color={saved ? colors.primaryText : "#F6F0E4"} />
-          ) : (
-            <MaterialIcons name={saved ? "bookmark-added" : "bookmark-add"} size={20} color={saved ? colors.primaryText : "#F6F0E4"} />
-          )}
+          <View style={[styles.quickAddFace, { backgroundColor: saved ? colors.primary : "rgba(14,13,11,0.72)" }]}>
+            {busy ? (
+              <ActivityIndicator size="small" color={saved ? colors.primaryText : "#F6F0E4"} />
+            ) : (
+              <MaterialIcons name={saved ? "bookmark-added" : "bookmark-add"} size={20} color={saved ? colors.primaryText : "#F6F0E4"} />
+            )}
+          </View>
         </Pressable>
       ) : null}
     </View>
@@ -93,14 +94,15 @@ const styles = StyleSheet.create({
   topRow: { position: "absolute", top: 6, left: 6, right: 44, flexDirection: "row" },
   bottomLeft: { position: "absolute", bottom: 6, left: 6 },
   title: { marginTop: 8, fontFamily: fonts.display, fontSize: 18, lineHeight: 21 },
+  // A 44 × 44 target (the web ignores hitSlop) round the 34 px button, which stays 6 px in from the poster's corner.
   quickAdd: {
     position: "absolute",
-    top: 6,
-    right: 6,
-    width: 34,
-    height: 34,
-    borderRadius: radius.sm,
+    top: 1,
+    right: 1,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
+  quickAddFace: { width: 34, height: 34, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
 });

@@ -24,6 +24,7 @@ export function EmptyState({
   message,
   actionLabel,
   onAction,
+  actionTestID,
   style,
   testID,
 }: {
@@ -32,6 +33,8 @@ export function EmptyState({
   message?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** The action button's test id. */
+  actionTestID?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
@@ -49,7 +52,7 @@ export function EmptyState({
           {message}
         </AppText>
       ) : null}
-      {actionLabel && onAction ? <Button title={actionLabel} onPress={onAction} style={{ marginTop: 16 }} /> : null}
+      {actionLabel && onAction ? <Button title={actionLabel} onPress={onAction} style={{ marginTop: 16 }} testID={actionTestID} /> : null}
     </View>
   );
 }

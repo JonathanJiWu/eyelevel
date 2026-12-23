@@ -10,6 +10,7 @@ import { TrailerPlayer, type TrailerFilm } from "@/src/components/trailers/Trail
 import { ViewSwitch, type FilmView, type ViewSwitchChoice } from "@/src/components/ViewSwitch";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import { FrozenLook } from "@/src/components/ui/FrozenLook";
 import { Card } from "@/src/components/ui/Layout";
 import { LiveText } from "@/src/components/ui/LiveText";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
@@ -240,13 +241,18 @@ function Picking({
         </View>
         <LiveText variant="subtitle" testID="pick-progress">{`${progress.decided} of ${progress.total}`}</LiveText>
       </View>
+      {/* Over the cards this row keeps its look too, as Discover's row with the switch does: a taller Finish would move the deck down the page, and drawn lower, its posters and shading come out a shade different. */}
+      <FrozenLook off={view !== "cards"}>
       <View style={styles.row}>
         <ViewSwitch value={view} onChange={setView} choices={choices} />
         <Button title="Finish" icon="done" variant="outline" size="sm" loading={busy} disabled={!library.ready} onPress={finishNow} testID="pick-finish" />
       </View>
+      </FrozenLook>
       {view === "grid" ? (
         <PickGrid films={films} decided={decided} onDecide={(film, keep) => choose(film.id, keep)} />
       ) : undecided.length ? (
+        // The deck keeps its look from before the declutter.
+        <FrozenLook>
         <SwipeDeck
           films={undecided}
           index={0}
@@ -262,6 +268,7 @@ function Picking({
           onTrailer={(film) => setTrailer({ id: film.id, title: film.title, year: film.year })}
           testIDPrefix="pick"
         />
+        </FrozenLook>
       ) : (
         <EmptyState icon="done-all" title="That's every film" message={busy ? "Finishing…" : "Finish to make your collection."} />
       )}

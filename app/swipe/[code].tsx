@@ -8,6 +8,7 @@ import { ShareRound } from "@/src/components/swipe/ShareRound";
 import { SwipeDeck, swipeArrowRoom, useFinePointer } from "@/src/components/swipe/SwipeDeck";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
+import { FrozenLook } from "@/src/components/ui/FrozenLook";
 import { Card } from "@/src/components/ui/Layout";
 import { LiveText } from "@/src/components/ui/LiveText";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
@@ -299,11 +300,13 @@ export default function RoundScreen() {
   const index = nextFilmIndex(mine, round.films);
   const finished = index >= round.films.length;
   const filmIds = round.films.map((f) => f.id);
-  const invite = <ShareRound code={round.code} hostName={round.hostName} qrSize={wide ? 200 : 180} />;
+  // The round while swiping keeps its look from before the declutter: its header row, the people, the deck and the invite panel.
+  const invite = <FrozenLook><ShareRound code={round.code} hostName={round.hostName} qrSize={wide ? 200 : 180} /></FrozenLook>;
 
   return (
     <ScrollView contentContainerStyle={[styles.page, { alignItems: "center" }]} testID="round-screen">
       <View style={{ width: wide ? mainWidth + 360 : contentWidth, gap: spacing.lg }}>
+        <FrozenLook>
         <View style={{ gap: spacing.sm }}>
           <View style={[styles.row, { justifyContent: "space-between" }]}>
             <View style={{ gap: 2, flexShrink: 1 }}>
@@ -321,6 +324,7 @@ export default function RoundScreen() {
           </View>
           <RoundPeople swipers={people} filmIds={filmIds} myId={myId} onRemove={round.createdBy === myId ? takeOut : undefined} />
         </View>
+        </FrozenLook>
 
         {round.next && finished ? (
           <Notice tone="success">
@@ -339,6 +343,7 @@ export default function RoundScreen() {
                 ) : null}
               </>
             ) : (
+              <FrozenLook>
               <View style={{ gap: spacing.sm, alignItems: "center" }}>
                 <LiveText variant="caption" testID="swipe-progress">{`${index + 1} of ${round.films.length}`}</LiveText>
                 <SwipeDeck
@@ -353,6 +358,7 @@ export default function RoundScreen() {
                   canUndo={index > 0}
                 />
               </View>
+              </FrozenLook>
             )}
           </View>
           {wide ? <View style={{ width: 320, gap: spacing.md }}>{invite}</View> : null}
