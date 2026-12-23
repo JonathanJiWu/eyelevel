@@ -622,6 +622,7 @@ EOF
     - The 320 px `expectFits` checks: Friends (all three views), a profile, `/swipe`, and a round's join and results.
     - **Review Focus:** "More on a profile works by keyboard and screen reader": Enter on `user-more`, items with role menuitem named Report and Block, Escape returns focus.
   - Moved: `send.spec.ts:593-650`, `safety.spec.ts` and the capture's seed and shot 72 call `openUserMenu` before `user-report` or `user-block`. `find-friends.spec.ts` contacts: `find-by-email`, then `find-from-contacts`.
+  - Ruling PF8 (controller): `swipe.spec.ts:108`'s out-and-back drag (`drag(page, card, 60, -50)`) releases only after the finger is still. Add a pause of at least 150 ms (past `STILL_MS` 80) between the back move and `mouse.up`, through an option on `drag` in `e2e/swipe-helpers.ts` that only this step uses, so pending moves are delivered and the release velocity is 0. In CI's iPhone Safari engine the release was sometimes handled before the back moves, which counted a like. The test's comment already describes a still release. Test only: the swipe code stays frozen. Its assertion (still "1 of 10") is unchanged.
 - [ ] **Step 2: Run the tests and see them fail.** Run `npx jest tests/unit/feed.test.ts --selectProjects unit` and `node scripts/run-e2e.js e2e/swipe.spec.ts e2e/social.spec.ts e2e/safety.spec.ts e2e/send.spec.ts e2e/find-friends.spec.ts e2e/in-person.spec.ts --trace off --project=chromium`. Expected: FAIL.
 - [ ] **Step 3: Implement** the change list's sections "Swipe together", "Friends", "Someone's profile" and "Shared list".
   - Names and titles in the feed are underlined only on hover and focus.
@@ -718,7 +719,7 @@ EOF
   - The privacy page (`smoke.spec.ts`), carry-in P26:
     - `privacy-send` says "about 30 days" and "about 90 days";
     - `privacy-delete` names "your profile (the picture at the top right)";
-    - `privacy-find-friends` says "the first time you open Friends";
+    - `privacy-find-friends` says "on the Friends tab, the first time you open it" (the words Task 6 wrote);
     - "Updated <the date of this change>". Keep the smoke assertions in step.
   - The 320 px `expectFits` checks: the diary, a log, Import, the editor's desk and Reports.
 - [ ] **Step 2: Run the tests and see them fail.** Run `node scripts/run-e2e.js e2e/diary.spec.ts e2e/safety.spec.ts e2e/smoke.spec.ts --trace off --project=chromium` and `--project=editorial` for `e2e/editorial.spec.ts`. Expected: FAIL.
