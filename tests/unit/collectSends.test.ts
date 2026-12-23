@@ -231,3 +231,15 @@ describe("an account switch during a pass writes nothing into the second account
     expect([...alex.made, ...nobody.made]).toEqual([]);
   });
 });
+
+// M7: a pick's name is whatever its picker wrote, and it names your collection without you doing anything.
+describe("the picker's name in your collection", () => {
+  test("a name the word filter refuses for a name is Someone, in the collection's name and its with", async () => {
+    const alex = lists();
+    await makeMissingCollections(passOver([pick("sam", "Dickhead", [1]), pick("jo", "Jo", [2])], alex.library).pass);
+    expect(alex.made.map((m) => [m.name, m.info.with])).toEqual([
+      ["Alex & Someone", ["Someone"]],
+      ["Alex & Jo", ["Jo"]],
+    ]);
+  });
+});

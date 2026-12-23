@@ -7,6 +7,7 @@
  */
 import type { CollectionInput } from "@/src/data/library";
 import { LIMITS, type CollectionInfo, type LibraryEntry, type Send, type SendPick } from "@/src/data/types";
+import { isAllowed } from "./moderation";
 import { collectionName, collectionShown, isPickToken } from "./sends";
 
 /** What a pass needs of your lists and library (LibraryContext's value has it). */
@@ -42,6 +43,10 @@ export interface CollectorPass {
 
 const SETTLE_MS = 10_000;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Who a collection is with, when it's named for you: a pick's name is whatever its picker wrote, so one the word filter refuses for a name is "Someone". */
+const SOMEONE = "Someone";
+const pickerName = async (name: string) => ((await isAllowed(name, "name")) ? name : SOMEONE);
 
 /**
  * Makes the collections that are missing, one at a time. It stops, writing
@@ -82,16 +87,18 @@ export async function makeMissingCollections(pass: CollectorPass): Promise<void>
         pass.failed().add(source);
         continue;
       }
+      const name = await pickerName(pick.name);
+      if (!stillYou()) return;
       const lib = pass.library();
       const kept = new Set(pick.kept);
       const films = send.films.filter((f) => kept.has(f.movieId));
       const id = await lib.createCollection({
         name: collectionName(
           send.senderName,
-          pick.name,
+          name,
           lib.lists.map((l) => l.name),
         ),
-        info: { with: [pick.name], fromTitle: send.title, fromName: send.senderName, source },
+        info: { with: [name], fromTitle: send.title, fromName: send.senderName, source },
         films,
       });
       if (!stillYou()) return;
