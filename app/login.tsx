@@ -76,7 +76,7 @@ export default function LoginScreen() {
         </Link>
       </View>
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
-      <Button title="Sign in" onPress={submit} loading={busy === "password"} disabled={!configured || busy !== null} fullWidth size="lg" testID="login-submit" />
+      <Button title="Sign in" onPress={submit} loading={busy === "password"} disabled={!configured || busy !== null} fullWidth testID="login-submit" />
       <SocialSignIn
         redirect={redirect}
         disabled={busy === "password"}

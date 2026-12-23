@@ -57,7 +57,7 @@ export default function ForgotPasswordScreen() {
         testID="reset-email"
         onSubmitEditing={submit}
       />
-      <Button title={sent ? "Send again" : "Send reset link"} onPress={submit} loading={busy} disabled={!configured} fullWidth size="lg" testID="reset-submit" />
+      <Button title={sent ? "Send again" : "Send reset link"} onPress={submit} loading={busy} disabled={!configured} fullWidth testID="reset-submit" />
       <AppText center variant="muted">
         Remembered it?{" "}
         <Link href={{ pathname: "/login", params: email ? { email } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }}>

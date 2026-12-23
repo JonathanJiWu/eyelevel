@@ -94,8 +94,8 @@ test("on phones the top bars slide away while scrolling down and come back on th
   await test.step("other tabs start with their bars in view and hide them the same way", async () => {
     await wheel(page, grid, 900);
     await expect(header).not.toBeInViewport();
-    // A shorter screen, so the Together page has room to scroll.
-    await page.setViewportSize({ width: 390, height: 420 });
+    // A shorter screen, so the shorter Together page still has room to scroll.
+    await page.setViewportSize({ width: 390, height: 200 });
     await page.getByTestId("tab-together").click();
     const together = page.getByTestId("together-screen");
     await expect(together).toBeVisible();
@@ -103,7 +103,8 @@ test("on phones the top bars slide away while scrolling down and come back on th
     // the one on the Together screen.
     const togetherHeader = together.locator("xpath=ancestor::div[.//header][1]").getByTestId("theme-toggle");
     await expect(togetherHeader).toBeInViewport();
-    await wheel(page, together, 200);
+    // (The bars hide only with 320 px left to scroll, so a shorter page takes a shorter screen and a shorter scroll.)
+    await wheel(page, together, 80);
     await expect(togetherHeader).not.toBeInViewport();
     await wheel(page, together, -60);
     await expect(togetherHeader).toBeInViewport();

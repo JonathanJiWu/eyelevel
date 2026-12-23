@@ -801,7 +801,6 @@ async function captureViewport(browser: Browser, viewport: Viewport, data: Seed)
           await page.getByTestId("register-username").fill(nia.username);
           await page.getByTestId("register-email").fill(nia.email);
           await page.getByTestId("register-password").fill(nia.password);
-          await page.getByTestId("register-confirm").fill(nia.password);
           await expect(page.getByText(`@${nia.username} is available`)).toBeVisible();
           await page.getByTestId("register-submit").click();
           await expect(page.getByTestId("confirm-email")).toBeVisible();

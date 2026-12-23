@@ -50,7 +50,7 @@ import { radius, spacing } from "@/src/theme/colors";
 export default function ProfileScreen() {
   return (
     <ScrollScreen narrow testID="profile-screen">
-      <RequireAccount icon="person" title="Your profile" message="Sign in to manage your profile, privacy settings and preferences.">
+      <RequireAccount icon="person" title="Your profile" message="Manage your profile, privacy and preferences.">
         <ProfileContent />
       </RequireAccount>
       <View style={{ marginTop: spacing.xl }}>

@@ -3,10 +3,8 @@ import React, { useEffect, useState } from "react";
 import { AuthLayout, safeRedirect } from "@/src/components/auth/AuthLayout";
 import { SocialSignIn } from "@/src/components/auth/SocialSignIn";
 import { SignUpAgreement } from "@/src/components/safety/RulesAgreement";
-import { FINDABLE_BY } from "@/src/components/social/FindFriends";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { ToggleRow } from "@/src/components/ui/Layout";
 import { LoadingState, Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { isUsernameAvailable } from "@/src/data/profile";
@@ -20,7 +18,7 @@ import { isAllowed, MODERATION_MESSAGE } from "@/src/lib/moderation";
 import { sanitizeText, usernameFromName, validateDisplayName, validateEmail, validatePassword, validateUsername } from "@/src/lib/validation";
 import { fonts } from "@/src/theme/fonts";
 
-type Field = "displayName" | "username" | "email" | "password" | "confirm" | "form";
+type Field = "displayName" | "username" | "email" | "password" | "form";
 
 export default function RegisterScreen() {
   const params = useLocalSearchParams<{ redirect?: string }>();
@@ -33,10 +31,8 @@ export default function RegisterScreen() {
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<Partial<Record<Field, string | null>>>({});
   const [availability, setAvailability] = useState<"idle" | "checking" | "available" | "taken" | "refused">("idle");
-  const [findable, setFindable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
   const debouncedUsername = useDebouncedValue(username.trim(), 400);
@@ -71,7 +67,6 @@ export default function RegisterScreen() {
       username: validateUsername(username) ?? (availability === "taken" ? `@${username.trim()} is already taken.` : null),
       email: validateEmail(email),
       password: validatePassword(password),
-      confirm: password === confirm ? null : "Passwords don't match.",
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
@@ -95,7 +90,7 @@ export default function RegisterScreen() {
         return;
       }
       // Next: confirming the email address (src/components/auth/AccountChecks.tsx).
-      await signUp({ email, password, displayName, username, findable });
+      await signUp({ email, password, displayName, username });
       router.dismissTo(redirect as never);
     } catch (e) {
       const code = errorCode(e);
@@ -134,23 +129,15 @@ export default function RegisterScreen() {
         error={errors.password}
         helper="At least 8 characters, including a letter and a number."
         testID="register-password"
-      />
-      <TextField label="Confirm password" value={confirm} onChangeText={setConfirm} password autoComplete="new-password" error={errors.confirm} testID="register-confirm" onSubmitEditing={submit} />
-      <ToggleRow
-        label="Let friends find me"
-        description={`${FINDABLE_BY} can find you here. You can change this later in your profile.`}
-        value={findable}
-        onValueChange={setFindable}
-        testID="register-findable"
+        onSubmitEditing={submit}
       />
       {errors.form ? <Notice tone="danger">{errors.form}</Notice> : null}
-      <Button title="Create account" onPress={submit} loading={busy} disabled={!configured || providerBusy} fullWidth size="lg" testID="register-submit" />
+      <Button title="Create account" onPress={submit} loading={busy} disabled={!configured || providerBusy} fullWidth testID="register-submit" />
       {/* Once, for the form and the Google, GitHub and Facebook buttons below; right under the button, so it's on screen when it's tapped. */}
       <SignUpAgreement />
       <SocialSignIn
         redirect={redirect}
         disabled={busy}
-        findable={findable}
         showAgreement={false}
         onBusyChange={setProviderBusy}
         onError={(form) => setErrors(form ? { form } : {})}

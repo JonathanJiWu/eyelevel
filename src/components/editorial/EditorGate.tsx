@@ -21,7 +21,7 @@ export function EditorGate({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <RequireAccount icon="edit-note" title="Editor’s desk" message="Sign in with an editor account to curate and publish Editor’s Choice lists.">
+      <RequireAccount icon="edit-note" title="Editor’s desk" message="Sign in with an editor account to curate lists.">
         <EditorCheck>{children}</EditorCheck>
       </RequireAccount>
     </View>

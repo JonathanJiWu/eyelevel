@@ -147,7 +147,7 @@ export default function PrivacyScreen() {
 
       <Section title="Finding friends" testID="privacy-find-friends">
         <Item>
-          <B>Let friends find me</B> is off until you turn it on (when you sign up, on the Friends tab, or in your privacy settings). While it’s on,
+          <B>Let friends find me</B> is off until you turn it on (on the Friends tab, the first time you open it, or in your profile’s privacy settings). While it’s on,
           anyone signed in who has your email address, or knows your GitHub account, can find your profile. eyelevel keeps a SHA-256 code of your
           verified email address for this, never the address itself, but anyone who already has the address can make the same code: that’s how
           friends find you. Turning it off deletes the codes.

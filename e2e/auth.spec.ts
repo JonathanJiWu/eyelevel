@@ -3,6 +3,7 @@ import {
   addProviderAccount,
   confirmOnPanel,
   expect,
+  expectFits,
   FIRESTORE_EMULATOR,
   lookupAccount,
   newPage,
@@ -73,11 +74,16 @@ test.describe("authentication", () => {
     await expect(page.getByText("Enter your email address.")).toBeVisible();
     await page.getByTestId("register-email").fill("not-an-email");
     await page.getByTestId("register-password").fill("short");
-    await page.getByTestId("register-confirm").fill("different");
     await page.getByTestId("register-submit").click();
     await expect(page.getByText("Enter a valid email address.")).toBeVisible();
     await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
-    await expect(page.getByText("Passwords don't match.")).toBeVisible();
+    // No second field: the eye button shows what was typed.
+    await expect(page.getByTestId("register-confirm")).toHaveCount(0);
+    await page.getByTestId("register-password").fill("typed-password1");
+    await expect(page.getByTestId("register-password")).toHaveJSProperty("type", "password");
+    await page.getByRole("button", { name: "Show password" }).click();
+    await expect(page.getByTestId("register-password")).toHaveJSProperty("type", "text");
+    await expect(page.getByTestId("register-password")).toHaveValue("typed-password1");
 
     await register(page, user);
     await expect(page).toHaveURL(/\/$/);
@@ -115,7 +121,6 @@ test.describe("authentication", () => {
     await page.goto("/register");
     await page.getByTestId("register-email").fill(user.email);
     await page.getByTestId("register-password").fill(user.password);
-    await page.getByTestId("register-confirm").fill(user.password);
 
     // Usernames get the whole word list; display names, people's real names, only slurs.
     await page.getByTestId("register-name").fill("Dick Smith");
@@ -192,7 +197,6 @@ test.describe("authentication", () => {
     await page.getByTestId("register-username").fill(second.username);
     await page.getByTestId("register-email").fill(first.email);
     await page.getByTestId("register-password").fill(second.password);
-    await page.getByTestId("register-confirm").fill(second.password);
     await expect(page.getByText(`@${second.username} is available`)).toBeVisible();
     await page.getByTestId("register-submit").click();
     await expect(page.getByText(/An account with this email already exists/)).toBeVisible();
@@ -402,6 +406,71 @@ test.describe("authentication", () => {
     await popup.getByText(fbEmail).click();
     await expect(signedOutHeader(page)).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test("Sign in and Create account have no second eyelevel and no box, About at the bottom, and Create account has no Confirm password or Let friends find me", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const path of ["/login", "/register", "/forgot-password"]) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        const form = page.getByTestId("auth-form");
+        await expect(form).toBeVisible();
+        // The top bar has the wordmark; the form doesn't repeat it.
+        await expect(form.getByText(/^eyelevel$/i)).toHaveCount(0);
+        // The title leads the column, and nothing draws a box around the form.
+        await expect(form.getByRole("heading").first()).toBeVisible();
+        const box = await form.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            border: style.borderTopWidth,
+            background: style.backgroundColor,
+          };
+        });
+        expect(box.border).toBe("0px");
+        expect(box.background).toBe("rgba(0, 0, 0, 0)");
+        // About is below the form.
+        const about = page.getByTestId("about-card");
+        await expect(about).toBeVisible();
+        const formBox = (await form.boundingBox())!;
+        const aboutBox = (await about.boundingBox())!;
+        expect(aboutBox.y).toBeGreaterThanOrEqual(formBox.y + formBox.height);
+        await expect(page.getByTestId("auth-privacy-link")).toHaveCount(0);
+      });
+    }
+    await page.goto("/register");
+    await expect(page.getByTestId("register-confirm")).toHaveCount(0);
+    await expect(page.getByText("Confirm password")).toHaveCount(0);
+    await expect(page.getByTestId("register-findable")).toHaveCount(0);
+    await expect(page.getByText("Let friends find me")).toHaveCount(0);
+    // The agreement stays, right under Create account.
+    await expect(page.getByTestId("register-submit")).toBeVisible();
+    await expect(page.getByText(/Community rules/).first()).toBeVisible();
+  });
+
+  test("the sign-in pages fit the smallest phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const path of ["/login", "/register", "/forgot-password"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("auth-form")).toBeVisible();
+      await expectFits(page);
+    }
+  });
+
+  test("every sign-in prompt is a title and one line", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const path of ["/lists", "/friends", "/import", "/diary/x"]) {
+      await page.goto(path);
+      const prompt = visible(page.getByTestId("sign-in-prompt"));
+      await expect(prompt).toBeVisible();
+      const message = prompt.getByTestId("sign-in-prompt-message");
+      await expect(message, path).toBeVisible();
+      expect((await message.textContent())!.length, path).toBeLessThanOrEqual(55);
+      const lines = await message.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+      expect(lines, `${path}: the message is one line`).toBeLessThan(1.5);
+      await expect(prompt.getByRole("button", { name: "Sign in or create an account" })).toBeVisible();
+    }
   });
 
   test("the privacy page explains what's stored and how to delete it, and the auth pages link to it", async ({ page }) => {

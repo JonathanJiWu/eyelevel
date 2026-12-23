@@ -67,6 +67,8 @@ test("the privacy page says who sees reports, what they copy and how long they'r
   // And that it keeps which version of the community rules you agreed to.
   const privacy = page.getByTestId("privacy-screen");
   await expect(privacy).toContainText("which version of the Community rules you agreed to");
+  // Sign-up no longer asks "Let friends find me": the Friends tab does, the first time.
+  await expect(privacy.getByTestId("privacy-find-friends")).toContainText("on the Friends tab, the first time you open it, or in your profile’s privacy settings");
   await expect(privacy.getByRole("link", { name: "Community rules" })).toHaveAttribute("href", "/rules");
   // How to get in touch: eyelevel's support address.
   await expect(page.getByTestId("privacy-contact").getByRole("link", { name: SUPPORT_ADDRESS })).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");

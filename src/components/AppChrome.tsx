@@ -168,6 +168,7 @@ export function RequireAccount({
   children: React.ReactNode;
   icon?: IconName;
   title: string;
+  /** One line, about 50 characters at most. */
   message: string;
   /** Shown instead of the standard sign-in prompt when signed out. */
   signedOut?: React.ReactNode;

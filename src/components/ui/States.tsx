@@ -48,7 +48,7 @@ export function EmptyState({
         {title}
       </AppText>
       {message ? (
-        <AppText variant="muted" center style={{ marginTop: 6, maxWidth: 420 }}>
+        <AppText variant="muted" center style={{ marginTop: 6, maxWidth: 420 }} testID={testID ? `${testID}-message` : undefined}>
           {message}
         </AppText>
       ) : null}

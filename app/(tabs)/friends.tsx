@@ -30,7 +30,7 @@ import { spacing } from "@/src/theme/colors";
 export default function FriendsScreen() {
   return (
     <ScrollScreen testID="friends-screen">
-      <RequireAccount icon="group" title="Watch with friends" message="Sign in to add friends, see what they want to watch and find the films you all want.">
+      <RequireAccount icon="group" title="Watch with friends" message="Add friends and find the films you all want.">
         <FriendsContent />
       </RequireAccount>
     </ScrollScreen>

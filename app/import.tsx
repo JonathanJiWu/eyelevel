@@ -29,7 +29,7 @@ export default function ImportScreen() {
   return (
     <ScrollScreen narrow testID="import-screen">
       <Stack.Screen options={{ title: "Import" }} />
-      <RequireAccount icon="file-upload" title="Sign in to import" message="Bring your diary, ratings and lists over from Letterboxd or IMDb.">
+      <RequireAccount icon="file-upload" title="Sign in to import" message="Bring your diary and lists from Letterboxd or IMDb.">
         {Platform.OS === "web" ? (
           <ImportWizard />
         ) : (

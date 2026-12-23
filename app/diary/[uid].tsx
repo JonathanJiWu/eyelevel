@@ -29,7 +29,7 @@ const PAGE = 40;
 export default function DiaryScreen() {
   return (
     <ScrollScreen narrow>
-      <RequireAccount icon="menu-book" title="Sign in to see diaries" message="Diaries are shared between friends on eyelevel.">
+      <RequireAccount icon="menu-book" title="Sign in to see diaries" message="Diaries are shared between friends.">
         <DiaryContent />
       </RequireAccount>
     </ScrollScreen>

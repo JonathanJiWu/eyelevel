@@ -6,14 +6,13 @@ import { ActiveFilters } from "@/src/components/movies/ActiveFilters";
 import { FilterSheet } from "@/src/components/movies/FilterSheet";
 import { MovieCard } from "@/src/components/movies/MovieCard";
 import { StreamingBadge } from "@/src/components/movies/StreamingBadge";
-import { FindFriends } from "@/src/components/social/FindFriends";
 import { PickCard } from "@/src/components/together/PickCard";
 import { TogetherPitch } from "@/src/components/together/TogetherPitch";
 import { AppText } from "@/src/components/ui/AppText";
 import { AvatarStack } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
 import { Chip, ChipRow, Segmented } from "@/src/components/ui/Chip";
-import { Card, ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { EmptyState, ErrorState, LoadingState, Notice, Skeleton } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLibrary } from "@/src/context/LibraryContext";
@@ -359,8 +358,8 @@ function TogetherContent() {
   const tileCols = columns(140, 6, pageWidth);
   const tileWidth = Math.floor((pageWidth - GAP * (tileCols - 1)) / tileCols);
   const activeCount = countActiveFilters(filters);
-  const both = pair ? "both" : "all";
   const lookupError = filterFacts.error ?? filterOffers.error ?? people.error;
+  const showCount = sorting || selection.pending > 0 || selection.films.length !== countOf(activeView);
   const checking = selection.pending > 0 && (filterFacts.loading || filterOffers.loading || people.loading);
 
   const wantLabel = (film: GroupFilm) => {
@@ -426,62 +425,52 @@ function TogetherContent() {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      <Card testID="together-group">
-        <View style={{ gap: spacing.md }}>
-          <View style={{ gap: 4 }}>
-            <AppText variant="eyebrow" color={colors.primary}>
-              Watch together
-            </AppText>
-            <AppText variant="title" accessibilityRole="header" testID="together-title">
-              {groupLabel(chosen.map((f) => displayName(f)))}
-            </AppText>
-            <AppText variant="muted">Pick who’s watching — one friend or a few. You’ll see the films you all want, then narrow them down.</AppText>
-          </View>
-          <ChipRow>
-            {social.friends.map((f) => {
-              const on = chosenIds.has(f.uid);
-              return (
-                <Chip
-                  key={f.uid}
-                  label={displayName(f)}
-                  icon={on ? "check" : undefined}
-                  selected={on}
-                  disabled={!on && chosen.length >= MAX_GROUP}
-                  onPress={() => toggleFriend(f.uid)}
-                  accessibilityLabel={`${on ? "Remove" : "Add"} ${displayName(f)}`}
-                  testID={`pick-${f.profile?.username ?? f.uid}`}
-                />
-              );
-            })}
-            {everyone ? (
+      <View style={{ gap: spacing.md }}>
+        <PageTitle testID="together-title">{groupLabel(chosen.map((f) => displayName(f)))}</PageTitle>
+        <ChipRow>
+          {social.friends.map((f) => {
+            const on = chosenIds.has(f.uid);
+            return (
               <Chip
-                label="Everyone"
-                icon="groups"
-                selected={allChosen}
-                onPress={() => setSelected(allChosen ? [] : social.friends.map((f) => f.uid))}
-                testID="pick-everyone"
+                key={f.uid}
+                label={displayName(f)}
+                icon={on ? "check" : undefined}
+                selected={on}
+                disabled={!on && chosen.length >= MAX_GROUP}
+                onPress={() => toggleFriend(f.uid)}
+                accessibilityLabel={`${on ? "Remove" : "Add"} ${displayName(f)}`}
+                testID={`pick-${f.profile?.username ?? f.uid}`}
               />
-            ) : null}
-            <Chip label="Add friends" icon="person-add" onPress={() => router.navigate({ pathname: "/friends", params: { view: "people" } })} testID="together-add-friends" />
-          </ChipRow>
-          {recentGroups.length ? (
-            <View style={styles.recent}>
-              <AppText variant="caption">Recent</AppText>
-              <ChipRow>
-                {recentGroups.map((g, i) => (
-                  <Chip
-                    key={g.join(",")}
-                    icon="history"
-                    label={namesLabel(g.map((id) => displayName(friendsById.get(id))))}
-                    onPress={() => setSelected(g)}
-                    testID={`recent-group-${i}`}
-                  />
-                ))}
-              </ChipRow>
-            </View>
+            );
+          })}
+          {everyone ? (
+            <Chip
+              label="Everyone"
+              icon="groups"
+              selected={allChosen}
+              onPress={() => setSelected(allChosen ? [] : social.friends.map((f) => f.uid))}
+              testID="pick-everyone"
+            />
           ) : null}
-        </View>
-      </Card>
+          <Chip label="Add friends" icon="person-add" onPress={() => router.navigate({ pathname: "/friends", params: { view: "people" } })} testID="together-add-friends" />
+        </ChipRow>
+        {recentGroups.length ? (
+          <View style={styles.recent}>
+            <AppText variant="caption">Recent</AppText>
+            <ChipRow>
+              {recentGroups.map((g, i) => (
+                <Chip
+                  key={g.join(",")}
+                  icon="history"
+                  label={namesLabel(g.map((id) => displayName(friendsById.get(id))))}
+                  onPress={() => setSelected(g)}
+                  testID={`recent-group-${i}`}
+                />
+              ))}
+            </ChipRow>
+          </View>
+        ) : null}
+      </View>
 
       {chosen.length === 0 ? (
         <EmptyState icon="groups" title="Who’s watching?" message="Pick one friend, or a few, to see the films you all want." testID="together-choose" />
@@ -501,10 +490,6 @@ function TogetherContent() {
             <View style={{ flex: 1, minWidth: 180 }}>
               <AppText variant="title" testID="match-score">
                 {matchScore(group)}% match
-              </AppText>
-              <AppText variant="caption" testID="together-headline">
-                {countOf("all")} {countOf("all") === 1 ? "film" : "films"} you {both} want
-                {countOf("seen") ? ` · ${countOf("seen")} ${pair ? "you’ve both seen" : "seen by two or more of you"}` : ""}
               </AppText>
             </View>
             <Button title="Pick for us" icon="casino" onPress={onPick} disabled={!selection.films.length || sorting} testID="pick-for-us" />
@@ -545,14 +530,13 @@ function TogetherContent() {
             <Button
               title={activeCount ? `Filters (${activeCount})` : "Filters"}
               icon="tune"
-              size="sm"
-              variant={activeCount ? "primary" : "secondary"}
+              variant="secondary"
               onPress={() => setFiltersOpen(true)}
               testID="open-filters"
             />
             {activeView !== "seen" ? (
               <Chip
-                label="Hide films any of you have seen"
+                label="Hide seen"
                 icon={hideSeen ? "visibility-off" : "visibility"}
                 selected={hideSeen}
                 onPress={() => setHideSeen(!hideSeen)}
@@ -563,16 +547,19 @@ function TogetherContent() {
           <ActiveFilters filters={filters} onChange={setFilters} sortLabels={SORT_LABELS} />
 
           <View style={{ gap: spacing.md }}>
-            <View style={styles.status}>
-              <AppText variant="caption" testID="together-count">
-                {sorting
-                  ? `Sorting ${selection.total.toLocaleString()} films…`
-                  : `${selection.films.length.toLocaleString()} ${selection.films.length === 1 ? "film" : "films"}${
-                      selection.pending ? (checking ? ` · checking ${selection.pending.toLocaleString()} more…` : ` · ${selection.pending.toLocaleString()} not checked`) : ""
-                    }`}
-              </AppText>
-              {checking ? <ActivityIndicator size="small" color={colors.primary} /> : null}
-            </View>
+            {/* The tab says how many films there are; this adds only what it doesn't (a filter's count, films still being checked). */}
+            {showCount ? (
+              <View style={styles.status}>
+                <AppText variant="caption" testID="together-count">
+                  {sorting
+                    ? `Sorting ${selection.total.toLocaleString()} films…`
+                    : `${selection.films.length.toLocaleString()} ${selection.films.length === 1 ? "film" : "films"}${
+                        selection.pending ? (checking ? ` · checking ${selection.pending.toLocaleString()} more…` : ` · ${selection.pending.toLocaleString()} not checked`) : ""
+                      }`}
+                </AppText>
+                {checking ? <ActivityIndicator size="small" color={colors.primary} /> : null}
+              </View>
+            ) : null}
             {capped ? <AppText variant="caption">Checking the {MAX_CHECKED.toLocaleString()} films most of you want.</AppText> : null}
             {lookupError && !checking ? (
               <View style={styles.errorRow}>
@@ -581,7 +568,6 @@ function TogetherContent() {
                 </AppText>
                 <Button
                   title="Try again"
-                  size="sm"
                   variant="secondary"
                   onPress={() => {
                     filterFacts.retry();
@@ -634,25 +620,19 @@ function TogetherContent() {
             )}
             {!sorting && selection.films.length > shown ? (
               <View style={styles.center}>
-                <Button title="Show more" variant="secondary" size="sm" onPress={() => setShown((n) => n + PAGE)} testID="together-more" />
+                <Button title="Show more" variant="secondary" onPress={() => setShown((n) => n + PAGE)} testID="together-more" />
               </View>
             ) : null}
           </View>
 
           <View style={[styles.suggestions, { borderTopColor: colors.border }]} testID="together-suggestions">
-            <View style={{ gap: 4 }}>
-              <AppText variant="eyebrow" color={colors.primary}>
-                Discover together
-              </AppText>
-              <AppText variant="title" accessibilityRole="header">
-                New to all of you
-              </AppText>
-              <AppText variant="muted">
-                {seedTitles.length
-                  ? `Films like ${seedTitles.join(", ")}${seeds.length > seedTitles.length ? " and more" : ""} that none of you has saved or seen. Your filters apply here too.`
-                  : "Save a few films to your watchlists and suggestions for all of you show up here."}
-              </AppText>
-            </View>
+            <SectionHeader
+              title="Suggestions"
+              subtitle={
+                seedTitles.length ? `Like ${namesLabel(seedTitles)}, and new to all of you` : "Save a few films to your watchlists and suggestions for all of you show up here."
+              }
+              subtitleTestID="together-suggestions-line"
+            />
             {!seeds.length ? null : recs.error ? (
               <ErrorState title="Couldn’t load suggestions" message={recs.error} onRetry={recs.retry} />
             ) : recs.loading || (suggestionsChecking && !suggestions.length) ? (
@@ -696,15 +676,13 @@ function TogetherContent() {
                 <Button
                   title="More suggestions"
                   variant="secondary"
-                  size="sm"
                   onPress={() => setShownSuggestions((n) => n + SUGGESTIONS_PAGE)}
                   testID="together-more-suggestions"
                 />
               ) : null}
               <Button
                 title={activeCount ? "Browse every film with these filters" : "Browse every film"}
-                variant="ghost"
-                size="sm"
+                variant="quiet"
                 icon="explore"
                 onPress={() => router.navigate({ pathname: "/", params: filtersToParams(filters) })}
                 testID="together-browse"
@@ -725,31 +703,19 @@ function TogetherContent() {
   );
 }
 
-/** Before any friends: what this is for, and the ways to find them. */
+/** Before any friends: one empty state, leading to Friends. */
 function NoFriends() {
   const router = useRouter();
-  const { colors } = useTheme();
   return (
-    <View style={{ gap: spacing.lg }} testID="together-no-friends">
-      <Card>
-        <View style={{ gap: spacing.sm }}>
-          <AppText variant="eyebrow" color={colors.primary}>
-            Watch together
-          </AppText>
-          <AppText variant="title" accessibilityRole="header">
-            Who are you watching with?
-          </AppText>
-          <AppText variant="muted">
-            Add a friend and eyelevel lines up your watchlists: the films you both want, what only one of you has found, and new films for the two of you. It works
-            for a whole group, too.
-          </AppText>
-          <View style={styles.controls}>
-            <Button title="Find people" icon="person-search" onPress={() => router.navigate({ pathname: "/friends", params: { view: "people" } })} testID="together-find-people" />
-          </View>
-        </View>
-      </Card>
-      <FindFriends />
-    </View>
+    <EmptyState
+      icon="groups"
+      title="Who are you watching with?"
+      message="Add a friend and your watchlists line up."
+      actionLabel="Find friends"
+      onAction={() => router.navigate({ pathname: "/friends", params: { view: "people" } })}
+      actionTestID="together-find-people"
+      testID="together-no-friends"
+    />
   );
 }
 

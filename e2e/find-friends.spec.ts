@@ -26,16 +26,15 @@ const stamp = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1000
 
 /**
  * A new member who signs up with Google (the emulator's window, where email
- * addresses count as verified). From the sign-up page they choose "Let friends
- * find me" (`findable`); from the sign-in page they choose nothing yet.
+ * addresses count as verified). They choose nothing at sign-up: the Friends
+ * tab asks them the first time they open it.
  */
-async function googleMember(browser: Browser, prefix: string, findable?: boolean) {
+async function googleMember(browser: Browser, prefix: string) {
   const { context, page } = await newPage(browser);
   const id = stamp();
   const email = `${prefix}_${id}@example.com`;
   const name = `${prefix[0].toUpperCase()}${prefix.slice(1)} ${id.slice(-4)}`;
-  await page.goto(findable === undefined ? "/login" : "/register");
-  if (findable) await page.getByTestId("register-findable").click();
+  await page.goto("/login");
   const popup = await providerWindow(page, "google");
   await addProviderAccount(popup, email, name);
   await expect(visible(page.getByTestId("header-profile"))).toBeVisible();
@@ -56,13 +55,20 @@ async function openPeople(page: Page) {
 test.describe("finding friends", () => {
   test("members choose whether they can be found; contacts and email addresses find only those who said yes", async ({ browser }) => {
     test.setTimeout(180_000);
-    const bea = await googleMember(browser, "bea", true);
-    const cal = await googleMember(browser, "cal", false);
+    const bea = await googleMember(browser, "bea");
+    const cal = await googleMember(browser, "cal");
+    // Each is asked on the first visit to Friends: Bea says yes, Cal says no.
+    await openPeople(bea.page);
+    await bea.page.getByTestId("findable-prompt").getByTestId("findable-yes").click();
+    await openPeople(cal.page);
+    await cal.page.getByTestId("findable-prompt").getByTestId("findable-no").click();
     await expectEntry(emailKey(bea.email), bea.uid);
     expect((await findByEntries()).some((e) => e.uid === cal.uid)).toBe(false);
-    // Bea was asked when she signed up, so the Friends tab doesn't ask again.
+    // Not asked again.
     await openPeople(bea.page);
     await expect(bea.page.getByTestId("findable-prompt")).toHaveCount(0);
+    await openPeople(cal.page);
+    await expect(cal.page.getByTestId("findable-prompt")).toHaveCount(0);
 
     const ann = await googleMember(browser, "ann");
     const errors = trackErrors(ann.page);
@@ -158,7 +164,12 @@ test.describe("finding friends", () => {
     const ann = uniqueUser("annie");
     await register(page, ann);
     await openPeople(page);
-    // Signed up with the form and the switch left off: not asked again.
+    // Signed up with the form, which doesn't ask: Ann is asked here, says no, and isn't asked again.
+    await expect(page.getByTestId("findable-prompt")).toBeVisible();
+    await page.getByTestId("findable-no").click();
+    await expect(page.getByTestId("findable-prompt")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("find-friends")).toBeVisible();
     await expect(page.getByTestId("findable-prompt")).toHaveCount(0);
     await page.getByTestId("invite-friends").click();
     await expect(toast(page)).toContainText("Invite link copied");
@@ -171,6 +182,11 @@ test.describe("finding friends", () => {
     const errors = trackErrors(guest.page);
     await guest.page.goto(link);
     await expect(guest.page.getByTestId("invite-screen")).toContainText("Watch with friends on eyelevel");
+    // One line and no eyebrow; Create account is the Main button, Sign in the Secondary.
+    await expect(guest.page.getByTestId("invite-screen")).not.toContainText("You're invited");
+    const fill = (id: string) => guest.page.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await fill("invite-register")).not.toBe("rgba(0, 0, 0, 0)");
+    expect(await fill("invite-sign-in")).toBe("rgba(0, 0, 0, 0)");
     await guest.page.getByTestId("invite-register").click();
     await expect(guest.page).toHaveURL(/\/register\?redirect=/);
     const ben = uniqueUser("ben");
@@ -178,7 +194,6 @@ test.describe("finding friends", () => {
     await guest.page.getByTestId("register-username").fill(ben.username);
     await guest.page.getByTestId("register-email").fill(ben.email);
     await guest.page.getByTestId("register-password").fill(ben.password);
-    await guest.page.getByTestId("register-confirm").fill(ben.password);
     await expect(guest.page.getByText(`@${ben.username} is available`)).toBeVisible();
     await guest.page.getByTestId("register-submit").click();
     await expect(guest.page).toHaveURL(new RegExp(`/user/${annUid}$`));
@@ -207,13 +222,15 @@ test.describe("finding friends", () => {
     await useRealProviderRules(gus.page, { numericIds: true });
     const gusEmail = `gus_${stamp()}@example.com`;
     await gus.page.goto("/register");
-    await gus.page.getByTestId("register-findable").click();
     const popup = await providerWindow(gus.page, "github");
     await addProviderAccount(popup, gusEmail, "Gus Hub");
     // GitHub doesn't vouch for his email address, so he confirms it first;
     // then he's found by it and by his GitHub account.
     await confirmOnPanel(gus.page, gusEmail);
     await expect(visible(gus.page.getByTestId("header-profile"))).toBeVisible();
+    // Sign-up doesn't ask; the Friends tab does, and he says yes.
+    await openPeople(gus.page);
+    await gus.page.getByTestId("findable-yes").click();
     const gusAccount = await lookupAccount(gusEmail);
     const gusGithubId = gusAccount.providerUserInfo?.find((p) => p.providerId === "github.com")?.rawId ?? "";
     expect(gusGithubId).toMatch(/^[1-9]\d{8}$/);

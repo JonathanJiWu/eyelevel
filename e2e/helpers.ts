@@ -145,7 +145,6 @@ export async function register(page: Page, user: TestUser, { redirect }: { redir
   await username.fill(user.username);
   await page.getByTestId("register-email").fill(user.email);
   await page.getByTestId("register-password").fill(user.password);
-  await page.getByTestId("register-confirm").fill(user.password);
   await expect(page.getByText(`@${user.username} is available`)).toBeVisible();
   await page.getByTestId("register-submit").click();
   await expect(page).not.toHaveURL(/\/register/);

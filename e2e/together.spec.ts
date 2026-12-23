@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { addToLists, expect, newUserPage, test, toast, trackErrors, type TestUser, visible } from "./helpers";
+import { addToLists, expect, expectFits, newUserPage, test, toast, trackErrors, type TestUser, visible } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -43,7 +43,22 @@ test("signed out, Watch together explains itself and leads to an account", async
   await expect(page.getByTestId("swipe-hero-together")).toHaveCount(0);
   await visible(page.getByTestId("tab-together")).click();
   await expect(page).toHaveURL(/\/together$/);
-  await expect(visible(page.getByTestId("together-pitch"))).toContainText("Find the film you’ll all want to watch.");
+  const pitch = visible(page.getByTestId("together-pitch"));
+  await expect(pitch).toContainText("Find the film you’ll all want to watch.");
+  // Three short lines, no step cards, no eyebrow, no "Browse films first".
+  const titles = ["Add your friends", "See what you all want", "Narrow it down, or let us pick"];
+  for (const [i, title] of titles.entries()) {
+    const line = pitch.getByTestId(`together-line-${i}`);
+    await expect(line).toContainText(title);
+    const box = await line.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { border: style.borderTopWidth, background: style.backgroundColor };
+    });
+    expect(box, `"${title}" is a line, not a card`).toEqual({ border: "0px", background: "rgba(0, 0, 0, 0)" });
+  }
+  await expect(pitch.getByText("Watch together", { exact: true })).toHaveCount(0);
+  await expect(pitch).not.toContainText("Browse films first");
+  await expect(pitch.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await visible(page.getByTestId("together-sign-up")).click();
   await expect(page).toHaveURL(/\/register\?redirect=%2Ftogether$/);
   expect(errors).toEqual([]);
@@ -53,8 +68,16 @@ test("with no friends yet, Watch together leads to finding them", async ({ brows
   const { context, page } = await newUserPage(browser, "solo");
   await visible(page.getByTestId("tab-together")).click();
   await expect(page).toHaveURL(/\/together$/);
-  await expect(page.getByTestId("together-no-friends")).toBeVisible();
-  await page.getByTestId("together-find-people").click();
+  const empty = page.getByTestId("together-no-friends");
+  await expect(empty).toBeVisible();
+  await expect(empty).toContainText("Who are you watching with?");
+  await expect(empty.getByText("Watch together", { exact: true })).toHaveCount(0);
+  // One empty state: the Find-friends card lives on Friends.
+  await expect(page.getByTestId("find-friends")).toHaveCount(0);
+  const find = page.getByTestId("together-find-people");
+  await expect(find).toHaveText("Find friends");
+  expect(await find.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await find.click();
   await expect(page).toHaveURL(/\/friends\?view=people$/);
   await context.close();
 });
@@ -85,7 +108,21 @@ test("a group: the films you all want, narrowed down and picked, and new ones fo
     await expect(page.getByTestId(`pick-${bob.user.username}`)).toHaveAttribute("aria-checked", "true");
     // 3 of the 6 films either of you wants.
     await expect(page.getByTestId("match-score")).toHaveText("50% match");
-    await expect(page.getByTestId("together-headline")).toContainText("3 films you both want");
+    // The tab holds the count; nothing repeats it under the score.
+    await expect(page.getByTestId("together-views").getByRole("tab", { name: "Both want (3)" })).toBeVisible();
+    await expect(page.getByTestId("together-headline")).toHaveCount(0);
+    await expect(page.getByTestId("together-count")).toHaveCount(0);
+    // No eyebrow, no explainer, no box around the group.
+    await expect(screen.getByText("Watch together", { exact: true })).toHaveCount(0);
+    await expect(screen).not.toContainText("Pick who’s watching");
+    await expect(page.getByTestId("together-group")).toHaveCount(0);
+    await expect(screen.getByTestId("toggle-hide-seen")).toContainText(/Hide seen$/);
+    // Pick for us is the only filled button.
+    const fill = (id: string) => screen.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const main = await fill("pick-for-us");
+    expect(main).not.toBe("rgba(0, 0, 0, 0)");
+    expect(await fill("open-filters")).not.toBe(main);
+    expect(await fill("toggle-hide-seen")).not.toBe(main);
     await expect.poll(() => cardIds(results)).toEqual([INCEPTION, PARASITE, PULP_FICTION]);
     await showView(page, `Only ${bob.user.displayName}`);
     await expect.poll(() => cardIds(results)).toEqual([MEMENTO]);
@@ -130,6 +167,10 @@ test("a group: the films you all want, narrowed down and picked, and new ones fo
     await expect.poll(() => cardIds(results)).toEqual([INTERSTELLAR]);
     await expect(page.getByTestId("together-count")).toHaveText("1 film");
     await expect(screen.getByTestId("open-filters")).toContainText("Filters (1)");
+    // With a filter on, Filters is still not filled.
+    expect(await screen.getByTestId("open-filters").evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+      await screen.getByTestId("pick-for-us").evaluate((el) => getComputedStyle(el).backgroundColor),
+    );
   });
 
   await test.step("the view, the group and the filters survive a reload", async () => {
@@ -170,6 +211,9 @@ test("a group: the films you all want, narrowed down and picked, and new ones fo
   });
 
   await test.step("suggestions are films none of you has, filtered like the rest", async () => {
+    // One line, no eyebrow.
+    await expect(page.getByTestId("together-suggestions").getByText("Discover together")).toHaveCount(0);
+    await expect(page.getByTestId("together-suggestions-line")).toHaveText(/^Like .+, and new to all of you$/);
     const suggestions = page.getByTestId("together-suggestion-grid");
     await expect(suggestions.locator('[data-testid^="movie-card-"]').first()).toBeVisible();
     const ids = await cardIds(suggestions);
@@ -219,4 +263,20 @@ test("a group: the films you all want, narrowed down and picked, and new ones fo
   });
 
   expect(errors).toEqual([]);
+});
+
+test("Watch together fits the smallest phone, signed out and signed in", async ({ browser }) => {
+  const { context, page } = await newUserPage(browser, "tiny");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await visible(page.getByTestId("tab-together")).click();
+  await expect(page.getByTestId("together-no-friends")).toBeVisible();
+  await expectFits(page);
+  await context.close();
+
+  const out = await browser.newContext({ viewport: { width: 320, height: 640 } });
+  const signedOut = await out.newPage();
+  await signedOut.goto("/together");
+  await expect(visible(signedOut.getByTestId("together-pitch"))).toBeVisible();
+  await expectFits(signedOut);
+  await out.close();
 });

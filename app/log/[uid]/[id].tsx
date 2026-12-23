@@ -36,7 +36,7 @@ import { spacing } from "@/src/theme/colors";
 export default function EntryScreen() {
   return (
     <ScrollScreen narrow>
-      <RequireAccount icon="menu-book" title="Sign in to read diaries" message="Diaries are shared between friends on eyelevel.">
+      <RequireAccount icon="menu-book" title="Sign in to read diaries" message="Diaries are shared between friends.">
         <EntryContent />
       </RequireAccount>
     </ScrollScreen>

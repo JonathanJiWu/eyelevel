@@ -3,7 +3,7 @@ import React from "react";
 import { View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { Card, ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { EmptyState, LoadingState } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { isUserId } from "@/src/lib/invite";
@@ -35,22 +35,14 @@ export default function InviteScreen() {
   const redirect = `/user/${uid}`;
   return (
     <ScrollScreen narrow testID="invite-screen">
-      <Card>
-        <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow">You&apos;re invited</AppText>
-          <AppText variant="display" accessibilityRole="header">
-            Watch with friends on eyelevel
-          </AppText>
-          <AppText variant="muted">
-            A friend invited you to eyelevel, where friends line up their watchlists to find the films they all want to watch, and see what each
-            other has been watching. Create an account to see who invited you and add them as a friend.
-          </AppText>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            <Button title="Create account" onPress={() => router.push({ pathname: "/register", params: { redirect } })} testID="invite-register" />
-            <Button title="Sign in" variant="outline" onPress={() => router.push({ pathname: "/login", params: { redirect } })} testID="invite-sign-in" />
-          </View>
+      <View style={{ gap: spacing.md }}>
+        <PageTitle>Watch with friends on eyelevel</PageTitle>
+        <AppText variant="muted">A friend invited you. Create an account to see who and add them as a friend.</AppText>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+          <Button title="Create account" onPress={() => router.push({ pathname: "/register", params: { redirect } })} testID="invite-register" />
+          <Button title="Sign in" variant="secondary" onPress={() => router.push({ pathname: "/login", params: { redirect } })} testID="invite-sign-in" />
         </View>
-      </Card>
+      </View>
     </ScrollScreen>
   );
 }

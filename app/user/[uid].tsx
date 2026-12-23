@@ -31,7 +31,7 @@ import { radius, spacing } from "@/src/theme/colors";
 export default function UserScreen() {
   return (
     <ScrollScreen narrow>
-      <RequireAccount icon="person" title="Sign in to view profiles" message="Profiles and shared watchlists are only visible to signed-in members.">
+      <RequireAccount icon="person" title="Sign in to view profiles" message="Profiles are for signed-in members.">
         <UserContent />
       </RequireAccount>
     </ScrollScreen>

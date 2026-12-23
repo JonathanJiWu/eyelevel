@@ -21,7 +21,7 @@ import { radius, spacing } from "@/src/theme/colors";
 export default function ListsScreen() {
   return (
     <ScrollScreen testID="lists-screen">
-      <RequireAccount icon="movie" title="Your watchlists live here" message="Sign in to create watchlists, rate movies and keep track of what you've watched.">
+      <RequireAccount icon="movie" title="Your watchlists live here" message="Create lists, rate films, track what you watch.">
         <ListsContent />
       </RequireAccount>
     </ScrollScreen>
