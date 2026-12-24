@@ -429,7 +429,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
       />
       {moreOpen ? (
         <>
-          <Section title="Themes">
+          <Section title="Themes & movements">
             <ChipRow>
               {suggestions.themes.map((t) => (
                 <Chip key={t.id} label={titleCase(t.name)} selected={draft.keywords.includes(t.id)} onPress={() => toggleKeyword(t.id, t.name)} testID={`theme-${t.id}`} />
@@ -478,7 +478,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
             />
           </Section>
 
-          <Section title="Country">
+          <Section title="Country of origin">
             {showAllCountries ? (
               <TextField placeholder="Search countries" value={countryQuery} onChangeText={setCountryQuery} icon="search" accessibilityLabel="Search countries" />
             ) : null}
@@ -504,7 +504,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
             ) : null}
           </Section>
 
-          <Section title="Language">
+          <Section title="Original language">
             {showAllLanguages ? (
               <TextField placeholder="Search languages" value={languageQuery} onChangeText={setLanguageQuery} icon="search" accessibilityLabel="Search languages" />
             ) : null}
@@ -594,7 +594,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
             </ChipRow>
           </Section>
 
-          <Section title="Age rating">
+          <Section title="Age rating (US)">
             <ChipRow>
               <Chip label="Any" selected={!draft.certifications.length} onPress={() => set({ certifications: [] })} testID="cert-any" />
               {CERTIFICATIONS.map((c) => (

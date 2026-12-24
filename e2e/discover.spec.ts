@@ -249,7 +249,8 @@ test.describe("discovery", () => {
     const sheet = page.getByTestId("filter-sheet");
     const heading = (name: string) => sheet.getByRole("heading", { name, exact: true });
     const FIRST = ["Sort", "Streaming", "Genres", "Era", "Who made it"];
-    const MORE = ["Themes", "Studios", "Country", "Language", "Reception", "Runtime", "Age rating"];
+    // Labels that keep their meaning: what a theme chip can be (a movement too), whose country, which language, whose ratings.
+    const MORE = ["Themes & movements", "Studios", "Country of origin", "Original language", "Reception", "Runtime", "Age rating (US)"];
     for (const name of FIRST) await expect(heading(name)).toBeVisible();
     // In that order, top to bottom.
     const tops = await Promise.all(FIRST.map(async (name) => (await heading(name).boundingBox())!.y));
