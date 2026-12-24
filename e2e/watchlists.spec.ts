@@ -353,6 +353,26 @@ test("a sheet takes focus when it opens: the list picker's focus is inside it, n
   await expect(trigger).toBeFocused();
 });
 
+test("a control focused in a sheet as it opens keeps the focus: the sheet's title doesn't take it back", async ({ page }) => {
+  test.setTimeout(120_000);
+  await register(page, uniqueUser("keepfocus"));
+  await page.goto(`/movie/${INCEPTION}`);
+  // Focuses the picker's New list as soon as it can take the focus, before the sheet's next frame.
+  await page.evaluate(() => {
+    const focusOnArrival = new MutationObserver(() => {
+      const button = document.querySelector<HTMLElement>('[data-testid="list-picker-new"]');
+      button?.focus();
+      if (button && document.activeElement === button) focusOnArrival.disconnect();
+    });
+    focusOnArrival.observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  await page.getByTestId("choose-lists").click();
+  const picker = page.getByTestId("list-picker");
+  await expect(picker).toBeVisible();
+  await page.waitForTimeout(500); // past the fade-in
+  await expect(picker.getByTestId("list-picker-new")).toBeFocused();
+});
+
 test("a list's page fits at 320 px, and a title like Interstellar isn't broken mid-word", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 320, height: 640 });

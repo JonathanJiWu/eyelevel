@@ -1,5 +1,5 @@
 import MaterialIcons from "@/src/components/ui/icons";
-import React from "react";
+import React, { useCallback, useRef } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius, spacing } from "@/src/theme/colors";
@@ -53,10 +53,22 @@ function moveFocus(event: SheetKeyEvent) {
  * close it, and focus moves into it): rows 48 high, each closing the menu
  * before it runs. On the web the arrow keys, Home and End move between the
  * items, and Enter or Space picks one.
+ *
+ * On the web a picked item runs once the menu has finished closing, so a sheet
+ * it opens takes the focus from the menu's button and gives it back there when
+ * it closes. Run at once, the closing menu would hold the focus while it fades,
+ * and then hand it to the new sheet's title, wherever it had been moved.
  */
 export function Menu({ visible, onClose, title, items, testID }: { visible: boolean; onClose: () => void; title: string; items: MenuItem[]; testID?: string }) {
+  // On the web: the item picked, to run when the menu has closed.
+  const picked = useRef<MenuItem | null>(null);
+  const runPicked = useCallback(() => {
+    const item = picked.current;
+    picked.current = null;
+    item?.onPress();
+  }, []);
   return (
-    <Sheet visible={visible} onClose={onClose} title={title} testID={testID} maxWidth={400} onKeyDown={moveFocus}>
+    <Sheet visible={visible} onClose={onClose} title={title} testID={testID} maxWidth={400} onKeyDown={moveFocus} onDismiss={Platform.OS === "web" ? runPicked : undefined}>
       <View {...({ role: MENU } as object)} aria-label={title} style={styles.menu}>
         {items.map((item) => (
           <MenuRow
@@ -64,7 +76,8 @@ export function Menu({ visible, onClose, title, items, testID }: { visible: bool
             item={item}
             onPick={() => {
               onClose();
-              item.onPress();
+              if (Platform.OS === "web") picked.current = item;
+              else item.onPress();
             }}
           />
         ))}

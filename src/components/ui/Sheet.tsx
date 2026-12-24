@@ -19,6 +19,8 @@ export interface SheetProps {
   scrollRef?: React.Ref<ScrollViewInstance>;
   /** On the web, a key pressed anywhere in the sheet (its title included), with the sheet's element as currentTarget. */
   onKeyDown?: (event: SheetKeyEvent) => void;
+  /** Once the sheet has closed and its closing animation has finished (the Modal's onDismiss). */
+  onDismiss?: () => void;
 }
 
 /** A key pressed in a sheet, on the web. */
@@ -29,9 +31,10 @@ export interface SheetKeyEvent {
 }
 
 /**
- * When a sheet opens, keyboard focus moves to its title (unless a field in it
- * has taken focus already): the title is a place to start, not a control, so
- * Enter or Space can't close it by accident. A screen reader follows focus.
+ * When a sheet opens, keyboard focus moves to its title (unless something in
+ * it, such as a field, has taken focus already): the title is a place to start,
+ * not a control, so Enter or Space can't close it by accident. A screen reader
+ * follows focus.
  */
 function useFocusTitle() {
   return useCallback((node: unknown) => {
@@ -39,22 +42,21 @@ function useFocusTitle() {
     const title = node as HTMLElement;
     requestAnimationFrame(() => {
       const panel = title.closest('[role="dialog"]');
-      const active = document.activeElement;
-      const typing = active instanceof HTMLElement && panel?.contains(active) && active.matches("input, textarea, select, [contenteditable]");
-      if (title.isConnected && !typing) title.focus({ preventScroll: true });
+      const inside = document.activeElement instanceof HTMLElement && panel?.contains(document.activeElement);
+      if (title.isConnected && !inside) title.focus({ preventScroll: true });
     });
   }, []);
 }
 
 /** Bottom sheet on phones, centered dialog on wider screens. */
-export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560, scrollRef, onKeyDown }: SheetProps) {
+export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560, scrollRef, onKeyDown, onDismiss }: SheetProps) {
   const { colors } = useTheme();
   const { width, height } = useResponsive();
   const insets = useSafeAreaInsets();
   const wide = width >= 700;
   const focusTitle = useFocusTitle();
   return (
-    <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <View style={[styles.backdrop, { backgroundColor: colors.overlay, justifyContent: wide ? "center" : "flex-end" }]}>
           {Platform.OS === "web" ? (

@@ -8,6 +8,7 @@ import {
   expectFits,
   expectOneCentreLine,
   filmRating,
+  lookupAccount,
   newUserPage,
   openProfileSection,
   openUserMenu,
@@ -390,4 +391,29 @@ test("More on a profile works by keyboard and screen reader: Enter opens a dialo
   await expect(menu).toBeHidden();
   await expect(alice.page.getByTestId("report-sheet")).toBeVisible();
   await Promise.all([alice.context.close(), sam.context.close()]);
+});
+
+test("a sheet opened from a menu keeps the focus it's given, and closing it gives the focus back to the menu's button", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const ana = await newUserPage(browser, "menufocus");
+  const ben = await newUserPage(browser, "menuheld");
+  const { localId } = await lookupAccount(ben.user.email);
+  await ana.page.goto(`/user/${localId}`);
+  const trigger = visible(ana.page.getByTestId("user-more"));
+  await openUserMenu(ana.page);
+  await ana.page.getByTestId("user-report").click();
+  const sheet = ana.page.getByTestId("report-sheet");
+  const block = visible(sheet.getByTestId("report-block"));
+  await expect(block).toBeVisible();
+  await block.focus();
+  // Past the menu's fade (250 ms): nothing takes the focus back, neither the closing menu nor the sheet's title.
+  await ana.page.waitForTimeout(600);
+  await expect(block).toBeFocused();
+  await ana.page.keyboard.press("Space");
+  await expect(block).toHaveAttribute("aria-checked", "true");
+  // Closed, the sheet gives the focus back to More.
+  await ana.page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await Promise.all([ana.context.close(), ben.context.close()]);
 });
