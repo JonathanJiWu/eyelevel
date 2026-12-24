@@ -147,13 +147,15 @@ function EntryContent() {
     }
   };
   const post = async () => {
-    if (!me || !draft.trim()) return;
+    const text = draft;
+    if (!me || !text.trim()) return;
     setPosting(true);
     try {
       // An account from before the community rules agrees to them first, once.
       if (!(await ensureAgreed())) return;
-      await addComment(getFirebase().db, uid, entry.id, me, draft);
-      setDraft("");
+      await addComment(getFirebase().db, uid, entry.id, me, text);
+      // The comment shows before the server confirms it: keep anything typed since.
+      setDraft((current) => (current === text ? "" : current));
     } catch (e) {
       toast(diaryError(e, library.feedStatus, "Couldn't post that comment."), { type: "error" });
     } finally {

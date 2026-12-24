@@ -210,6 +210,33 @@ test("at 360 px the Edit log sheet's footer keeps Delete, Cancel and Save change
   await context.close();
 });
 
+test("a comment typed while the last one is still posting stays in the box", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await newUserPage(browser, "slowpost");
+  const errors = trackErrors(page);
+  const sheet = await openLog(page, INCEPTION);
+  await sheet.getByTestId("log-save").click();
+  await expect(toast(page)).toContainText("Logged");
+  await page.getByTestId("my-film-logs").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/log\/[^/]+\/[^/]+$/);
+  const input = page.getByTestId("comment-input");
+  const post = page.getByTestId("comment-post");
+  // A slow network: the comment shows at once, but the server takes over a second to confirm it.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
+  await input.fill("First.");
+  await post.click();
+  await expect(post).toHaveAttribute("aria-busy", "true");
+  const next = "Second, typed while the first posts.";
+  await input.fill(next);
+  await expect(post).toHaveAttribute("aria-busy", "false");
+  await expect(input).toHaveValue(next);
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test("an empty diary shows only its empty state, with Import your history (open-import), and the title is a heading", async ({ browser }) => {
   const { context, page } = await newUserPage(browser, "empty");
   await page.goto("/profile");
