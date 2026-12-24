@@ -353,6 +353,10 @@ test("safety: editors see open reports, delete a reported comment or mark a repo
   await test.step("someone who isn't an editor sees the not-an-editor page", async () => {
     await bob.page.goto("/reports");
     await expect(bob.page.getByTestId("not-an-editor")).toBeVisible();
+    // Its title is the page's heading, with no eyebrow over it.
+    const title = bob.page.getByTestId("not-an-editor").getByRole("heading").first();
+    await expect(title).toHaveText("This account isn’t an editor yet");
+    expect(await title.evaluate((el) => el.previousElementSibling === null)).toBe(true);
     await expect(bob.page.getByTestId("reports-link")).toHaveCount(0);
   });
 

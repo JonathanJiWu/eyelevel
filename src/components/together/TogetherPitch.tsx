@@ -44,7 +44,7 @@ export function TogetherPitch() {
         {LINES.map((line, i) => (
           <View key={line.title} style={styles.line} testID={`together-line-${i}`}>
             <MaterialIcons name={line.icon} size={24} color={colors.primary} style={styles.icon} />
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: 4 }}>
               <AppText variant="heading">{line.title}</AppText>
               <AppText variant="muted">{line.text}</AppText>
             </View>
@@ -80,7 +80,7 @@ export function TogetherPitch() {
 
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
-  icon: { marginTop: 2 },
+  icon: { marginTop: 4 },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",

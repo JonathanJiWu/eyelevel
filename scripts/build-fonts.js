@@ -13,7 +13,10 @@
  *   npm run fonts -- --check  fail if an icon the code uses is missing
  *
  * Icon names are found as string literals in app/ and src/. A name built at
- * run time can't be found that way: add it to EXTRA_ICONS.
+ * run time can't be found that way: add it to EXTRA_ICONS. A quoted word
+ * that's an icon's name but isn't an icon ("menu" as an ARIA role, "event" as
+ * a kind): end its line with `// icon-scan-ignore`, and the scan skips the
+ * whole line (so keep real icon names off it).
  */
 const fs = require("fs");
 const path = require("path");
@@ -48,14 +51,26 @@ function materialGlyphs() {
   return JSON.parse(fs.readFileSync(MATERIAL_GLYPHS, "utf8"));
 }
 
+/** A line with this on it is left out of the scan. */
+const IGNORE = "icon-scan-ignore";
+
+/** Material icon names that appear as string literals in `text`, except on a line marked icon-scan-ignore. */
+function iconNamesIn(text, glyphs) {
+  const names = new Set();
+  for (const line of text.split("\n")) {
+    if (line.includes(IGNORE)) continue;
+    for (const match of line.matchAll(/["'`]([a-z0-9-]+)["'`]/g)) {
+      if (Object.prototype.hasOwnProperty.call(glyphs, match[1])) names.add(match[1]);
+    }
+  }
+  return [...names];
+}
+
 /** Material icon names that appear as string literals in the app's code. */
 function usedIconNames(glyphs = materialGlyphs()) {
   const names = new Set(EXTRA_ICONS);
   for (const file of [...sourceFiles(path.join(ROOT, "app")), ...sourceFiles(path.join(ROOT, "src"))]) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const match of text.matchAll(/["'`]([a-z0-9-]+)["'`]/g)) {
-      if (Object.prototype.hasOwnProperty.call(glyphs, match[1])) names.add(match[1]);
-    }
+    for (const name of iconNamesIn(fs.readFileSync(file, "utf8"), glyphs)) names.add(name);
   }
   for (const name of names) {
     if (!Object.prototype.hasOwnProperty.call(glyphs, name)) throw new Error(`"${name}" in EXTRA_ICONS isn't a Material icon.`);
@@ -107,7 +122,7 @@ function check() {
   return true;
 }
 
-module.exports = { usedIconNames, committedGlyphs, materialGlyphs, GLYPHS_FILE, OUT_DIR, TEXT_FONTS };
+module.exports = { usedIconNames, iconNamesIn, committedGlyphs, materialGlyphs, GLYPHS_FILE, OUT_DIR, TEXT_FONTS };
 
 if (require.main === module) {
   if (process.argv.includes("--check")) {

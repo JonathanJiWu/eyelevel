@@ -191,6 +191,8 @@ test("a group: the films you all want, narrowed down and picked, and new ones fo
     await page.getByTestId("pick-for-us").click();
     const pick = page.getByTestId("together-pick");
     await expect(pick).toBeVisible();
+    // The film's title is the card's heading, with no eyebrow over it.
+    await expect(pick).not.toContainText(/tonight.s pick/i);
     const first = await page.getByTestId("pick-title").textContent();
     expect(["Pulp Fiction", "Parasite", "Interstellar"]).toContain(first);
     await page.getByTestId("pick-again").click();

@@ -63,7 +63,7 @@ export function Nearby({ onClose }: { onClose: () => void }) {
   }, [status.step, stop]);
 
   return (
-    <View style={[styles.panel, { borderColor: colors.border, backgroundColor: colors.surfaceAlt }]} testID="nearby">
+    <View style={styles.panel} testID="nearby">
       {status.step === "idle" ? (
         <>
           <AppText variant="muted">
@@ -74,7 +74,7 @@ export function Nearby({ onClose }: { onClose: () => void }) {
           {status.timedOut ? <Notice testID="nearby-timed-out">Stopped looking after 5 minutes.</Notice> : null}
           <View style={styles.buttons}>
             <Button title={status.timedOut ? "Look again" : "Look for people nearby"} icon="near-me" onPress={start} testID="nearby-start" />
-            <Button title="Close" variant="ghost" onPress={onClose} />
+            <Button title="Close" variant="quiet" onPress={onClose} />
           </View>
         </>
       ) : status.step === "locating" ? (
@@ -89,7 +89,7 @@ export function Nearby({ onClose }: { onClose: () => void }) {
           </Notice>
           <View style={styles.buttons}>
             <Button title="Try again" icon="refresh" variant="secondary" onPress={start} testID="nearby-retry" />
-            {status.problem === "blocked" && openLocationSettings ? <Button title="Open settings" variant="ghost" onPress={openLocationSettings} /> : null}
+            {status.problem === "blocked" && openLocationSettings ? <Button title="Open settings" variant="quiet" onPress={openLocationSettings} /> : null}
           </View>
         </>
       ) : (
@@ -117,9 +117,9 @@ export function Nearby({ onClose }: { onClose: () => void }) {
             </AppText>
           )}
           <View style={styles.buttons}>
-            <Button title="Stop looking" icon="stop" variant="outline" size="sm" onPress={stop} testID="nearby-stop" />
+            <Button title="Stop looking" icon="stop" variant="secondary" onPress={stop} testID="nearby-stop" />
           </View>
-          <AppText variant="caption">Stops by itself after 5 minutes.</AppText>
+          <AppText variant="muted">Stops by itself after 5 minutes.</AppText>
         </>
       )}
     </View>
@@ -145,7 +145,8 @@ function NearbyRow({ person, here }: { person: NearbyPerson; here: string }) {
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  // In the Add friends card, under its options: not a box of its own (never a card in a card).
+  panel: { gap: spacing.md },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 });

@@ -251,7 +251,7 @@ function ListContent() {
                 <View style={{ width: 48 }}>
                   <Poster path={entry.posterPath} title={entry.title} size="w154" />
                 </View>
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: 4 }}>
                   <AppText variant="heading" style={styles.rowTitle} numberOfLines={2}>
                     {entry.title}
                   </AppText>
@@ -347,13 +347,13 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
   // The title takes the row's room; on a narrow screen the buttons drop under it.
   titleBox: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
-  meta: { flexDirection: "row", alignItems: "center", gap: 6 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 8 },
   controls: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingVertical: spacing.sm },
   rowMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: spacing.md },
   rowTitle: { fontSize: 18, lineHeight: 22 },
   rowActions: { flexDirection: "row", alignItems: "center" },
   more: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22 },
-  dots: { flexDirection: "row", gap: 3 },
+  dots: { flexDirection: "row", gap: 4 },
   dot: { width: 4, height: 4, borderRadius: 2 },
 });

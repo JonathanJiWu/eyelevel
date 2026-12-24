@@ -24,7 +24,7 @@ export function InPersonOptions({ open, onToggle, disabled }: { open: InPersonOp
   const origin = siteOrigin();
   if (!user || !profile) return null;
   return (
-    <View style={styles.buttons} testID="in-person">
+    <View style={[styles.buttons, styles.shrink]} testID="in-person">
       {origin ? (
         <Button title="My QR code" icon="qr-code-2" variant="quiet" disabled={disabled} onPress={() => onToggle("code")} accessibilityState={{ expanded: open === "code" }} testID="my-code" />
       ) : null}
@@ -50,7 +50,7 @@ function MyCode({ link, name, username }: { link: string; name: string; username
   return (
     <View style={styles.panel} testID="my-code-panel">
       <QrCode value={link} size={size} label={`QR code for your profile's link, ${link}`} testID="my-qr" />
-      <View style={{ alignItems: "center", gap: 2 }}>
+      <View style={{ alignItems: "center", gap: 4 }}>
         <AppText variant="subtitle">{name}</AppText>
         <AppText variant="caption" testID="my-code-username">
           @{username}
@@ -70,6 +70,8 @@ function MyCode({ link, name, username }: { link: string; name: string; username
 
 const styles = StyleSheet.create({
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  // An item of the Add friends card's row of options: it wraps its two within that row's width.
+  shrink: { flexShrink: 1 },
   panel: { alignItems: "center", gap: spacing.md, paddingVertical: spacing.md },
   center: { textAlign: "center" },
   // A long link breaks anywhere rather than running off the side.

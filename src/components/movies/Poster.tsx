@@ -46,7 +46,7 @@ export function Poster({
       ) : (
         <View style={styles.fallback} accessibilityLabel={`${title} (no poster)`}>
           <MaterialIcons name="movie" size={26} color={colors.textMuted} />
-          <AppText center numberOfLines={3} style={{ marginTop: 6, paddingHorizontal: 8, fontFamily: fonts.display, fontSize: 16, lineHeight: 19, color: colors.textMuted }}>
+          <AppText center numberOfLines={3} style={{ marginTop: 8, paddingHorizontal: 8, fontFamily: fonts.display, fontSize: 16, lineHeight: 19, color: colors.textMuted }}>
             {title}
           </AppText>
         </View>

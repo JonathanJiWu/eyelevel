@@ -109,6 +109,13 @@ test.describe("where to watch", () => {
     await page.getByTestId("list-card-Watchlist").click();
     await expect(page.getByTestId(`list-streaming-${MOOD_FOR_LOVE}`)).toHaveText("▶ On Criterion Channel");
     await expect(page.getByTestId(`list-streaming-${INCEPTION}`)).toHaveText("Streaming on Netflix +1");
+    // A footnote: muted sans, not amber mono (mono is for metadata).
+    for (const id of [MOOD_FOR_LOVE, INCEPTION]) {
+      const look = await page.getByTestId(`list-streaming-${id}`).evaluate((el) => [getComputedStyle(el).fontFamily, getComputedStyle(el).color]);
+      expect(look[0]).toMatch(/^InstrumentSans_400Regular/);
+      // textMuted, dark or light.
+      expect(["rgb(156, 146, 133)", "rgb(108, 99, 86)"]).toContain(look[1]);
+    }
     await expect(page.getByTestId("list-only-mine")).toContainText("On my services (1)");
     // All / To watch / Watched, Sort and On my services share one row.
     const centre = async (id: string) => {

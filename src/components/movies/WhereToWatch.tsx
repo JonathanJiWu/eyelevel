@@ -72,7 +72,8 @@ function ProviderPill({ provider, mine, onPress, testID }: { provider: WatchProv
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.pill,
         {
-          borderColor: mine ? colors.primary : colors.border,
+          // A control's edge: 3:1 on the card.
+          borderColor: mine ? colors.primary : colors.borderStrong,
           backgroundColor: mine ? colors.primarySoft : hovered ? colors.surfaceAlt : "transparent",
           opacity: pressed ? 0.8 : 1,
         },
@@ -183,8 +184,8 @@ export function WhereToWatch({ movieId, title }: { movieId: number; title: strin
       <View style={styles.footer}>
         <JustWatchCredit />
         {open ? (
-          <Pressable accessibilityRole="link" onPress={open} hitSlop={6} testID="watch-all-options">
-            <AppText variant="caption" color={colors.primary}>
+          <Pressable accessibilityRole="link" onPress={open} style={styles.allOptions} testID="watch-all-options">
+            <AppText variant="label" color={colors.primary}>
               All options on TMDB ↗
             </AppText>
           </Pressable>
@@ -199,9 +200,12 @@ const styles = StyleSheet.create({
   under: { alignItems: "flex-start", marginTop: -spacing.md },
   empty: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
   row: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
-  kind: { width: 52, paddingTop: 10 },
+  // Level with the middle of the first row of 44 px pills.
+  kind: { width: 52, paddingTop: spacing.lg },
   pills: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  pill: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4, paddingLeft: 4, paddingRight: 12, borderRadius: radius.pill, borderWidth: 1, maxWidth: 260 },
+  // 44 high: the box is the target (the web ignores hitSlop).
+  pill: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingVertical: 4, paddingLeft: 4, paddingRight: 12, borderRadius: radius.pill, borderWidth: 1, maxWidth: 260 },
   initials: { alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
   footer: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: spacing.sm, marginTop: spacing.md },
+  allOptions: { minHeight: 44, justifyContent: "center" },
 });

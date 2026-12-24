@@ -1,10 +1,11 @@
 import MaterialIcons from "@/src/components/ui/icons";
 import { useRouter, useScrollToTop } from "expo-router";
-import React, { isValidElement, useRef } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
+import React, { isValidElement, useId, useRef } from "react";
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
 import { BARS_SCROLL_THROTTLE, useHideBarsOnScroll } from "@/src/components/AutoHideBars";
 import { useTheme } from "@/src/context/ThemeContext";
 import { MAX_CONTENT_WIDTH, radius, spacing } from "@/src/theme/colors";
+import { shadow } from "@/src/theme/shadow";
 import { AppText } from "./AppText";
 import { LinkPressable } from "./LinkPressable";
 
@@ -234,6 +235,12 @@ export function GroupLabel({ children, testID }: { children: React.ReactNode; te
   );
 }
 
+/**
+ * A setting that's on or off: the whole row is the switch, at least 48 high
+ * (a switch alone is 40 × 20, and the web ignores hitSlop). It's named by its
+ * label and described by its description; Space or Enter toggles it, and a
+ * screen reader says it's a switch and whether it's on.
+ */
 export function ToggleRow({
   label,
   description,
@@ -250,26 +257,50 @@ export function ToggleRow({
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const descriptionId = useId();
+  const toggle = () => {
+    if (!disabled) onValueChange(!value);
+  };
   return (
-    <View style={styles.toggleRow}>
-      <View style={{ flex: 1, paddingRight: 12 }}>
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={description}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      aria-checked={value}
+      aria-disabled={!!disabled}
+      disabled={disabled}
+      onPress={toggle}
+      // react-native-web presses on Enter, but on Space only for buttons: a switch toggles on Space too.
+      {...(Platform.OS === "web"
+        ? ({
+            "aria-describedby": description ? descriptionId : undefined,
+            onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+              if (e.key !== " ") return;
+              e.preventDefault();
+              toggle();
+            },
+          } as object)
+        : null)}
+      testID={testID}
+      style={({ pressed }: { pressed: boolean }) => [styles.toggleRow, { opacity: disabled ? 0.55 : pressed ? 0.85 : 1 }]}
+    >
+      <View style={styles.toggleText}>
         <AppText variant="subtitle" style={{ fontSize: 15 }}>
           {label}
         </AppText>
-        {description ? <AppText variant="muted">{description}</AppText> : null}
+        {description ? (
+          <AppText variant="muted" nativeID={descriptionId}>
+            {description}
+          </AppText>
+        ) : null}
       </View>
-      <Switch
-        testID={testID}
-        accessibilityLabel={label}
-        value={value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        // Off, its track is a control's edge: 3:1 on the page.
-        trackColor={{ true: colors.primary, false: colors.borderStrong }}
-        thumbColor="#FFFFFF"
-        {...({ activeThumbColor: "#FFFFFF" } as object)}
-      />
-    </View>
+      {/* The switch's look: off, its track is a control's edge (3:1 on the page); on, primary. */}
+      <View aria-hidden importantForAccessibility="no-hide-descendants" style={styles.switch}>
+        <View style={[styles.track, { backgroundColor: value ? colors.primary : colors.borderStrong }]} />
+        <View style={[styles.thumb, value ? styles.thumbOn : null]} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -290,4 +321,10 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.md },
   sectionTitle: { fontSize: 24, lineHeight: 28 },
   toggleRow: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingVertical: spacing.md },
+  toggleText: { flex: 1, paddingRight: spacing.md },
+  // As react-native-web drew Switch: a 40 × 20 box, a 14 px track and a 20 px white thumb.
+  switch: { width: 40, height: 20, justifyContent: "center" },
+  track: { height: 14, borderRadius: 7 },
+  thumb: { position: "absolute", left: 0, width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", ...shadow("sm") },
+  thumbOn: { left: 20 },
 });

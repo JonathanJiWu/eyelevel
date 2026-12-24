@@ -52,7 +52,7 @@ import {
   type TestUser,
 } from "../helpers";
 import { growPage, settle, shootBox, shown, VIEWPORTS, wholePixels, type Box, type Viewport } from "./camera";
-import { FROZEN_FILES, frozenParts, type FrozenRegion } from "./frozen";
+import { FROZEN_FILES, frozenParts, unionBox, type FrozenRegion } from "./frozen";
 
 const SCHEMES = ["dark", "light"] as const;
 type Scheme = (typeof SCHEMES)[number];
@@ -248,24 +248,6 @@ const HIDE = [
   "body::after { display: none !important; }",
   ":root, :root * { pointer-events: none !important; }",
 ].join("\n");
-
-/** The union of the parts' boxes, in CSS pixels from the page's top left. Parts not on the page are left out. */
-async function unionBox(parts: Locator[]): Promise<Box> {
-  const boxes: { left: number; top: number; right: number; bottom: number }[] = [];
-  for (const part of parts) {
-    if (!(await part.count())) continue;
-    boxes.push(
-      await part.evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        return { left: box.left + scrollX, top: box.top + scrollY, right: box.right + scrollX, bottom: box.bottom + scrollY };
-      }),
-    );
-  }
-  if (!boxes.length) throw new Error("None of the region's parts is on the page.");
-  const left = Math.min(...boxes.map((box) => box.left));
-  const top = Math.min(...boxes.map((box) => box.top));
-  return { x: left, y: top, width: Math.max(...boxes.map((box) => box.right)) - left, height: Math.max(...boxes.map((box) => box.bottom)) - top };
-}
 
 /**
  * Lines the region up with its own top and left: the anchor moves up and left

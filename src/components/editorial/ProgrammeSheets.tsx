@@ -49,7 +49,7 @@ function NewLensForm({ onClose, onCreate }: NewLensProps) {
       testID="new-lens-sheet"
       footer={
         <>
-          <Button title="Cancel" variant="outline" onPress={onClose} />
+          <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button title="Next: choose filters" icon="tune" onPress={submit} testID="new-lens-submit" />
         </>
       }
@@ -117,7 +117,7 @@ export function FeatureListSheet({ visible, shelf, picks, onToggle, onClose }: F
           return (
             <View key={list.slug} style={[styles.row, { borderColor: featured ? colors.primary : colors.border }]} testID={`feature-option-${list.slug}`}>
               <ListCover list={list} size="w300" fade="none" fadeTo={colors.surface} style={styles.thumb} />
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 <AppText variant="label" numberOfLines={2}>
                   {list.title}
                 </AppText>
@@ -128,8 +128,7 @@ export function FeatureListSheet({ visible, shelf, picks, onToggle, onClose }: F
               <Button
                 title={featured ? `Featured · ${position + 1}` : "Feature"}
                 icon={featured ? "check" : "add"}
-                size="sm"
-                variant={featured ? "primary" : "secondary"}
+                variant={featured ? "main" : "secondary"}
                 disabled={!featured && full}
                 accessibilityLabel={featured ? `Stop featuring ${list.title}` : `Feature ${list.title}`}
                 onPress={() => onToggle(list.slug)}

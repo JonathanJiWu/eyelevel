@@ -265,7 +265,7 @@ function EntryContent() {
           return (
             <View key={comment.id} style={styles.comment} testID={`comment-${comment.id}`}>
               <Avatar name={author?.displayName ?? "?"} color={author?.avatarColor} size={30} />
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: 4 }}>
                 <AppText variant="label">
                   {author?.displayName ?? "Someone"}
                   <AppText variant="caption"> · {comment.createdAt ? timeAgo(comment.createdAt.toMillis()) : "now"}</AppText>
@@ -307,11 +307,11 @@ function EntryContent() {
 }
 
 const styles = StyleSheet.create({
-  byline: { flexDirection: "row", alignItems: "center", gap: 10 },
+  byline: { flexDirection: "row", alignItems: "center", gap: 12 },
   head: { flexDirection: "row", gap: spacing.lg, alignItems: "flex-start" },
-  meta: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  likes: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  meta: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" },
+  likes: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   // Report review: a muted Quiet button (no fill, no edge), 44 high.
   report: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44, alignSelf: "flex-start" },
-  comment: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  comment: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
 });

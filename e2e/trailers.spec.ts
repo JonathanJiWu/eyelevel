@@ -60,6 +60,8 @@ const anyPlayer = (page: Page) => page.locator(`iframe[src^="${YOUTUBE}/"]`);
 async function openTrailer(page: Page) {
   await page.getByRole("button", { name: "Watch trailer" }).click();
   await expect(page.getByTestId("trailer-layer")).toBeVisible();
+  // Its heading is the film's title, with no eyebrow over it.
+  await expect(page.getByTestId("trailer-layer").getByText("Trailer", { exact: true })).toHaveCount(0);
 }
 
 /** The page told the stand-in player to post its events until it answered (the third time), and then stopped. */

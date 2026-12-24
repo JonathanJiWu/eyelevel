@@ -215,7 +215,7 @@ function ListPickerSheet({ movie, onClose }: { movie: MovieSnapshot; onClose: ()
         );
       })}
       {!initialized ? null : creating ? (
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: 12 }}>
           <TextField
             label="New list name"
             value={newName}

@@ -32,7 +32,7 @@ export function SeenProgress({ seen, total, testID }: { seen: number; total: num
   const share = total ? Math.min(1, seen / total) : 0;
   return (
     <View
-      style={{ gap: 6 }}
+      style={{ gap: 8 }}
       testID={testID}
       accessibilityRole="progressbar"
       accessibilityLabel={`Seen ${seen} of ${total}`}
@@ -116,7 +116,7 @@ export function ListCover({
 }
 
 const styles = StyleSheet.create({
-  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.sm, alignSelf: "flex-start" },
+  pill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.sm, alignSelf: "flex-start" },
   track: { height: 4, borderRadius: radius.pill, overflow: "hidden" },
   fill: { height: 4, borderRadius: radius.pill },
   cover: { overflow: "hidden" },

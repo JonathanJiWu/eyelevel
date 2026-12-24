@@ -6,7 +6,6 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
 import { Card } from "@/src/components/ui/Layout";
 import { LinkPressable } from "@/src/components/ui/LinkPressable";
-import { useTheme } from "@/src/context/ThemeContext";
 import { formatRuntime } from "@/src/lib/text";
 import type { GroupFilm } from "@/src/lib/together";
 import { spacing } from "@/src/theme/colors";
@@ -41,7 +40,6 @@ export function PickCard({
   onClose: () => void;
   canPickAgain: boolean;
 }) {
-  const { colors } = useTheme();
   const details = [film.year, formatRuntime(facts?.runtime), facts?.voteAverage ? `★ ${facts.voteAverage.toFixed(1)} TMDB` : null].filter(Boolean).join(" · ");
   return (
     <Card style={styles.card} testID="together-pick">
@@ -50,14 +48,11 @@ export function PickCard({
       </LinkPressable>
       <View style={styles.body} accessibilityLiveRegion="polite">
         <View style={styles.top}>
-          <AppText variant="eyebrow" color={colors.primary} style={{ flex: 1 }}>
-            Tonight’s pick
+          <AppText variant="title" numberOfLines={2} style={styles.title} testID="pick-title">
+            {film.title}
           </AppText>
           <IconButton icon="close" label="Close the pick" onPress={onClose} testID="pick-close" />
         </View>
-        <AppText variant="title" numberOfLines={2} testID="pick-title">
-          {film.title}
-        </AppText>
         {details ? <AppText variant="caption">{details}</AppText> : null}
         <AppText variant="muted">{who}</AppText>
         {services.length ? <StreamingBadge offers={offers} services={services} /> : null}
@@ -74,7 +69,8 @@ export function PickCard({
 const styles = StyleSheet.create({
   card: { flexDirection: "row", gap: spacing.lg },
   poster: { width: 110 },
-  body: { flex: 1, gap: 6, minWidth: 0 },
-  top: { flexDirection: "row", alignItems: "center" },
+  body: { flex: 1, gap: 8, minWidth: 0 },
+  top: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  title: { flex: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.sm },
 });

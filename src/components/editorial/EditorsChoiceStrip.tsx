@@ -124,5 +124,5 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: "column", gap: spacing.sm },
   pick: { height: PICK_HEIGHT, flexDirection: "row", alignItems: "stretch", borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
   thumb: { width: 96 },
-  text: { flex: 1, minWidth: 0, justifyContent: "center", gap: 2, paddingHorizontal: spacing.md },
+  text: { flex: 1, minWidth: 0, justifyContent: "center", gap: 4, paddingHorizontal: spacing.md },
 });

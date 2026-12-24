@@ -79,10 +79,10 @@ export function RatingSpread({ ratings, label, height = 52 }: { ratings: readonl
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 6, flexWrap: "wrap" },
-  plot: { flexDirection: "row", alignItems: "flex-end", gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 8, flexWrap: "wrap" },
+  plot: { flexDirection: "row", alignItems: "flex-end", gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   slot: { flex: 1, height: "100%", justifyContent: "flex-end", alignItems: "center" },
   // Thin columns (24px at most) with a 4px rounded top, square on the baseline.
   bar: { width: "100%", maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  ends: { flexDirection: "row", justifyContent: "space-between", marginTop: 3 },
+  ends: { flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
 });

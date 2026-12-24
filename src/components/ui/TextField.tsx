@@ -24,9 +24,12 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [narrow, setNarrow] = useState(false);
   // A control's edge (3:1 on the page), primary while focused.
   const borderColor = error ? colors.danger : focused ? colors.primary : colors.borderStrong;
-  const clearable = Boolean(onClear && rest.value);
+  // A narrow field leaves out its icon and its clear button: what's typed needs the room more.
+  const clearable = Boolean(onClear && rest.value) && !narrow;
+  const lead = narrow ? undefined : icon;
   return (
     <View style={styles.wrapper}>
       {label ? (
@@ -35,14 +38,19 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
         </AppText>
       ) : null}
       <View
+        onLayout={(e) => setNarrow(e.nativeEvent.layout.width < NARROW)}
         style={[
           styles.field,
-          // The show/hide and clear buttons are 44 px squares at the right edge, their icon where the padding would end.
-          { borderColor, backgroundColor: editable ? colors.input : colors.surfaceAlt, paddingRight: password || clearable ? 0 : spacing.md },
+          { borderColor, backgroundColor: editable ? colors.input : colors.surfaceAlt },
           multiline && { minHeight: 90, alignItems: "flex-start", paddingVertical: 8 },
         ]}
       >
-        {icon ? <MaterialIcons name={icon} size={20} color={colors.textMuted} style={{ marginRight: 8 }} /> : null}
+        {/* Drawn over the input's padding, so a press on it reaches the field. */}
+        {lead ? (
+          <View style={styles.icon}>
+            <MaterialIcons name={lead} size={ICON} color={colors.textMuted} />
+          </View>
+        ) : null}
         <TextInput
           ref={ref}
           accessibilityLabel={rest.accessibilityLabel ?? label}
@@ -60,7 +68,9 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
           }}
           style={[
             styles.input,
-            { color: colors.text },
+            // The input fills the field, so all of the field's box takes a press (the web ignores hitSlop): the edges' room is its padding.
+            // The show/hide and clear buttons are 44 px squares at the right edge, their icon where the padding would end.
+            { color: colors.text, paddingLeft: lead ? spacing.md + ICON + spacing.sm : spacing.md, paddingRight: password || clearable ? 0 : spacing.md },
             multiline && { textAlignVertical: "top", minHeight: 72 },
             // Remove the default browser focus ring; the border shows focus instead.
             { outlineStyle: "none" } as object,
@@ -97,6 +107,15 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
   );
 });
 
+/** The icon at the start of a field. */
+const ICON = 20;
+/**
+ * Narrower than this, a field leaves out its icon and its clear button (44
+ * wide), or what's typed has no room: Discover's grid search on a 320 px
+ * phone, beside the view switch and Filters (its row is the frozen row's).
+ */
+const NARROW = 120;
+
 const styles = StyleSheet.create({
   wrapper: { width: "100%" },
   label: { marginBottom: spacing.sm },
@@ -105,9 +124,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderRadius: radius.md,
-    paddingLeft: spacing.md,
     minHeight: 46,
   },
+  icon: { position: "absolute", left: spacing.md, top: 0, bottom: 0, justifyContent: "center", pointerEvents: "none" },
   // minWidth 0: the input shrinks with its row (it kept its default width and ran under the buttons beside it on narrow phones).
   input: { flex: 1, minWidth: 0, fontSize: 16, paddingVertical: spacing.md, fontFamily: fonts.sans },
   // 44 × 44: the box is the touch target (the web ignores hitSlop), and inside the field's edge it fills its 46.

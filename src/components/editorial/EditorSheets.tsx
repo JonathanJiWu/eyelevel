@@ -80,7 +80,7 @@ function NewListForm({ onClose, onCreate }: NewListProps) {
       testID="new-list-sheet"
       footer={
         <>
-          <Button title="Cancel" variant="outline" onPress={onClose} />
+          <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button title="Create draft" onPress={submit} loading={saving} testID="new-list-submit" />
         </>
       }
@@ -162,10 +162,10 @@ function ChapterForm({ index, initial, filmCount, canDelete, onSave, onDelete, o
       footer={
         <>
           {canDelete ? (
-            <Button title={filmCount ? `Delete with ${filmCount} film${filmCount === 1 ? "" : "s"}` : "Delete chapter"} variant="ghost" icon="delete-outline" onPress={onDelete} testID="chapter-delete" />
+            <Button title={filmCount ? `Delete with ${filmCount} film${filmCount === 1 ? "" : "s"}` : "Delete chapter"} variant="quiet" icon="delete-outline" onPress={onDelete} testID="chapter-delete" />
           ) : null}
           <View style={{ flex: 1 }} />
-          <Button title="Cancel" variant="outline" onPress={onClose} />
+          <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button
             title="Done"
             onPress={() => {
@@ -189,7 +189,7 @@ function ChapterForm({ index, initial, filmCount, canDelete, onSave, onDelete, o
         placeholder="What this chapter covers."
         testID="chapter-note"
       />
-      <AppText variant="caption">A list with a single untitled chapter is shown without chapter headings.</AppText>
+      <AppText variant="muted">A list with a single untitled chapter is shown without chapter headings.</AppText>
     </Sheet>
   );
 }
@@ -235,9 +235,9 @@ function FilmForm({ film, number, sections, sectionId, isCover, onSave, onMove, 
       testID="film-sheet"
       footer={
         <>
-          <Button title="Remove from list" variant="ghost" icon="remove-circle-outline" onPress={onRemove} testID="film-remove" />
+          <Button title="Remove from list" variant="quiet" icon="remove-circle-outline" onPress={onRemove} testID="film-remove" />
           <View style={{ flex: 1 }} />
-          <Button title="Cancel" variant="outline" onPress={onClose} />
+          <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button title="Done" onPress={done} testID="film-save" />
         </>
       }
@@ -246,7 +246,7 @@ function FilmForm({ film, number, sections, sectionId, isCover, onSave, onMove, 
         <View style={{ width: 56 }}>
           <Poster path={film.posterPath} title={film.title} size="w154" />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: 4 }}>
           <AppText variant="heading">{film.title}</AppText>
           <AppText variant="caption">{film.year ?? "Year unknown"}</AppText>
         </View>
@@ -361,7 +361,7 @@ function FilmSearchForm({ target, content, full, onAdd, onClose }: SearchProps) 
               <View style={{ width: 40 }}>
                 <Poster path={movie.posterPath} title={movie.title} size="w92" />
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: 4 }}>
                 <AppText variant="subtitle" numberOfLines={2}>
                   {movie.title}
                 </AppText>
@@ -374,7 +374,7 @@ function FilmSearchForm({ target, content, full, onAdd, onClose }: SearchProps) 
                   {content.sections.length > 1 ? `✓ In chapter ${roman(chapterIndex + 1)}` : "✓ Added"}
                 </AppText>
               ) : (
-                <Button title="Add" size="sm" icon="add" disabled={full} onPress={() => onAdd(movie)} testID={`film-add-${movie.id}`} />
+                <Button title="Add" icon="add" disabled={full} onPress={() => onAdd(movie)} testID={`film-add-${movie.id}`} />
               )}
             </View>
           );

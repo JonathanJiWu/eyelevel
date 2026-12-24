@@ -44,11 +44,20 @@ export function EmptyState({
       <View style={[styles.iconCircle, { backgroundColor: colors.primarySoft }]}>
         <MaterialIcons name={icon} size={30} color={colors.primary} />
       </View>
-      <AppText variant="title" center style={{ marginTop: 14, fontSize: 24, lineHeight: 28 }}>
+      <AppText
+        variant="title"
+        center
+        style={{ marginTop: 14, fontSize: 24, lineHeight: 28 }} // spacing-ok: drawn in a frozen region
+      >
         {title}
       </AppText>
       {message ? (
-        <AppText variant="muted" center style={{ marginTop: 6, maxWidth: 420 }} testID={testID ? `${testID}-message` : undefined}>
+        <AppText
+          variant="muted"
+          center
+          style={{ marginTop: 6, maxWidth: 420 }} // spacing-ok: drawn in a frozen region
+          testID={testID ? `${testID}-message` : undefined}
+        >
           {message}
         </AppText>
       ) : null}
@@ -78,7 +87,11 @@ export function ErrorState({
         {title}
       </AppText>
       {message ? (
-        <AppText variant="muted" center style={{ marginTop: 6, maxWidth: 420 }}>
+        <AppText
+          variant="muted"
+          center
+          style={{ marginTop: 6, maxWidth: 420 }} // spacing-ok: drawn in a frozen region
+        >
           {message}
         </AppText>
       ) : null}
@@ -121,5 +134,5 @@ export function Skeleton({ width, height, style, testID }: { width?: number | `$
 const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center", padding: 32, flexGrow: 1 },
   iconCircle: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center" },
-  notice: { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: 12, borderRadius: radius.md },
+  notice: { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: 12, borderRadius: radius.md }, // spacing-ok: drawn in a frozen region
 });

@@ -39,7 +39,7 @@ export function AvatarStack({ people, size = 28, max = 4 }: { people: { name: st
         </View>
       ))}
       {extra > 0 ? (
-        <AppText variant="caption" style={{ marginLeft: 6 }}>
+        <AppText variant="caption" style={{ marginLeft: 8 }}>
           +{extra}
         </AppText>
       ) : null}

@@ -105,23 +105,27 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
             style={[styles.toast, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: tint[t.type] }]}
           >
             <MaterialIcons name={icon[t.type]} size={20} color={tint[t.type]} />
-            <AppText style={{ flex: 1 }}>{t.message}</AppText>
-            {t.actionLabel && t.onAction ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  t.onAction?.();
-                  dismiss(t.id);
-                }}
-              >
-                <AppText variant="label" color={colors.primary}>
-                  {t.actionLabel}
-                </AppText>
+            <AppText style={styles.message}>{t.message}</AppText>
+            {/* 44 × 44 at least: the boxes are the targets (the web ignores hitSlop). */}
+            <View style={styles.buttons}>
+              {t.actionLabel && t.onAction ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    t.onAction?.();
+                    dismiss(t.id);
+                  }}
+                  style={styles.action}
+                >
+                  <AppText variant="label" color={colors.primary}>
+                    {t.actionLabel}
+                  </AppText>
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={() => dismiss(t.id)} style={styles.close}>
+                <MaterialIcons name="close" size={18} color={colors.textMuted} />
               </Pressable>
-            ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={() => dismiss(t.id)} hitSlop={8}>
-              <MaterialIcons name="close" size={18} color={colors.textMuted} />
-            </Pressable>
+            </View>
           </View>
         ))}
       </View>
@@ -164,12 +168,18 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    gap: spacing.md,
+    // The message keeps its room above and below; the buttons' boxes reach nearly to the edge.
+    paddingVertical: spacing.xs,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderLeftWidth: 4,
     ...shadow("md"),
   },
+  message: { flex: 1, paddingVertical: spacing.sm },
+  buttons: { flexDirection: "row", alignItems: "center" },
+  action: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.sm },
+  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

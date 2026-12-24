@@ -231,7 +231,7 @@ export default function MovieScreen() {
   // The country, the title and the facts: beside the poster on phones.
   const head = (
     <View style={{ gap: spacing.md }}>
-      <View style={{ gap: 6 }}>
+      <View style={{ gap: 8 }}>
         {origins.length ? (
           <AppText variant="eyebrow" testID="movie-origin">
             {origins.map((c, i) => (
@@ -510,7 +510,9 @@ export default function MovieScreen() {
         {isWide ? (
           <View style={[styles.hero, { flexDirection: "row", alignItems: "flex-start", gap: spacing.xl }]}>
             {poster}
-            <View style={{ flex: 1, gap: spacing.md, marginTop: backdrop ? 120 : 0 }}>
+            <View
+              style={{ flex: 1, gap: spacing.md, marginTop: backdrop ? 120 : 0 }} // spacing-ok: clears the backdrop the page rises into
+            >
               {head}
               {body}
             </View>
@@ -545,7 +547,7 @@ export default function MovieScreen() {
                       <MaterialIcons name="person" size={36} color={colors.textMuted} />
                     )}
                   </View>
-                  <AppText variant="label" numberOfLines={2} style={{ marginTop: 6 }}>
+                  <AppText variant="label" numberOfLines={2} style={{ marginTop: 8 }}>
                     {c.name}
                   </AppText>
                   {c.character ? (
@@ -577,7 +579,7 @@ export default function MovieScreen() {
             </View>
           </View>
         ) : null}
-        <AppText variant="caption" style={{ marginTop: spacing.xl }}>
+        <AppText variant="muted" style={{ marginTop: spacing.xl }}>
           Movie data and images from TMDB. {TMDB_NOTICE}
         </AppText>
       </Container>
@@ -599,7 +601,7 @@ function Fact({ label, value }: { label: string; value: string | null | undefine
   );
 }
 
-/** A name in the credits that opens the matching filmography / filter. */
+/** A name in the credits that opens the matching filmography / filter: at least 44 × 44, its box the target (the web ignores hitSlop). */
 function CreditLink({
   label,
   href,
@@ -617,7 +619,7 @@ function CreditLink({
 }) {
   const { colors } = useTheme();
   return (
-    <LinkPressable href={href} accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID} hitSlop={4}>
+    <LinkPressable href={href} accessibilityLabel={accessibilityLabel} onPress={onPress} testID={testID} style={styles.creditLink}>
       {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
         <AppText
           style={[
@@ -638,19 +640,21 @@ const styles = StyleSheet.create({
   phoneHead: { flexDirection: "row", alignItems: "flex-start", gap: spacing.lg },
   italic: { fontFamily: fonts.displayItalic, fontSize: 21, lineHeight: 27 },
   facts: { textTransform: "uppercase", letterSpacing: 1.2, fontSize: 12.5 },
-  scoreRow: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+  scoreRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   score: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32 },
   credits: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.xl, rowGap: spacing.md, paddingVertical: spacing.sm },
-  credit: { minWidth: 150, gap: 3 },
+  credit: { minWidth: 150, gap: 4 },
+  creditLink: { minWidth: 44, minHeight: 44, justifyContent: "center" },
   creditName: { fontFamily: fonts.display, fontSize: 21, lineHeight: 26 },
   creditSmall: { fontFamily: fonts.sansSemiBold, fontSize: 14, lineHeight: 20 },
-  linkRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 },
+  linkRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 4 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  // 12 between its parts, so the stars, the heart (44 wide) and Log or review share a line on a 412 px phone.
   yours: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "flex-end",
-    gap: spacing.lg,
+    gap: spacing.md,
     paddingVertical: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -660,7 +664,7 @@ const styles = StyleSheet.create({
   friendsAction: { flexDirection: "row", flexWrap: "wrap" },
   detailsToggle: { flexDirection: "row", alignItems: "center", minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
   factsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
-  fact: { minWidth: 140, flexGrow: 1, flexBasis: 160, gap: 2 },
+  fact: { minWidth: 140, flexGrow: 1, flexBasis: 160, gap: 4 },
   section: { marginTop: spacing.xxl },
   castPhoto: { width: 96, height: 128, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   recGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },

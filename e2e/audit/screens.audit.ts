@@ -11,6 +11,7 @@
  * AUDIT_OUT        where the shots go, one folder per viewport (test-results/audit)
  * AUDIT_VIEWPORTS  some of pixel-7, iphone-se, desktop, comma-separated (all three)
  * AUDIT_SCHEME     dark or light (dark, the app's own look)
+ * AUDIT_STRICT     1: the layout checks fail the test too
  *
  * Shots are full-page: the app scrolls inside its screens, not the page, so
  * the page is made as tall as the screen's scrolling content (growOnce), then
@@ -19,6 +20,12 @@
  * (name-2.png, name-3.png…). manifest.json lists the shots, the pages cut at
  * the height limit, and any shot that couldn't be taken: those fail the test
  * at the end, once the others are kept.
+ *
+ * Each shot is checked as it's shown (findLayoutProblems): anything running
+ * past the right edge, and anything you press under 44×44. manifest.json's
+ * `layout` lists what each shot found (an empty list when nothing); with
+ * AUDIT_STRICT=1 any of it fails the test. Its `mains` lists the Main buttons
+ * each shot shows (findMains), for checking one Main per screen.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -43,10 +50,12 @@ import {
   type TestUser,
 } from "../helpers";
 import { onScreen, swipeAll } from "../swipe-helpers";
-import { growPage, settle, shown, undoGrow, VIEWPORTS, type Viewport } from "./camera";
+import { growPage, settle, shown, undoGrow, VIEWPORTS, type Box, type Viewport } from "./camera";
+import { frozenParts, unionBox, type FrozenRegion } from "./frozen";
 
 const OUT = path.resolve(process.env.AUDIT_OUT ?? "test-results/audit");
 const SCHEME = process.env.AUDIT_SCHEME === "light" ? "light" : "dark";
+const STRICT = process.env.AUDIT_STRICT === "1";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -124,11 +133,168 @@ async function closeSheet(page: Page, testId: string) {
   await expect(page.getByTestId(testId)).toHaveCount(0);
 }
 
+// ---------------------------------------------------------------------------
+// The layout checks
+// ---------------------------------------------------------------------------
+
+/**
+ * What's wrong with the screen's layout, as it's shown (before the page is
+ * grown for the shot). Runs in the page. Two checks:
+ *
+ * - overflow: the page scrolls sideways (its scrollWidth is over innerWidth +
+ *   1), or a visible element runs past the window's right edge and isn't in a
+ *   sideways scroller. Only the outermost of a run is named. A part cut off
+ *   by something that ends inside the window (a fan of posters, text cut with
+ *   an ellipsis) isn't past the edge, and neither is a screen left behind,
+ *   moved out of the window;
+ * - target: something you press is under 44×44 (a, button, input and the
+ *   roles that act like a button, link, tab, checkbox, radio, switch or menu
+ *   item), with the web's drawn box as the target (it ignores hitSlop).
+ *   Left out: inline text links (an `a` drawn inline in a sentence), what's
+ *   in `skip` (the frozen regions' boxes, in CSS pixels from the page's top
+ *   left), and the lens pills and the view switch wherever they are (frozen
+ *   files, whose 36 and 34 px targets are the owner's remaining issues).
+ *   With a sheet or dialog open, only what's in it, and the frozen boxes
+ *   don't apply: a frozen region is page content, so one covered by the
+ *   sheet (Discover's cards under the confirm-email panel) leaves out nothing.
+ */
+function findLayoutProblems({ skip }: { skip: { x: number; y: number; width: number; height: number }[] }): string[] {
+  const problems: string[] = [];
+  const width = innerWidth;
+  const round = (n: number) => Math.round(n);
+  const describe = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    const own = el.getAttribute("data-testid");
+    const within = el.parentElement?.closest("[data-testid]")?.getAttribute("data-testid");
+    const role = el.getAttribute("role");
+    const name = (el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 48);
+    const at = `${round(box.width)}×${round(box.height)} at ${round(box.left + scrollX)},${round(box.top + scrollY)}`;
+    return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ""}${own ? ` #${own}` : ""}${within ? ` in #${within}` : ""}${name ? ` "${name}"` : ""} ${at}`;
+  };
+  const sideways = (el: Element) => {
+    const { overflowX } = getComputedStyle(el);
+    return overflowX === "auto" || overflowX === "scroll";
+  };
+  const scrollerOf = (el: Element) => {
+    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) if (sideways(parent)) return parent;
+    return null;
+  };
+  const shownAt = (el: Element) => el.checkVisibility({ visibilityProperty: true });
+
+  // Overflow.
+  const pageWidth = document.documentElement.scrollWidth;
+  if (pageWidth > width + 1) problems.push(`overflow: the page is ${pageWidth} px wide in a ${width} px window`);
+  const past = new Set<Element>();
+  for (const el of Array.from(document.body.querySelectorAll("*"))) {
+    const box = el.getBoundingClientRect();
+    // Straddling the right edge: wholly past it is a screen moved out of the window (a part of a straddling parent is named by it).
+    if (!box.width || !box.height || box.left >= width - 1 || box.right <= width + 1) continue;
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || scrollerOf(el)) continue;
+    let right = box.right;
+    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowX === "visible") continue;
+      const edge = parent.getBoundingClientRect().right;
+      if (edge < width - 1) right = Math.min(right, edge);
+    }
+    if (right > width + 1) past.add(el);
+  }
+  for (const el of past) {
+    if (el.parentElement && past.has(el.parentElement)) continue;
+    problems.push(`overflow: ${describe(el)} runs ${round(el.getBoundingClientRect().right - width)} px past the right edge`);
+  }
+
+  // Targets.
+  const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"]')).filter(shownAt);
+  const root = dialogs[dialogs.length - 1] ?? document.body;
+  const frozen = dialogs.length ? [] : skip;
+  const inWindow = (box: DOMRect) => box.right > 0 && box.left < width;
+  // Scrolled sideways out of view in a scroller, it can be reached; on a screen moved out of the window, it can't.
+  const reachable = (el: Element) => {
+    if (inWindow(el.getBoundingClientRect())) return true;
+    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (sideways(parent) && parent.scrollWidth > parent.clientWidth + 1) return inWindow(parent.getBoundingClientRect());
+    }
+    return false;
+  };
+  const skipped = (box: DOMRect) =>
+    frozen.some((b) => box.left + scrollX >= b.x - 1 && box.right + scrollX <= b.x + b.width + 1 && box.top + scrollY >= b.y - 1 && box.bottom + scrollY <= b.y + b.height + 1);
+  const pressable = 'a, button, input, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+  for (const el of Array.from(root.querySelectorAll(pressable))) {
+    if (!shownAt(el) || (el instanceof HTMLInputElement && el.type === "hidden")) continue;
+    const box = el.getBoundingClientRect();
+    if (!box.width || !box.height || (box.width >= 43.5 && box.height >= 43.5)) continue;
+    if (el.tagName === "A" && getComputedStyle(el).display === "inline") continue;
+    if (el.closest('[data-testid="lens-row"], [data-testid="discover-view"]') || skipped(box) || !reachable(el)) continue;
+    problems.push(`target: ${describe(el)}`);
+  }
+  return problems;
+}
+
+/**
+ * The Main buttons on the screen, for the second audit's "one Main per
+ * screen": what's filled with primary (or, in a confirmation, the darker
+ * danger), by name. Left out: the top bar (chrome: its Sign in doesn't
+ * count), what's in `skip` (the frozen regions, when no sheet or dialog is
+ * open), and with a sheet or dialog open, what's under it. Runs in the page.
+ */
+function findMains({ skip }: { skip: { x: number; y: number; width: number; height: number }[] }): string[] {
+  // primary and dangerStrong, dark and light (src/theme/colors.ts).
+  const fills = new Set(["rgb(227, 165, 60)", "rgb(168, 67, 31)", "rgb(180, 68, 47)", "rgb(179, 38, 30)"]);
+  const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"]')).filter((d) => d.checkVisibility({ visibilityProperty: true }));
+  const root = dialogs[dialogs.length - 1] ?? document.body;
+  const frozen = dialogs.length ? [] : skip;
+  const inSkip = (box: DOMRect) => frozen.some((b) => box.left + scrollX >= b.x - 1 && box.right + scrollX <= b.x + b.width + 1 && box.top + scrollY >= b.y - 1 && box.bottom + scrollY <= b.y + b.height + 1);
+  return Array.from(root.querySelectorAll('a, button, [role="button"], [role="link"]'))
+    .filter((el) => {
+      const box = el.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+        box.right > 0 &&
+        box.left < innerWidth &&
+        fills.has(getComputedStyle(el).backgroundColor) &&
+        !el.closest('[role="banner"], [data-testid="header-sign-in"]') &&
+        !inSkip(box)
+      );
+    })
+    .map((el) => (el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim() || (el.getAttribute("data-testid") ?? el.tagName));
+}
+
+/**
+ * The frozen regions on the page, as boxes: what the target check leaves out.
+ * With the pick page's deck, its Finish too: the row over the cards keeps its
+ * 34 px look so the deck doesn't move (ruling D7), one of the owner's
+ * remaining issues.
+ */
+async function frozenBoxes(page: Page): Promise<Box[]> {
+  const boxes: Box[] = [];
+  for (const region of ["discover", "round", "pick"] as FrozenRegion[]) {
+    const box = await unionBox(frozenParts(page, region).parts).catch(() => null);
+    if (box) boxes.push(box);
+    if (box && region === "pick") boxes.push(await unionBox([shown(page, "pick-finish")]).catch(() => box));
+  }
+  return boxes;
+}
+
+/** The layout checks on the screen as it's shown (findLayoutProblems), and its Main buttons (findMains). A check that can't run says so, as a problem. */
+async function layoutProblems(page: Page): Promise<{ problems: string[]; mains: string[] }> {
+  try {
+    const skip = await frozenBoxes(page);
+    return { problems: await page.evaluate(findLayoutProblems, { skip }), mains: await page.evaluate(findMains, { skip }) };
+  } catch (error) {
+    return { problems: [`the layout checks didn't run: ${String(error instanceof Error ? error.message : error).split("\n")[0]}`], mains: [] };
+  }
+}
+
 class Camera {
   readonly shots: string[] = [];
   readonly missed: { name: string; error: string }[] = [];
   /** Shots of pages taller than the limit, cut at it. */
   readonly cut: string[] = [];
+  /** What the layout checks found on each shot (findLayoutProblems): an empty list when nothing. */
+  readonly layout: Record<string, string[]> = {};
+  /** The Main buttons on each shot (findMains), for the second audit. */
+  readonly mains: Record<string, string[]> = {};
 
   constructor(
     private readonly dir: string,
@@ -180,6 +346,10 @@ class Camera {
     await settle(page);
     const hide = toasts ? null : await page.addStyleTag({ content: '[data-testid="toast"] { visibility: hidden !important; }' });
     try {
+      const { problems, mains } = await layoutProblems(page);
+      this.layout[name] = problems;
+      this.mains[name] = mains;
+      for (const problem of problems) console.log(`[audit] LAYOUT ${path.basename(this.dir)}/${name}: ${problem}`);
       if (mode === "viewport" || mode === "dialog") {
         await this.save(page, name);
         for (let part = 2; mode === "dialog" && part <= 5; part++) {
@@ -1206,13 +1376,15 @@ test("audit: every screen, signed out and signed in, at three sizes", async ({ b
   test.setTimeout(150 * 60_000);
   const viewports = chosenViewports();
   const data = await test.step("make the data", () => seed(browser));
-  const manifest: Record<string, { shots: string[]; cut: string[]; missed: { name: string; error: string }[] }> = {};
+  const manifest: Record<string, { shots: string[]; cut: string[]; missed: { name: string; error: string }[]; layout: Record<string, string[]>; mains: Record<string, string[]> }> = {};
   for (const viewport of viewports) {
     const cam = await test.step(`shoot ${viewport.name}`, () => captureViewport(browser, viewport, data));
-    manifest[viewport.name] = { shots: cam.shots, cut: cam.cut, missed: cam.missed };
+    manifest[viewport.name] = { shots: cam.shots, cut: cam.cut, missed: cam.missed, layout: cam.layout, mains: cam.mains };
   }
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "manifest.json"), `${JSON.stringify({ scheme: SCHEME, takenAt: new Date().toISOString(), viewports: manifest }, null, 2)}\n`);
   const missed = Object.entries(manifest).flatMap(([name, { missed }]) => missed.map((m) => `${name}/${m.name}: ${m.error}`));
-  expect(missed, "screens that couldn't be shot").toEqual([]);
+  const layout = Object.entries(manifest).flatMap(([name, { layout }]) => Object.entries(layout).flatMap(([shot, problems]) => problems.map((p) => `${name}/${shot}: ${p}`)));
+  expect.soft(missed, "screens that couldn't be shot").toEqual([]);
+  if (STRICT) expect.soft(layout, "the layout checks (AUDIT_STRICT=1)").toEqual([]);
 });

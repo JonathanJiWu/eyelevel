@@ -273,7 +273,7 @@ export default function PrivacyScreen() {
         </Section>
       ) : null}
 
-      <AppText variant="caption">If this page changes, the date at the top changes too.</AppText>
+      <AppText variant="muted">If this page changes, the date at the top changes too.</AppText>
     </ScrollScreen>
   );
 }

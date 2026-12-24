@@ -62,10 +62,7 @@ function NotAnEditor({ uid, error }: { uid: string | null; error: string | null 
   ];
   return (
     <View style={{ gap: spacing.lg, paddingVertical: spacing.md }} testID="not-an-editor">
-      <View style={{ gap: 6 }}>
-        <AppText variant="eyebrow" color={colors.primary}>
-          Editor’s desk
-        </AppText>
+      <View style={{ gap: 8 }}>
         <AppText variant="display" accessibilityRole="header" style={{ fontSize: 36, lineHeight: 40 }}>
           This account isn’t an editor yet
         </AppText>
@@ -97,7 +94,7 @@ function NotAnEditor({ uid, error }: { uid: string | null; error: string | null 
               {uid}
             </AppText>
             {canCopy ? (
-              <Button title={copied ? "Copied" : "Copy ID"} icon={copied ? "check" : "content-copy"} size="sm" variant="secondary" onPress={copy} style={{ alignSelf: "flex-start" }} testID="copy-uid" />
+              <Button title={copied ? "Copied" : "Copy ID"} icon={copied ? "check" : "content-copy"} variant="secondary" onPress={copy} style={{ alignSelf: "flex-start" }} testID="copy-uid" />
             ) : null}
           </View>
         ) : null}
@@ -108,7 +105,7 @@ function NotAnEditor({ uid, error }: { uid: string | null; error: string | null 
 
 const styles = StyleSheet.create({
   step: { flexDirection: "row", gap: spacing.md, alignItems: "flex-start" },
-  stepNumber: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", marginTop: 1 },
+  stepNumber: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   uidBox: { marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, gap: 8 },
   uid: { fontFamily: fonts.mono, fontSize: 15, lineHeight: 20 },
 });

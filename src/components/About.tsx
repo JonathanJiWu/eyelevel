@@ -46,11 +46,11 @@ export function AboutBlock({ appearance = true }: { appearance?: boolean }) {
         <View style={styles.links}>
           <PageLink href="/rules" title="Community rules" testID="about-rules" />
           <PageLink href="/privacy" title="Privacy" testID="about-privacy" />
-          <ExternalLinkButton url={DEVELOPER_LINKS.website} title="Website" variant="ghost" testID="about-website" />
-          <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" variant="ghost" testID="about-linkedin" />
-          <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" variant="ghost" testID="about-github" />
+          <ExternalLinkButton url={DEVELOPER_LINKS.website} title="Website" variant="quiet" testID="about-website" />
+          <ExternalLinkButton url={DEVELOPER_LINKS.linkedin} title="LinkedIn" variant="quiet" testID="about-linkedin" />
+          <ExternalLinkButton url={DEVELOPER_LINKS.github} title="GitHub" variant="quiet" testID="about-github" />
         </View>
-        {tips ? <ExternalLinkButton url={TIP_URL} title="Buy me a coffee" icon="local-cafe" variant="outline" style={styles.start} testID="about-coffee" /> : null}
+        {tips ? <ExternalLinkButton url={TIP_URL} title="Buy me a coffee" icon="local-cafe" variant="secondary" style={styles.start} testID="about-coffee" /> : null}
         <View style={styles.words} testID="credits-card">
           <TmdbLogoLink />
           <AppText variant="muted">
@@ -71,7 +71,7 @@ function PageLink({ href, ...props }: Omit<ButtonProps, "onPress" | "variant"> &
   return (
     <Button
       {...props}
-      variant="ghost"
+      variant="quiet"
       accessibilityRole="link"
       {...(web ? ({ href } as object) : null)}
       onPress={(e) => {
@@ -127,7 +127,7 @@ function AppVersionRow() {
       <AppText variant="caption" testID="app-version">
         eyelevel {appVersion() ?? ""}
       </AppText>
-      <Button title="Check for updates" variant="ghost" loading={checking} onPress={check} testID="check-updates" />
+      <Button title="Check for updates" variant="quiet" loading={checking} onPress={check} testID="check-updates" />
     </View>
   );
 }

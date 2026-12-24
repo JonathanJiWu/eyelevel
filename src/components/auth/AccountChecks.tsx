@@ -169,7 +169,7 @@ function ConfirmEmail() {
           <Button title="Send me the link" loading={sending} onPress={send} testID="confirm-email-send" />
         )}
       </View>
-      <Button title="Use a different account" variant="ghost" size="sm" style={{ alignSelf: "flex-start" }} onPress={() => void signOut()} testID="confirm-email-sign-out" />
+      <Button title="Use a different account" variant="quiet" style={{ alignSelf: "flex-start" }} onPress={() => void signOut()} testID="confirm-email-sign-out" />
     </Panel>
   );
 }

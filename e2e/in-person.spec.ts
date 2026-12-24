@@ -87,6 +87,10 @@ test("People nearby with location refused says how to allow it", async ({ browse
   const dan = await person(browser, "neardan", null);
   await openInPerson(dan.page);
   await visible(dan.page.getByTestId("nearby-open")).click();
+  // It opens in the Add friends card, not as a box of its own inside it.
+  const panel = visible(dan.page.getByTestId("nearby"));
+  expect(await panel.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(["0px", "rgba(0, 0, 0, 0)"]);
+  await expect(visible(dan.page.getByTestId("find-friends")).getByTestId("nearby")).toBeVisible();
   await visible(dan.page.getByTestId("nearby-start")).click();
   await expect(visible(dan.page.getByTestId("nearby-error"))).toContainText("People nearby needs your location");
   await expect(visible(dan.page.getByTestId("nearby-retry"))).toBeVisible();

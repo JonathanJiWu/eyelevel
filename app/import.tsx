@@ -300,7 +300,7 @@ function Choose({ source, onSource, reading, onFiles }: { source: ImportSource; 
       <View style={{ gap: spacing.xs }}>
         {how.steps.map((text, i) => (
           <View key={text} style={{ flexDirection: "row", gap: spacing.sm }}>
-            <AppText variant="caption" style={{ width: 16, paddingTop: 3 }}>
+            <AppText variant="caption" style={{ width: 16, paddingTop: 4 }}>
               {i + 1}.
             </AppText>
             <AppText style={{ flex: 1 }}>{text}</AppText>

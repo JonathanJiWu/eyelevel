@@ -616,11 +616,11 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
 
 const styles = StyleSheet.create({
   start: { alignSelf: "flex-start" },
-  footer: { flex: 1, gap: 10 },
+  footer: { flex: 1, gap: 12 },
   footerButtons: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 },
-  section: { gap: 9, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
-  yearRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  personRow: { gap: 8, paddingBottom: 6 },
-  personHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  section: { gap: 8, paddingTop: 16, borderTopWidth: StyleSheet.hairlineWidth },
+  yearRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  personRow: { gap: 8, paddingBottom: 8 },
+  personHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   personName: { flex: 1, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, borderRadius: radius.sm },
 });

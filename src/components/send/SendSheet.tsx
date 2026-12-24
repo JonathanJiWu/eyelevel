@@ -70,7 +70,8 @@ function SendForm({ list, entries, onClose }: SendSheetProps) {
       testID="send-sheet"
       footer={
         url ? (
-          <Button title="Done" onPress={onClose} testID="send-done" />
+          // Secondary: Send the link, in the panel, is the sheet's one Main.
+          <Button title="Done" variant="secondary" onPress={onClose} testID="send-done" />
         ) : (
           <>
             <Button title="Cancel" variant="secondary" onPress={onClose} />

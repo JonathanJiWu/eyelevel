@@ -103,5 +103,5 @@ const styles = StyleSheet.create({
   choices: { flexDirection: "row", marginTop: "auto" },
   choice: { flex: 1, height: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderWidth: 1 },
   skip: { borderTopLeftRadius: radius.md, borderBottomLeftRadius: radius.md },
-  keep: { marginLeft: -1, borderTopRightRadius: radius.md, borderBottomRightRadius: radius.md },
+  keep: { marginLeft: -1, borderTopRightRadius: radius.md, borderBottomRightRadius: radius.md }, // spacing-ok: Keep and Skip share one edge
 });

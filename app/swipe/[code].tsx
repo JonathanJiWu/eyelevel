@@ -256,7 +256,7 @@ export default function RoundScreen() {
                   testID="round-join-name"
                 />
                 <Button title="Join and start swiping" loading={joining} disabled={!identity.ready} onPress={() => join()} testID="round-join-button" />
-                <AppText variant="caption">No account needed. Have one? Sign in first to swipe as yourself and save your matches.</AppText>
+                <AppText variant="muted">No account needed. Have one? Sign in first to swipe as yourself and save your matches.</AppText>
               </>
             )}
             {joinError ? (
@@ -306,7 +306,9 @@ export default function RoundScreen() {
         <FrozenLook>
         <View style={{ gap: spacing.sm }}>
           <View style={[styles.row, { justifyContent: "space-between" }]}>
-            <View style={{ gap: 2, flexShrink: 1 }}>
+            <View
+              style={{ gap: 2, flexShrink: 1 }} // spacing-ok: drawn in a frozen region
+            >
               <AppText variant="eyebrow" color={colors.primary}>
                 Round {round.number > 1 ? `${round.number} · ` : ""}
                 {formatRoundCode(round.code)}
@@ -380,12 +382,23 @@ function PosterStrip({ films }: { films: RoundFilm[] }) {
       {films.slice(0, 5).map((film, i) => {
         const poster = tmdbImage(film.posterPath, "w154");
         return (
-          <View key={film.id} style={[styles.stripPoster, { backgroundColor: colors.posterFallback, borderColor: colors.border, marginLeft: i ? -18 : 0, transform: [{ rotate: `${(i - 2) * 4}deg` }] }]}>
+          <View
+            key={film.id}
+            style={[
+              styles.stripPoster,
+              {
+                backgroundColor: colors.posterFallback,
+                borderColor: colors.border,
+                marginLeft: i ? -18 : 0, // spacing-ok: the posters overlap, fanned
+                transform: [{ rotate: `${(i - 2) * 4}deg` }],
+              },
+            ]}
+          >
             {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
           </View>
         );
       })}
-      <AppText variant="caption" style={{ marginLeft: spacing.md }}>
+      <AppText variant="caption" style={styles.more}>
         + {films.length - Math.min(5, films.length)} more
       </AppText>
     </View>
@@ -397,5 +410,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
   columns: { gap: spacing.xl, alignItems: "flex-start" },
   strip: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.sm },
-  stripPoster: { width: 64, height: 96, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
+  // 64 × 96, narrower (still 2:3) when five and "+ N more" don't fit.
+  stripPoster: { width: 64, aspectRatio: 2 / 3, flexShrink: 1, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
+  more: { marginLeft: spacing.md, flexShrink: 0 },
 });

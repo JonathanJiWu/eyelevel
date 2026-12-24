@@ -7,8 +7,8 @@ import { AppText } from "./AppText";
 import type { IconName } from "./Button";
 import { Sheet } from "./Sheet";
 
-/** The role, in two pieces: the icon scan (scripts/build-fonts.js) takes that word, quoted, for a Material icon and wants it in the font. */
-const MENU = "me" + "nu";
+/** The ARIA role. */
+const MENU = "menu"; // icon-scan-ignore: the role, not an icon
 
 export interface MenuItem {
   key: string;

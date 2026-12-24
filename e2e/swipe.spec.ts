@@ -76,6 +76,8 @@ test("two people, one round: the same ten films on their own phones, and the fil
   // Can't decide: it picks one of the two.
   await ana.page.getByTestId("round-pick").click();
   await expect(ana.page.getByTestId("round-picked")).toContainText(new RegExp(`${escapeRegExp(anaTitles[1])}|${escapeRegExp(anaTitles[2])}`));
+  // The film's title is its heading, with no eyebrow over it.
+  await expect(ana.page.getByTestId("round-picked")).not.toContainText(/tonight.s pick/i);
 
   expect(anaErrors).toEqual([]);
   expect(benErrors).toEqual([]);
@@ -166,6 +168,14 @@ test("joining with the code from Discover, then swiping with a drag, the arrow k
   test.setTimeout(120_000);
   const host = await newPage(browser);
   const code = await startRound(host.page, "Ana");
+  // Back on Discover, the Swipe together card leads back to the round: its link is a 44 px target.
+  await host.page.goto("/");
+  const back = host.page.getByTestId("swipe-hero-rejoin");
+  await expect(back).toContainText("Back to");
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await back.click();
+  await expect(host.page).toHaveURL(new RegExp(`/swipe/${code}$`));
+  await expect(host.page.getByTestId("swipe-card")).toBeVisible();
 
   const { context, page } = await newPage(browser);
   const errors = trackErrors(page);

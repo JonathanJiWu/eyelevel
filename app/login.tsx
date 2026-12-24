@@ -71,7 +71,7 @@ export default function LoginScreen() {
         onSubmitEditing={submit}
       />
       <View style={{ alignItems: "flex-end" }}>
-        <Link href={{ pathname: "/forgot-password", params: email ? { email } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }} testID="forgot-password-link">
+        <Link href={{ pathname: "/forgot-password", params: email ? { email } : {} }} style={{ color: colors.primary, fontFamily: fonts.sansSemiBold, lineHeight: 44 }} testID="forgot-password-link">
           Forgot password?
         </Link>
       </View>

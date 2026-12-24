@@ -6,23 +6,10 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import { visible } from "../helpers";
+import type { Box } from "./camera";
 
 /** The files only the frozen regions use: they don't change at all, not even invisibly. */
-export const FROZEN_FILES: readonly string[] = [
-  "src/components/swipe/SwipeDeck.tsx",
-  "src/components/movies/ExploreDeck.tsx",
-  "src/components/movies/LensRow.tsx",
-  "src/components/ViewSwitch.tsx",
-  "src/components/movies/ActiveFilters.tsx",
-  "src/components/swipe/RoundPeople.tsx",
-  "src/components/swipe/ShareRound.tsx",
-  "src/components/share/ShareLinkPanel.tsx",
-  "src/components/swipe/NfcInvite.tsx",
-  "src/components/swipe/QrCode.tsx",
-  "src/hooks/useExplore.ts",
-  "src/lib/exploreStore.ts",
-  "src/lib/swipeGesture.ts",
-];
+export { FROZEN_FILES } from "./frozenFiles";
 
 /**
  * Discover's cards view (from the lens pills down to the search row and On my
@@ -72,4 +59,26 @@ export function frozenParts(page: Page, region: FrozenRegion): { anchor: Locator
   }
   const deck = first(page.getByTestId("pick-deck"));
   return { anchor: deck, parts: [deck] };
+}
+
+/**
+ * The union of the parts' boxes, in CSS pixels from the page's top left: the
+ * region the guard shoots, and what the screen capture's layout checks leave
+ * out. Parts not on the page are left out.
+ */
+export async function unionBox(parts: Locator[]): Promise<Box> {
+  const boxes: { left: number; top: number; right: number; bottom: number }[] = [];
+  for (const part of parts) {
+    if (!(await part.count())) continue;
+    boxes.push(
+      await part.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return { left: box.left + scrollX, top: box.top + scrollY, right: box.right + scrollX, bottom: box.bottom + scrollY };
+      }),
+    );
+  }
+  if (!boxes.length) throw new Error("None of the region's parts is on the page.");
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  return { x: left, y: top, width: Math.max(...boxes.map((box) => box.right)) - left, height: Math.max(...boxes.map((box) => box.bottom)) - top };
 }

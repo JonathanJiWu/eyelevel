@@ -1,12 +1,13 @@
 /**
  * The shared parts of the declutter: one set of buttons, chips, segments and
- * fields at touch size, with edges that can be seen; the trailer layer, dark
- * in both themes; the page's column; and the frozen row over Discover's cards,
- * which keeps the parts it had.
+ * fields at touch size, with edges that can be seen; a setting's switch and a
+ * rating as one control each, a row's or the stars' whole box; the trailer
+ * layer, dark in both themes; the page's column; and the frozen row over
+ * Discover's cards, which keeps the parts it had.
  */
 import type { Locator } from "@playwright/test";
 import glyphs from "../src/components/ui/iconGlyphs.json";
-import { expect, patchPage, test, trackErrors, visible } from "./helpers";
+import { expect, openProfileSection, patchPage, register, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
 /** The icon font draws each icon as a character: this is the check. */
 const CHECK = String.fromCodePoint(glyphs.check);
@@ -62,6 +63,92 @@ test("segments look like chips: 44 high, the chosen one with a check, which isn'
   await expect(other).not.toContainText(CHECK);
   await other.click();
   await expect(appearance.getByRole("tab", { name: "Dark", exact: true })).toHaveAttribute("aria-selected", "true");
+  expect(errors).toEqual([]);
+});
+
+test("a setting's switch is its whole row: 48 high, a switch with its state to a screen reader, described by its line, toggled by a click, Space and Enter", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("toggle"));
+  await openProfileSection(page, "privacy");
+  const appear = visible(page.getByTestId("toggle-discoverable"));
+  await expect(appear).toHaveAttribute("role", "switch");
+  await expect(appear).toHaveAccessibleName("Appear in search");
+  await expect(appear).toHaveAccessibleDescription("Let people find you by name or username.");
+  const watched = visible(page.getByTestId("toggle-share-watched"));
+  const box = (await watched.boundingBox())!;
+  expect(box.height, "the row is the target").toBeGreaterThanOrEqual(48);
+  expect(box.width).toBeGreaterThan(200);
+  // No second control inside it (react-native-web's Switch puts a 40 × 20 checkbox there).
+  await expect(watched.locator("input, [role=switch]")).toHaveCount(0);
+  const flip = async (how: () => Promise<void>, to: boolean) => {
+    await how();
+    await expect(watched).toHaveAttribute("aria-checked", String(to));
+    await expect(toast(page)).toContainText("Privacy settings saved");
+    // Saved: it takes the next press (react-native-web leaves aria-disabled out when it's false).
+    await expect(watched).not.toHaveAttribute("aria-disabled", "true");
+  };
+  const was = (await watched.getAttribute("aria-checked")) === "true";
+  await flip(() => watched.click(), !was);
+  await watched.focus();
+  await flip(() => page.keyboard.press("Space"), was);
+  await flip(() => page.keyboard.press("Enter"), !was);
+  expect(errors).toEqual([]);
+});
+
+test("a rating is one slider, 44 high: a press sets the half star under it, and the arrow keys, Home and End change it (below half a star clears it)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("rater"));
+  await page.goto(`/movie/${INCEPTION}`);
+  const stars = visible(page.getByTestId("rate-stars"));
+  await expect(stars).toHaveAttribute("role", "slider");
+  await expect(stars).toHaveAccessibleName("Not rated");
+  expect((await stars.boundingBox())!.height, "the row is the target").toBeGreaterThanOrEqual(44);
+  // No small target inside it: the halves of the stars have no role of their own.
+  await expect(stars.getByRole("button")).toHaveCount(0);
+  const set = async (how: () => Promise<void>, name: string) => {
+    await how();
+    await expect(stars).toHaveAccessibleName(name);
+    // Saved: it takes the next key (react-native-web leaves aria-disabled out when it's false).
+    await expect(stars).not.toHaveAttribute("aria-disabled", "true");
+  };
+  await set(() => visible(page.getByTestId("rate-3.5")).click(), "Rated 3.5 of 5");
+  await stars.focus();
+  await set(() => page.keyboard.press("ArrowRight"), "Rated 4 of 5");
+  await set(() => page.keyboard.press("End"), "Rated 5 of 5");
+  await set(() => page.keyboard.press("Home"), "Rated 0.5 of 5");
+  await expect(stars, "still focused after saving").toBeFocused();
+  await set(() => page.keyboard.press("ArrowLeft"), "Not rated");
+  expect(errors).toEqual([]);
+});
+
+test("a field takes a press anywhere in its box (its icon is drawn over the input), and a narrow one keeps room for what's typed", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/?view=grid");
+  const input = visible(page.getByTestId("search-input"));
+  const field = input.locator("..");
+  await expect(input).toBeVisible();
+  const boxes = async () => ({ input: (await input.boundingBox())!, field: (await field.boundingBox())! });
+  let { input: inputBox, field: fieldBox } = await boxes();
+  // Inside the field's 1 px edge.
+  expect(inputBox.x).toBeCloseTo(fieldBox.x + 1, 0);
+  expect(inputBox.width).toBeCloseTo(fieldBox.width - 2, 0);
+  // A press on the search icon puts the cursor in the field.
+  await page.mouse.click(fieldBox.x + 20, fieldBox.y + fieldBox.height / 2);
+  await expect(input).toBeFocused();
+
+  // On the smallest phone the grid's field is narrow, beside the view switch and Filters: it leaves out its icon and
+  // its 44 px clear button, so what's typed has room (with both, the input had none).
+  await page.setViewportSize({ width: 320, height: 568 });
+  await input.fill("the");
+  ({ input: inputBox, field: fieldBox } = await boxes());
+  expect(inputBox.width).toBeCloseTo(fieldBox.width - 2, 0);
+  expect(inputBox.width, "the input, on the smallest phone").toBeGreaterThanOrEqual(44);
+  await expect(field.getByRole("button", { name: "Clear" })).toHaveCount(0);
+  // What's typed is in view: it doesn't run past the input's room.
+  expect(await input.evaluate((el) => el.scrollWidth <= el.clientWidth), "the typed text fits").toBe(true);
   expect(errors).toEqual([]);
 });
 

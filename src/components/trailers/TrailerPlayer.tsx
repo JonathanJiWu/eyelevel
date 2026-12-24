@@ -82,7 +82,7 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
   if (status === "error") {
     panel = (
       <Panel testID="trailer-error" alert title="Couldn't load the trailer" message="Check your connection and try again.">
-        <Button title="Try again" icon="refresh" size="sm" onPress={retry} testID="trailer-retry" />
+        <Button title="Try again" icon="refresh" onPress={retry} testID="trailer-retry" />
       </Panel>
     );
   } else if (status !== "ready") {
@@ -97,16 +97,16 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
   } else if (!trailers.length) {
     panel = (
       <Panel testID="trailer-empty" title="No trailer found">
-        <ExternalLinkButton url={youtubeSearchUrl(film.title, film.year)} title="Search YouTube" icon="search" size="sm" testID="trailer-search-youtube" />
+        <ExternalLinkButton url={youtubeSearchUrl(film.title, film.year)} title="Search YouTube" icon="search" testID="trailer-search-youtube" />
         {film.vimeoKey ? (
-          <ExternalLinkButton url={vimeoUrl(film.vimeoKey)} title="Watch on Vimeo" icon="open-in-new" variant="secondary" size="sm" testID="trailer-watch-vimeo" />
+          <ExternalLinkButton url={vimeoUrl(film.vimeoKey)} title="Watch on Vimeo" icon="open-in-new" variant="secondary" testID="trailer-watch-vimeo" />
         ) : null}
       </Panel>
     );
   } else if (!current) {
     panel = (
       <Panel testID="trailer-failed" alert title="This trailer can't play in eyelevel">
-        <ExternalLinkButton url={watchUrl(trailers[0].key)} onOpen={onClose} title="Watch on YouTube" icon="open-in-new" size="sm" testID="trailer-watch-youtube" />
+        <ExternalLinkButton url={watchUrl(trailers[0].key)} onOpen={onClose} title="Watch on YouTube" icon="open-in-new" testID="trailer-watch-youtube" />
       </Panel>
     );
   }
@@ -121,9 +121,6 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
       {/* Close comes before the player: the web's Modal focuses the first control, and from inside YouTube's iframe Escape wouldn't reach the layer. */}
       <View style={styles.header}>
         <View style={styles.title}>
-          <AppText variant="eyebrow" color={dark.textMuted}>
-            Trailer
-          </AppText>
           <AppText variant="heading" color={dark.textStrong} numberOfLines={1} accessibilityRole="header">
             {film.title}
           </AppText>
@@ -146,8 +143,8 @@ function Layer({ film, onClose }: { film: TrailerFilm; onClose: () => void }) {
           {current ? (
             <>
               {/* Leaving for YouTube closes the layer, or the trailer would play on behind it. */}
-              <ExternalLinkButton url={watchUrl(current.key)} onOpen={onClose} title="Watch on YouTube" icon="open-in-new" variant="secondary" size="sm" testID="trailer-watch-youtube" />
-              {canFullscreen ? <Button title="Fullscreen" icon="fullscreen" variant="secondary" size="sm" onPress={fullscreen} testID="trailer-fullscreen" /> : null}
+              <ExternalLinkButton url={watchUrl(current.key)} onOpen={onClose} title="Watch on YouTube" icon="open-in-new" variant="secondary" testID="trailer-watch-youtube" />
+              {canFullscreen ? <Button title="Fullscreen" icon="fullscreen" variant="secondary" onPress={fullscreen} testID="trailer-fullscreen" /> : null}
             </>
           ) : null}
         </View>

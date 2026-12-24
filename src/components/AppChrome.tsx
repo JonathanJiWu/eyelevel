@@ -1,6 +1,6 @@
 import { usePathname, useRouter } from "expo-router";
 import type { NativeStackHeaderProps } from "expo-router/native-stack";
-import { getHeaderTitle, Header } from "expo-router/react-navigation";
+import { getHeaderTitle, Header, HeaderBackButton } from "expo-router/react-navigation";
 import React from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { requestDiscoverReset, useTabNavigation } from "@/src/lib/navigation";
+import { spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
 /**
@@ -99,6 +100,8 @@ export function AutoHideStackHeader({ back, options, route }: NativeStackHeaderP
     <AutoHideBar>
       <Header
         back={back}
+        // Its back button, 44 × 44: the box is the target (the web ignores hitSlop; react-navigation draws 30 × 30).
+        headerLeft={back ? (props) => <HeaderBackButton {...props} style={styles.back} /> : undefined}
         title={getHeaderTitle(options, route.name)}
         headerTitle={options.headerTitle as React.ComponentProps<typeof Header>["headerTitle"]}
         headerBackButtonDisplayMode={options.headerBackButtonDisplayMode}
@@ -145,7 +148,6 @@ export function HeaderActions() {
       ) : (
         <Button
           title="Sign in"
-          size="sm"
           onPress={() => router.push({ pathname: "/login", params: pathname && pathname !== "/login" ? { redirect: pathname } : {} })}
           testID="header-sign-in"
         />
@@ -216,6 +218,7 @@ const styles = StyleSheet.create({
   // A 44 px target, inside the 64 px bar.
   home: { minHeight: 44, justifyContent: "center" },
   actions: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 12 },
+  back: { minWidth: 44, minHeight: 44, justifyContent: "center", marginVertical: 0, marginHorizontal: spacing.xs },
   // A 44 px target around the 32 px picture.
   profile: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   tabHeader: { height: BAR_HEIGHT, flexDirection: "row", alignItems: "center", paddingLeft: 16 },

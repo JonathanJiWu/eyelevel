@@ -74,7 +74,7 @@ export function SocialSignIn({
         <Button
           key={provider}
           title={`Continue with ${PROVIDER_LABELS[provider]}`}
-          variant="outline"
+          variant="secondary"
           onPress={() => start(provider)}
           loading={busy === provider}
           disabled={!configured || disabled || busy !== null}

@@ -332,7 +332,7 @@ export default function DiscoverScreen() {
       />
       {feed.meta?.fuzzy ? <Notice>Few exact matches for “{query.trim()}”, so we included close spellings.</Notice> : null}
       {feed.meta?.truncated && feed.meta.mode === "search" ? (
-        <AppText variant="caption" testID="search-truncated">
+        <AppText variant="muted" testID="search-truncated">
           Filtering the {SEARCH_SCAN_RESULTS.toLocaleString()} best matches for this search. Try a more specific title for more.
         </AppText>
       ) : null}
@@ -344,7 +344,7 @@ export default function DiscoverScreen() {
     !hydrated || feed.status === "loading" ? (
       <View style={styles.skeletonGrid}>
         {Array.from({ length: numColumns * 2 }, (_, i) => (
-          <View key={i} style={{ width: tileWidth, gap: 6 }}>
+          <View key={i} style={{ width: tileWidth, gap: 8 }}>
             <Skeleton height={(tileWidth * 3) / 2} />
             <Skeleton height={12} width="80%" />
           </View>
@@ -371,7 +371,7 @@ export default function DiscoverScreen() {
     ) : feed.loadMoreError ? (
       <View style={styles.footer}>
         <AppText variant="muted">{feed.loadMoreError}</AppText>
-        <Button title="Retry" size="sm" variant="secondary" onPress={feed.retry} />
+        <Button title="Retry" variant="secondary" onPress={feed.retry} />
       </View>
     ) : !feed.hasMore ? (
       <View style={styles.footer}>
@@ -381,7 +381,7 @@ export default function DiscoverScreen() {
       </View>
     ) : (
       <View style={styles.footer}>
-        <Button title="Show more films" variant="secondary" size="sm" onPress={feed.loadMore} testID="load-more" />
+        <Button title="Show more films" variant="secondary" onPress={feed.loadMore} testID="load-more" />
       </View>
     );
 
@@ -739,9 +739,9 @@ const styles = StyleSheet.create({
     zIndex: 20,
     ...shadow("lg"),
   },
-  suggestion: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  suggestion: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   listContent: { alignSelf: "center", paddingBottom: 48 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
-  footer: { paddingVertical: 24, alignItems: "center", gap: 10 },
+  footer: { paddingVertical: 24, alignItems: "center", gap: 12 },
   friendsHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
 });

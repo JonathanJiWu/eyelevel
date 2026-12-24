@@ -383,7 +383,7 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingVertical: spacing.lg, paddingBottom: 80 }}
+        contentContainerStyle={{ paddingVertical: spacing.lg, paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
         onScroll={hideBarsOnScroll}
         scrollEventThrottle={BARS_SCROLL_THROTTLE}
@@ -412,13 +412,14 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
           </Container>
         ) : (
           <Container style={{ gap: spacing.xl }}>
-            <Pressable onPress={() => router.dismissTo("/editor")} accessibilityRole="link" style={{ alignSelf: "flex-start" }}>
+            {/* 44 high: the box is the target (the web ignores hitSlop). */}
+            <Pressable onPress={() => router.dismissTo("/editor")} accessibilityRole="link" style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}>
               <AppText variant="label" color={colors.primary}>
                 ← Editor’s desk
               </AppText>
             </Pressable>
 
-            <View style={{ gap: 6 }}>
+            <View style={{ gap: 8 }}>
               <AppText variant="display" accessibilityRole="header" style={{ fontSize: isPhone ? 32 : 40, lineHeight: isPhone ? 36 : 44 }}>
                 Discover programme
               </AppText>
@@ -626,7 +627,7 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
 function SectionHead({ title, caption, action }: { title: string; caption?: string; action?: React.ReactNode }) {
   return (
     <View style={styles.sectionHead}>
-      <View style={{ flex: 1, minWidth: 240, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 240, gap: 4 }}>
         <AppText variant="title" accessibilityRole="header">
           {title}
         </AppText>
@@ -654,7 +655,7 @@ function PickRow({
   return (
     <View style={[styles.pickRow, { backgroundColor: colors.surface, borderColor: colors.primary }]} testID={`programme-pick-${list.slug}`}>
       <ListCover list={list} size="w300" fade="none" fadeTo={colors.surface} style={styles.pickThumb} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <AppText variant="eyebrow" color={colors.primary}>
           {`Featured · ${position + 1}`}
         </AppText>
@@ -680,7 +681,7 @@ function FillRow({ list }: { list: EditorialList }) {
   return (
     <View style={[styles.pickRow, { borderColor: colors.border, borderStyle: "dashed" }]} testID={`programme-fill-${list.slug}`}>
       <ListCover list={list} size="w300" fade="none" fadeTo={colors.surface} style={[styles.pickThumb, { opacity: 0.6 }]} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <AppText variant="eyebrow">From the top of the shelf</AppText>
         <AppText variant="label" numberOfLines={1} color={colors.textMuted}>
           {list.title}
@@ -721,7 +722,7 @@ function LensCard({
     <View style={[styles.lensCard, { backgroundColor: colors.surface, borderColor: open ? colors.primary : colors.border }]} testID={`programme-lens-${lens.id}`}>
       {/* On a phone the buttons go under the title, so the title keeps the width. */}
       <View style={[styles.lensHead, isPhone && styles.lensHeadStacked]}>
-        <View style={isPhone ? { gap: 2 } : { flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={isPhone ? { gap: 4 } : { flex: 1, minWidth: 0, gap: 4 }}>
           <AppText variant="eyebrow" color={colors.primary}>
             {lensNumber(index)}
           </AppText>
@@ -790,7 +791,7 @@ function LensPreview({ filters }: { filters: MovieFilters }) {
   const films = feed.movies.slice(0, 12);
   return (
     <View style={{ gap: spacing.sm }} testID="lens-preview">
-      <AppText variant="caption" testID="lens-preview-count">
+      <AppText variant="muted" testID="lens-preview-count">
         {feed.status === "loading"
           ? "Finding films…"
           : feed.status === "error"

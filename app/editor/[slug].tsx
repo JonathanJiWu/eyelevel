@@ -399,14 +399,15 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
       ) : (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingVertical: spacing.lg, paddingBottom: 80 }}
+          contentContainerStyle={{ paddingVertical: spacing.lg, paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
           onScroll={hideBarsOnScroll}
           scrollEventThrottle={BARS_SCROLL_THROTTLE}
           testID="editor-body"
         >
           <Container style={{ gap: spacing.xl }}>
-            <Pressable onPress={() => router.dismissTo("/editor")} accessibilityRole="link" style={{ alignSelf: "flex-start" }}>
+            {/* 44 high: the box is the target (the web ignores hitSlop). */}
+            <Pressable onPress={() => router.dismissTo("/editor")} accessibilityRole="link" style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}>
               <AppText variant="label" color={colors.primary}>
                 ← Editor’s desk
               </AppText>
@@ -454,7 +455,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
                 <View style={[styles.coverColumn, isPhone && { width: "100%" }]}>
                   <AppText variant="label">Cover</AppText>
                   <ListCover list={clean} fadeTo={colors.surface} fade="none" style={styles.coverPreview} />
-                  <AppText variant="caption">
+                  <AppText variant="muted">
                     {cover ? `A still from ${cover.title}. Choose another from any film’s settings.` : "Add films to get a cover."}
                   </AppText>
                   <AppText variant="label" style={{ marginTop: spacing.sm }}>
@@ -469,7 +470,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
 
             <View style={{ gap: spacing.md }}>
               <View style={styles.sectionHead}>
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: 4 }}>
                   <AppText variant="title" accessibilityRole="header">
                     {chapters ? "Chapters" : "Films"}
                   </AppText>
@@ -670,7 +671,7 @@ const EditFilmRow = memo(function EditFilmRow({ film, number, isCover, first, la
         <View style={{ width: 40 }}>
           <Poster path={film.posterPath} title={film.title} size="w92" />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: 4 }}>
           {film.depicts ? (
             <AppText variant="eyebrow" color={colors.textMuted} numberOfLines={1}>
               {film.depicts}
@@ -710,7 +711,7 @@ const styles = StyleSheet.create({
   toolbarStatus: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexShrink: 1, minHeight: 36 },
   toolbarActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   details: { flexDirection: "row", gap: spacing.xl },
-  coverColumn: { width: 280, gap: 6 },
+  coverColumn: { width: 280, gap: 8 },
   coverPreview: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.md },
   sectionHead: { flexDirection: "row", alignItems: "flex-end", gap: spacing.md },
   chapter: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.sm },

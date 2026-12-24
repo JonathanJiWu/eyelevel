@@ -65,7 +65,7 @@ export function FriendFeed({ onFindFriends }: { onFindFriends: () => void }) {
   return (
     <View style={{ gap: spacing.lg }} testID="friend-feed">
       {days.map((group) => (
-        <View key={group.day} style={{ gap: 2 }}>
+        <View key={group.day} style={{ gap: 4 }}>
           <AppText variant="eyebrow" style={{ marginBottom: 4 }}>
             {group.day}
           </AppText>
@@ -227,5 +227,5 @@ function FeedRow({ item, friend }: { item: FeedItem; friend: FriendInfo | undefi
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm },
   posters: { flexDirection: "row", gap: spacing.sm },
-  marks: { flexDirection: "row", alignItems: "center", gap: 6 },
+  marks: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

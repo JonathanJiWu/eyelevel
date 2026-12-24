@@ -119,7 +119,7 @@ export function useRulesAgreementStep() {
         onClose: () => respond(false),
         footer: (
           <>
-            <Button title="Cancel" variant="outline" onPress={() => respond(false)} />
+            <Button title="Cancel" variant="secondary" onPress={() => respond(false)} />
             <Button title="Agree and post" onPress={() => respond(true)} testID="rules-agree" />
           </>
         ),

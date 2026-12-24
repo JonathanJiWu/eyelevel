@@ -23,9 +23,9 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
+    gap: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
     borderRadius: 2,
     backgroundColor: "rgba(14,13,11,0.8)",
   },

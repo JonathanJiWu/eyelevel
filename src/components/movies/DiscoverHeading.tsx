@@ -54,7 +54,7 @@ export function DiscoverHeading({
 }
 
 const styles = StyleSheet.create({
-  heading: { gap: 2, marginTop: spacing.sm },
+  heading: { gap: 4, marginTop: spacing.sm },
   pending: { opacity: 0 },
   titleRow: { flexDirection: "row", alignItems: "baseline", gap: 12 },
 });

@@ -63,7 +63,7 @@ export function LookupField<T extends { id: number; name: string }>({
 
   const shown = results.filter((r) => !exclude.includes(r.id));
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 8 }}>
       <TextField
         value={text}
         onChangeText={setText}
@@ -77,7 +77,7 @@ export function LookupField<T extends { id: number; name: string }>({
         testID={testID}
       />
       {status === "loading" ? <ActivityIndicator size="small" color={colors.primary} style={{ alignSelf: "flex-start" }} /> : null}
-      {status === "error" ? <AppText variant="caption">Search isn&apos;t available right now.</AppText> : null}
+      {status === "error" ? <AppText variant="muted">Search isn&apos;t available right now.</AppText> : null}
       {status === "ready" && !shown.length ? <AppText variant="caption">No matches.</AppText> : null}
       {shown.length ? (
         <View style={[styles.results, { borderColor: colors.border }]}>
@@ -118,5 +118,5 @@ export function LookupField<T extends { id: number; name: string }>({
 
 const styles = StyleSheet.create({
   results: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, overflow: "hidden" },
-  result: { paddingHorizontal: 12, paddingVertical: 9, gap: 2 },
+  result: { paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
 });

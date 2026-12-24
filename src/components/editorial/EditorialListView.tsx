@@ -100,7 +100,7 @@ export function EditorialListView({ list, preview, banner }: { list: EditorialLi
     <ScrollView
       ref={scroll}
       style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingBottom: 56 }}
+      contentContainerStyle={{ paddingBottom: 48 }}
       onScroll={hideBarsOnScroll}
       scrollEventThrottle={BARS_SCROLL_THROTTLE}
       testID="editorial-list"
@@ -135,7 +135,7 @@ export function EditorialListView({ list, preview, banner }: { list: EditorialLi
                 <AppText variant="muted" style={{ flexShrink: 1 }}>
                   Sign in to save these films and keep track of the ones you’ve seen.
                 </AppText>
-                <Button title="Sign in" size="sm" variant="secondary" onPress={() => router.push({ pathname: "/login", params: { redirect: `/editors-choice/${list.slug}` } })} />
+                <Button title="Sign in" variant="secondary" onPress={() => router.push({ pathname: "/login", params: { redirect: `/editors-choice/${list.slug}` } })} />
               </View>
             )}
             {user || hasServices ? (
@@ -256,7 +256,7 @@ export function EditorialListView({ list, preview, banner }: { list: EditorialLi
         {!preview ? (
           <View style={{ gap: spacing.sm, alignItems: "flex-start" }}>
             {published ? <AppText variant="caption">Published {published}</AppText> : null}
-            <Button title="All Editor’s Choice lists" variant="ghost" icon="arrow-back" onPress={() => router.dismissTo("/editors-choice")} testID="editorial-back" />
+            <Button title="All Editor’s Choice lists" variant="quiet" icon="arrow-back" onPress={() => router.dismissTo("/editors-choice")} testID="editorial-back" />
           </View>
         ) : null}
       </Container>
@@ -344,17 +344,17 @@ const FilmRow = memo(function FilmRow({ film, number, watched, saved, saving, bu
 });
 
 const styles = StyleSheet.create({
-  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dek: { fontSize: 17, lineHeight: 26, maxWidth: 760 },
   signInRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, flexWrap: "wrap" },
-  chapterHead: { gap: 6, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth },
+  chapterHead: { gap: 8, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth },
   chapterNote: { fontSize: 15, lineHeight: 23, maxWidth: 760 },
   row: { flexDirection: "row", alignItems: "stretch", gap: spacing.sm },
-  rail: { width: 30, alignItems: "center", paddingTop: 2 },
+  rail: { width: 30, alignItems: "center", paddingTop: 4 },
   number: { fontSize: 13 },
-  railLine: { flex: 1, width: StyleSheet.hairlineWidth, marginTop: 6, minHeight: 12 },
+  railLine: { flex: 1, width: StyleSheet.hairlineWidth, marginTop: 8, minHeight: 12 },
   rowMain: { flex: 1, flexDirection: "row", gap: spacing.md, paddingBottom: spacing.lg },
   rowText: { flex: 1, gap: 4 },
-  note: { maxWidth: 680, marginTop: 2 },
+  note: { maxWidth: 680, marginTop: 4 },
   actions: { alignItems: "center" },
 });

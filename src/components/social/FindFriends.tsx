@@ -213,7 +213,8 @@ export function FindFriends({ children }: { children?: React.ReactNode }) {
               {FINDABLE_BY} could find your profile here. You can change this any time in your profile&apos;s privacy settings.
             </AppText>
             <View style={styles.buttons}>
-              <Button title="Let friends find me" loading={busy === "findable"} disabled={busy !== null} onPress={() => chooseFindable(true)} testID="findable-yes" />
+              {/* Both Secondary: a setting asked once, not the screen's main action (Accept is, when a request waits). */}
+              <Button title="Let friends find me" variant="secondary" loading={busy === "findable"} disabled={busy !== null} onPress={() => chooseFindable(true)} testID="findable-yes" />
               <Button title="Not now" variant="secondary" disabled={busy !== null} onPress={() => chooseFindable(false)} testID="findable-no" />
             </View>
           </View>
@@ -241,7 +242,7 @@ export function FindFriends({ children }: { children?: React.ReactNode }) {
         </View>
 
         {unavailable ? (
-          <AppText variant="caption" testID="find-friends-unavailable">
+          <AppText variant="muted" testID="find-friends-unavailable">
             Looking up friends you know isn&apos;t available yet.{origin ? " You can still invite them with a link." : ""}
           </AppText>
         ) : null}
@@ -250,7 +251,7 @@ export function FindFriends({ children }: { children?: React.ReactNode }) {
 
         {link ? (
           <View style={{ gap: 4 }}>
-            <AppText variant="caption">Send this link to friends:</AppText>
+            <AppText variant="muted">Send this link to friends:</AppText>
             <AppText selectable style={[styles.link, { borderColor: colors.border }]} testID="invite-link">
               {link}
             </AppText>
@@ -279,7 +280,7 @@ export function FindFriends({ children }: { children?: React.ReactNode }) {
                 <Button title="From your contacts" icon="contacts" variant="secondary" loading={busy === "contacts"} disabled={busy !== null} onPress={fromContacts} testID="find-from-contacts" />
               ) : null}
             </View>
-            {contacts === "picker" ? <AppText variant="caption">You choose which contacts to check. Only one-way codes of their email addresses leave your phone.</AppText> : null}
+            {contacts === "picker" ? <AppText variant="muted">You choose which contacts to check. Only one-way codes of their email addresses leave your phone.</AppText> : null}
           </View>
         ) : null}
 

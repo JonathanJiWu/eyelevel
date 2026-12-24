@@ -123,7 +123,7 @@ export default function StartRoundScreen() {
             ))}
             {lenses.length > FIRST_SOURCES ? <Chip label={moreSources ? "Fewer" : "More…"} onPress={() => setMoreSources((v) => !v)} testID="swipe-sources-more" /> : null}
           </View>
-          <AppText variant="caption">{chosen.blurb}</AppText>
+          <AppText variant="muted">{chosen.blurb}</AppText>
           {hasServices ? (
             <ToggleRow
               label="Only on my services"

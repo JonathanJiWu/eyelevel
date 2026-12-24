@@ -60,6 +60,10 @@ test.describe("finding friends", () => {
     const cal = await googleMember(browser, "cal");
     // Each is asked on the first visit to Friends: Bea says yes, Cal says no.
     await openPeople(bea.page);
+    // A setting asked once, in the Add friends card: both answers are Secondary, so it never competes with the screen's Main (Accept, when a request waits).
+    for (const id of ["findable-yes", "findable-no"]) {
+      expect(await bea.page.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor), id).toBe("rgba(0, 0, 0, 0)");
+    }
     await bea.page.getByTestId("findable-prompt").getByTestId("findable-yes").click();
     await openPeople(cal.page);
     await cal.page.getByTestId("findable-prompt").getByTestId("findable-no").click();
@@ -128,7 +132,9 @@ test.describe("finding friends", () => {
     await test.step("turning it on in the profile makes Ann findable; turning it off removes her entry", async () => {
       await openProfileSection(ann.page, "privacy");
       const toggle = ann.page.getByTestId("toggle-findable");
-      await expect(toggle.locator("input")).not.toBeChecked();
+      // The whole row is the switch.
+      await expect(toggle).toHaveAttribute("role", "switch");
+      await expect(toggle).not.toBeChecked();
       await toggle.click();
       await expect(toast(ann.page)).toContainText("Privacy settings saved");
       await expectEntry(emailKey(ann.email), ann.uid);

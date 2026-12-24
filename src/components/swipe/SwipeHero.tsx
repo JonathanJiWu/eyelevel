@@ -107,7 +107,8 @@ export function SwipeHero() {
         )}
       </View>
 
-      <View style={[styles.footer, { height: rowHeight(18) }]}>
+      {/* Always there, so the card keeps its height whatever it shows; 44 high, as its link is a target (the web ignores hitSlop). */}
+      <View style={[styles.footer, { height: rowHeight(44) }]}>
         {joining ? (
           <LiveText
             variant="caption"
@@ -139,9 +140,10 @@ export function SwipeHero() {
 }
 
 const styles = StyleSheet.create({
-  hero: { marginTop: spacing.sm, gap: spacing.xs },
+  // The footer row's room is the card's bottom padding.
+  hero: { marginTop: spacing.sm, gap: spacing.xs, paddingBottom: 0 },
   actions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  link: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
+  link: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minHeight: 44 },
 });

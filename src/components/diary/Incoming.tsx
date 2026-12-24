@@ -110,7 +110,7 @@ export function Incoming() {
         return (
           <View key={`${item.kind}-${item.who}-${entryId}-${item.at}`} style={[styles.row, { borderBottomColor: colors.border }]} testID={`incoming-${item.kind}`}>
             <Avatar name={name} color={person?.avatarColor} size={30} />
-            <View style={{ flex: 1, gap: 3 }}>
+            <View style={{ flex: 1, gap: 4 }}>
               <AppText variant="muted" color={colors.text}>
                 <AppText variant="label">
                   <TextLink href={userHref(item.who)} onPress={() => router.push({ pathname: "/user/[uid]", params: { uid: item.who } })}>

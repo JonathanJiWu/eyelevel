@@ -110,7 +110,7 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
       testID="report-sheet"
       footer={
         <>
-          <Button title="Cancel" variant="outline" onPress={onClose} />
+          <Button title="Cancel" variant="secondary" onPress={onClose} />
           <Button title="Send" onPress={send} loading={sending} disabled={!reason} testID="report-send" />
         </>
       }

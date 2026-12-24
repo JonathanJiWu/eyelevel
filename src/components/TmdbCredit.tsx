@@ -2,8 +2,8 @@
  * The credit TMDB's API terms ask of apps that use it: TMDB's logo, less
  * prominent than eyelevel's own, and its notice. The logo is TMDB's own file
  * ("alt short", https://www.themoviedb.org/about/logos-attribution), unchanged,
- * rendered to a PNG three times the height it's shown at. Profile's Credits
- * card shows both; each film page repeats the notice.
+ * rendered to a PNG three times the height it's shown at. The About block
+ * shows both; each film page repeats the notice.
  */
 import React from "react";
 import { Image, Linking, Platform, Pressable } from "react-native";

@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { TextField } from "@/src/components/ui/TextField";
 import { useTheme } from "@/src/context/ThemeContext";
-import { radius } from "@/src/theme/colors";
+import { radius, spacing } from "@/src/theme/colors";
 import { fonts } from "@/src/theme/fonts";
 
 /**
@@ -44,10 +44,11 @@ export function DateField({
   }
   return (
     <View style={{ width: "100%" }}>
-      <AppText variant="label" style={{ marginBottom: 6 }}>
+      <AppText variant="label" style={{ marginBottom: spacing.sm }}>
         {label}
       </AppText>
-      <View style={[styles.field, { borderColor: error ? colors.danger : colors.border, backgroundColor: colors.input }]}>
+      {/* As TextField: a control's edge (3:1 on the page), and the input fills the field, so all of its box takes a press. */}
+      <View style={[styles.field, { borderColor: error ? colors.danger : colors.borderStrong, backgroundColor: colors.input }]}>
         <input
           type="date"
           value={value}
@@ -66,13 +67,15 @@ export function DateField({
             color: colors.text,
             fontFamily: fonts.sans,
             fontSize: 16,
-            padding: "10px 0",
+            minHeight: 44,
+            boxSizing: "border-box",
+            padding: `0 ${spacing.md}px`,
             colorScheme: isDark ? "dark" : "light",
           }}
         />
       </View>
       {error ? (
-        <AppText variant="caption" color={colors.danger} style={{ marginTop: 4 }} accessibilityRole="alert">
+        <AppText variant="muted" color={colors.danger} style={{ marginTop: spacing.xs }} accessibilityRole="alert">
           {error}
         </AppText>
       ) : null}
@@ -81,5 +84,5 @@ export function DateField({
 }
 
 const styles = StyleSheet.create({
-  field: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, minHeight: 46 },
+  field: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, minHeight: 46 },
 });

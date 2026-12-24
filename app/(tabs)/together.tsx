@@ -410,7 +410,7 @@ function TogetherContent() {
   const skeletons = (
     <View style={styles.grid}>
       {Array.from({ length: tileCols }, (_, i) => (
-        <View key={i} style={{ width: tileWidth, gap: 6 }}>
+        <View key={i} style={{ width: tileWidth, gap: 8 }}>
           <Skeleton height={(tileWidth * 3) / 2} />
           <Skeleton height={12} width="80%" />
         </View>
@@ -560,7 +560,7 @@ function TogetherContent() {
                 {checking ? <ActivityIndicator size="small" color={colors.primary} /> : null}
               </View>
             ) : null}
-            {capped ? <AppText variant="caption">Checking the {MAX_CHECKED.toLocaleString()} films most of you want.</AppText> : null}
+            {capped ? <AppText variant="muted">Checking the {MAX_CHECKED.toLocaleString()} films most of you want.</AppText> : null}
             {lookupError && !checking ? (
               <View style={styles.errorRow}>
                 <AppText variant="muted" style={{ flex: 1 }}>
@@ -723,7 +723,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, rowGap: spacing.lg },
   summary: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md },
   controls: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
-  recent: { gap: 6 },
+  recent: { gap: 8 },
   status: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 20 },
   errorRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   center: { alignItems: "center" },

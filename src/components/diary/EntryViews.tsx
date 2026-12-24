@@ -65,7 +65,7 @@ export function DiaryRow({ entry, film = true, testID }: { entry: DiaryEntry; fi
           </View>
         </>
       ) : null}
-      <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+      <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
         {film ? (
           <AppText variant="subtitle" numberOfLines={1}>
             {entry.title}
@@ -115,7 +115,7 @@ export function ReviewText({ entry, excerpt }: { entry: Pick<DiaryEntry, "review
   }
   const text = excerpt ? reviewExcerpt(entry.review, excerpt) : entry.review;
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       {text.split(/\n{2,}/).map((paragraph, i) => (
         <AppText key={i} style={styles.review}>
           {paragraph}
@@ -156,7 +156,7 @@ export function ReviewCard({
           <Poster path={entry.posterPath} title={entry.title} size="w154" />
         </LinkPressable>
       ) : null}
-      <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+      <View style={{ flex: 1, gap: 8, minWidth: 0 }}>
         <View style={styles.byline}>
           <Avatar name={name} color={author?.avatarColor} size={22} />
           <AppText variant="muted" style={{ flexShrink: 1 }}>
@@ -209,17 +209,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sm,
   },
   day: { width: 34, alignItems: "center" },
   dayNumber: { fontFamily: fonts.display, fontSize: 24, lineHeight: 26 },
   meta: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
-  marks: { flexDirection: "row", alignItems: "center", gap: 5 },
-  spoiler: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
+  marks: { flexDirection: "row", alignItems: "center", gap: 4 },
+  spoiler: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   review: { fontSize: 16, lineHeight: 25 },
   card: { flexDirection: "row", gap: spacing.md, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
-  byline: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
+  byline: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
 });

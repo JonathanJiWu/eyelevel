@@ -70,7 +70,7 @@ export default function RulesScreen() {
         </Section>
       ) : null}
 
-      <AppText variant="caption">
+      <AppText variant="muted">
         What eyelevel keeps about reports and blocks is on the{" "}
         <Link href="/privacy" style={link}>
           privacy page

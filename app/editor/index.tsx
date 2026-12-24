@@ -100,7 +100,7 @@ function Desk() {
   return (
     <View style={{ gap: spacing.xl }} testID="editor-desk">
       <View style={styles.header}>
-        <View style={{ flex: 1, minWidth: 260, gap: 6 }}>
+        <View style={{ flex: 1, minWidth: 260, gap: 8 }}>
           <PageTitle>Editor’s Choice</PageTitle>
           <AppText style={{ maxWidth: 680, color: colors.text }}>
             Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf for everyone, ahead of the built-in lists. The Discover programme chooses
@@ -127,7 +127,7 @@ function Desk() {
           <EmptyState icon="edit-note" title="No lists yet" message="Start one from scratch, or edit a copy of one of the built-in lists below." />
         ) : (
           <View style={{ gap: spacing.sm }} testID="editor-lists">
-            <AppText variant="caption">In shelf order. Published lists appear in this order in Editor’s Choice, before the built-in lists.</AppText>
+            <AppText variant="muted">In shelf order. Published lists appear in this order in Editor’s Choice, before the built-in lists.</AppText>
             {drafts.lists.map((list, index) => (
               <DraftRow
                 key={list.slug}
@@ -164,7 +164,7 @@ function Desk() {
                   <AppText variant="heading">{starter.title}</AppText>
                   <AppText variant="caption">{listMeta(starter)}</AppText>
                   {hidden.includes(starter.slug) ? (
-                    <AppText variant="caption" color={colors.warning} testID={`starter-hidden-${starter.slug}`}>
+                    <AppText variant="muted" color={colors.warning} testID={`starter-hidden-${starter.slug}`}>
                       Off the shelf: the Discover programme leaves it out.
                     </AppText>
                   ) : null}

@@ -198,7 +198,7 @@ function DiaryContent() {
           {view === "diary" ? (
             months.map((month) => (
               <View key={month.month} testID={`diary-month-${month.month}`}>
-                <AppText variant="eyebrow" style={{ marginBottom: 2 }}>
+                <AppText variant="eyebrow" style={{ marginBottom: 4 }}>
                   {month.label}
                 </AppText>
                 {month.entries.map((entry) => (

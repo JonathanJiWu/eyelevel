@@ -365,7 +365,7 @@ function PosterStrip({ films }: { films: MovieSnapshot[] }) {
               {
                 backgroundColor: colors.posterFallback,
                 borderColor: colors.border,
-                marginLeft: i ? -18 : 0,
+                marginLeft: i ? -18 : 0, // spacing-ok: the posters overlap, fanned
                 transform: [{ rotate: `${(i - (shown.length - 1) / 2) * 4}deg` }],
               },
             ]}
@@ -375,7 +375,7 @@ function PosterStrip({ films }: { films: MovieSnapshot[] }) {
         );
       })}
       {films.length > shown.length ? (
-        <AppText variant="caption" style={{ marginLeft: spacing.md }}>
+        <AppText variant="caption" style={styles.more}>
           {`+ ${films.length - shown.length} more`}
         </AppText>
       ) : null}
@@ -390,6 +390,8 @@ const styles = StyleSheet.create({
   note: { fontStyle: "italic" },
   report: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md },
   strip: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.sm, paddingLeft: spacing.sm },
-  poster: { width: 64, height: 96, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
+  // 64 × 96, narrower (still 2:3) when five and "+ N more" don't fit.
+  poster: { width: 64, aspectRatio: 2 / 3, flexShrink: 1, borderRadius: radius.md, overflow: "hidden", borderWidth: 2 },
+  more: { marginLeft: spacing.md, flexShrink: 0 },
   alignStart: { alignSelf: "flex-start" },
 });

@@ -292,7 +292,7 @@ function EditorGroup() {
       <GroupLabel>Editor</GroupLabel>
       <RowCard testID="editor-desk-card">
         <Row
-          key="editor-desk"
+          key="desk" // icon-scan-ignore: a key, not an icon
           title="Editor’s desk"
           subtitle="Curate Editor’s Choice lists and publish them for everyone."
           href="/editor"

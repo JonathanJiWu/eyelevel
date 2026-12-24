@@ -9,6 +9,7 @@ import path from "path";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fonts = require("../../scripts/build-fonts.js") as {
   usedIconNames: () => string[];
+  iconNamesIn: (text: string, glyphs: Record<string, number>) => string[];
   committedGlyphs: () => Record<string, number>;
   materialGlyphs: () => Record<string, number>;
   OUT_DIR: string;
@@ -65,6 +66,14 @@ describe("icon font", () => {
   it("has every icon the code uses", () => {
     const missing = fonts.usedIconNames().filter((name) => !(name in glyphs));
     expect(missing).toEqual([]);
+  });
+
+  it("leaves out a line marked icon-scan-ignore: a quoted word on it that's an icon's name isn't an icon", () => {
+    const material = fonts.materialGlyphs();
+    expect(fonts.iconNamesIn('const role = "menu";', material)).toEqual(["menu"]);
+    expect(fonts.iconNamesIn('const role = "menu"; // icon-scan-ignore: the ARIA role', material)).toEqual([]);
+    // Only that line: an icon on the next one still counts.
+    expect(fonts.iconNamesIn('const kind = "event"; // icon-scan-ignore\n<Icon name="close" />', material)).toEqual(["close"]);
   });
 
   it("keeps Material Icons' code points", () => {

@@ -15,6 +15,7 @@ import { Notice } from "@/src/components/ui/States";
 import { TextField } from "@/src/components/ui/TextField";
 import { useFeedback } from "@/src/context/FeedbackContext";
 import { useStreaming } from "@/src/context/StreamingContext";
+import { useTheme } from "@/src/context/ThemeContext";
 import { LIMITS } from "@/src/data/types";
 import { useWatchProviders, useWatchRegions } from "@/src/hooks/useWatch";
 import { friendlyError } from "@/src/lib/errors";
@@ -30,6 +31,7 @@ const fold = (text: string) =>
 
 /** The picker: the country, your services, and the services to choose from. */
 export function StreamingServicesPicker() {
+  const { colors } = useTheme();
   const streaming = useStreaming();
   const { toast } = useFeedback();
   const { providers, byId, loading, error, retry } = useWatchProviders(streaming.ready ? streaming.region : null);
@@ -64,7 +66,9 @@ export function StreamingServicesPicker() {
 
       <View style={styles.regionRow}>
         <View style={{ flex: 1 }}>
-          <AppText variant="eyebrow">Country</AppText>
+          <AppText variant="label" color={colors.textMuted}>
+            Country
+          </AppText>
           <AppText variant="subtitle" testID="streaming-region">
             {regionName}
           </AppText>
@@ -88,7 +92,7 @@ export function StreamingServicesPicker() {
         <AppText variant="muted">None yet — choose from the list below.</AppText>
       )}
       {elsewhere > 0 ? (
-        <AppText variant="caption" style={{ marginTop: 6 }}>
+        <AppText variant="muted" style={{ marginTop: 8 }}>
           {elsewhere === 1 ? "1 service you picked isn't" : `${elsewhere} services you picked aren't`} offered in {regionName}.
         </AppText>
       ) : null}
@@ -130,7 +134,7 @@ export function StreamingServicesPicker() {
         </ChipRow>
       )}
       {!query.trim() && providers.length > TOP_SERVICES ? (
-        <AppText variant="caption" style={{ marginTop: spacing.sm }}>
+        <AppText variant="muted" style={{ marginTop: spacing.sm }}>
           Showing the {TOP_SERVICES} most popular of {providers.length} services in {regionName}. Search to find the rest.
         </AppText>
       ) : null}
@@ -188,5 +192,5 @@ function RegionSheet({ current, onPick, onClose }: { current: string; onPick: (c
 const styles = StyleSheet.create({
   regionRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   mine: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  mineItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  mineItem: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

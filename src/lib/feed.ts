@@ -182,8 +182,8 @@ export function mergeFeeds(feeds: readonly { uid: string; events: readonly FeedE
   return items.sort((a, b) => b.event.at - a.event.at).slice(0, limit);
 }
 
-/** A row of one event has this kind (the word event). It is written with an escape: the icon scan would take the quoted word for a Material icon and want it in the font. */
-const EVENT_ROW = "ev\u0065nt";
+/** A row of one event has this kind. */
+const EVENT_ROW = "event"; // icon-scan-ignore: a row's kind, not an icon
 
 export type FeedRow = { kind: typeof EVENT_ROW; item: FeedItem } | { kind: "listed"; uid: string; listId: string; listName: string; events: FeedEvent[] };
 

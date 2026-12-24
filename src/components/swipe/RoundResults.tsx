@@ -106,9 +106,6 @@ function Pick({ film }: { film: RoundFilm }) {
     <View style={[styles.pick, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]} testID="round-picked">
       {poster ? <Image source={{ uri: poster }} style={styles.pickPoster} accessibilityIgnoresInvertColors /> : null}
       <View style={{ flex: 1, gap: 4 }}>
-        <AppText variant="eyebrow" color={colors.primary}>
-          Tonight&apos;s pick
-        </AppText>
         <AppText variant="heading" numberOfLines={2}>
           {film.title}
         </AppText>

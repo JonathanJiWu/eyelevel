@@ -89,6 +89,8 @@ test("a note with a slur is refused with the filter's message", async ({ browser
   await ana.page.getByTestId("send-note").fill("a kind note");
   await ana.page.getByTestId("send-create").click();
   await expect(ana.page.getByTestId("send-link")).toBeVisible();
+  // One Main in the sheet, Send the link: Done, which closes it, is Secondary.
+  expect(await ana.page.getByTestId("send-done").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   await ana.context.close();
 });
 

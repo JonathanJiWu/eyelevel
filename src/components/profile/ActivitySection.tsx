@@ -116,5 +116,5 @@ export function ActivitySection() {
 }
 
 const styles = StyleSheet.create({
-  activityRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: 6 },
+  activityRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: 8 },
 });
