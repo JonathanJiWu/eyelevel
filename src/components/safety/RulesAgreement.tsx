@@ -77,6 +77,8 @@ export function RulesAgreementProvider({ children }: { children: React.ReactNode
     createRulesGate({ record: (uid) => acceptCommunityRules(getFirebase().db, uid), read: (uid) => readRulesAccepted(getFirebase().db, uid) }),
   );
   const uid = user?.uid;
+  // Keep undefined while the account loads (don't default it to null): the gate
+  // then reads it instead of asking someone who agreed.
   const rulesAccepted = userDoc?.rulesAccepted;
   const ensureAgreed = useCallback(
     (ask: AskToAgree = askInOwnSheet) => (uid ? gate(uid, rulesAccepted, ask) : Promise.resolve(false)),
