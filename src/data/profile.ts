@@ -8,7 +8,7 @@ import { COMMUNITY_RULES_VERSION } from "@/src/lib/links";
 import { computeSharedIndex } from "@/src/lib/sharedIndex";
 import { assertAllowed, isAllowed, ModerationError, type TextKind } from "@/src/lib/moderation";
 import { sanitizeMultiline, sanitizeText, usernameFromName, validateUsername } from "@/src/lib/validation";
-import { refs, toProfile } from "./refs";
+import { refs, toProfile, toUserDoc } from "./refs";
 import {
   AVATAR_COLORS,
   DEFAULT_PREFERENCES,
@@ -136,6 +136,14 @@ export interface SetupInput {
  */
 export async function acceptCommunityRules(db: Firestore, uid: string): Promise<void> {
   await updateDoc(refs.user(db, uid), { rulesAccepted: COMMUNITY_RULES_VERSION, updatedAt: serverTimestamp() });
+}
+
+/**
+ * The version of the community rules `uid` agreed to (users/{uid}.rulesAccepted),
+ * null if none: for a post made before their account has loaded (src/lib/rulesGate.ts).
+ */
+export async function readRulesAccepted(db: Firestore, uid: string): Promise<number | null> {
+  return toUserDoc(await getDoc(refs.user(db, uid)))?.rulesAccepted ?? null;
 }
 
 /**

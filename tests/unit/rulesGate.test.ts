@@ -4,24 +4,33 @@ import { createRulesGate } from "@/src/lib/rulesGate";
 const permissionDenied = () => Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
 
 /**
- * A gate whose rules, when shown, are answered with `answers` in turn, and
- * whose recording fails with `recordErrors` in turn (then succeeds).
+ * A gate whose rules, when shown, are answered with `answers` in turn; whose
+ * recording fails with `recordErrors` in turn (then succeeds); and whose
+ * reading of an account that hasn't loaded yet gives `stored` in turn (an
+ * Error fails the read). `reads` is who was read.
  */
-function setup({ answers = [] as boolean[], recordErrors = [] as Error[] } = {}) {
+function setup({ answers = [] as boolean[], recordErrors = [] as Error[], stored = [] as (number | null | Error)[] } = {}) {
   const calls = { asked: 0, recorded: [] as string[] };
+  const reads: string[] = [];
   const gate = createRulesGate({
     record: async (uid) => {
       const error = recordErrors.shift();
       if (error) throw error;
       calls.recorded.push(uid);
     },
+    read: async (uid) => {
+      reads.push(uid);
+      const value = stored.shift() ?? null;
+      if (value instanceof Error) throw value;
+      return value;
+    },
   });
   const ask = async () => {
     calls.asked++;
     return answers.shift() ?? false;
   };
-  const ensureAgreed = (uid: string, rulesAccepted: number | null) => gate(uid, rulesAccepted, ask);
-  return { gate, ensureAgreed, calls };
+  const ensureAgreed = (uid: string, rulesAccepted: number | null | undefined) => gate(uid, rulesAccepted, ask);
+  return { gate, ensureAgreed, calls, reads };
 }
 
 describe("agreeing to the community rules before posting", () => {
@@ -74,6 +83,29 @@ describe("agreeing to the community rules before posting", () => {
     expect(await gate("alice", null, inOwnSheet)).toBe(true);
     expect([inLogSheet.mock.calls.length, inOwnSheet.mock.calls.length]).toEqual([1, 1]);
     expect(calls.recorded).toEqual(["alice"]);
+  });
+
+  test("posting before the account has loaded reads what it agreed to instead of asking: someone who agreed when signing up posts at once", async () => {
+    const { ensureAgreed, calls, reads } = setup({ stored: [1] });
+    expect(await ensureAgreed("alice", undefined)).toBe(true);
+    expect(calls).toEqual({ asked: 0, recorded: [] });
+    expect(reads).toEqual(["alice"]);
+  });
+
+  test("before the account has loaded, an account that hasn't agreed is still asked, and so is anyone whose account can't be read", async () => {
+    const offline = Object.assign(new Error("Failed to get document because the client is offline."), { code: "unavailable" });
+    const { ensureAgreed, calls, reads } = setup({ answers: [false, false], stored: [null, offline] });
+    expect(await ensureAgreed("alice", undefined)).toBe(false);
+    expect(await ensureAgreed("bob", undefined)).toBe(false);
+    expect(calls).toEqual({ asked: 2, recorded: [] });
+    expect(reads).toEqual(["alice", "bob"]);
+  });
+
+  test("once the account has loaded, what it agreed to isn't read", async () => {
+    const { ensureAgreed, reads } = setup({ answers: [false] });
+    expect(await ensureAgreed("alice", 1)).toBe(true);
+    expect(await ensureAgreed("bob", null)).toBe(false);
+    expect(reads).toEqual([]);
   });
 
   test("agreeing on a device doesn't count for someone else who signs in on it", async () => {

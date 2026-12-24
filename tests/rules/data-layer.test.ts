@@ -52,6 +52,7 @@ import {
 import {
   acceptCommunityRules,
   clearProfileCache,
+  readRulesAccepted,
   searchProfiles,
   setupAccount,
   setupAccountWithGeneratedUsername,
@@ -358,6 +359,13 @@ describe("account setup", () => {
     expect(toUserDoc(await getDoc(refs.user(alice.db, "alice")))?.rulesAccepted).toBeNull();
     await acceptCommunityRules(alice.db, "alice");
     expect((await adminGet("users/alice"))?.rulesAccepted).toBe(1);
+  });
+
+  test("readRulesAccepted reads the version an account agreed to, null for an account without it", async () => {
+    const alice = await signUp("alice");
+    expect(await readRulesAccepted(alice.db, "alice")).toBe(COMMUNITY_RULES_VERSION);
+    await asAdmin((db) => updateDoc(doc(db, "users/alice"), { rulesAccepted: deleteField() }));
+    expect(await readRulesAccepted(alice.db, "alice")).toBeNull();
   });
 
   test("where the published database rules don't accept rulesAccepted yet, sign-up still sets the account up, without it", async () => {

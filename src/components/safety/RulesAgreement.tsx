@@ -12,7 +12,7 @@ import { Button } from "@/src/components/ui/Button";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
-import { acceptCommunityRules } from "@/src/data/profile";
+import { acceptCommunityRules, readRulesAccepted } from "@/src/data/profile";
 import { getFirebase } from "@/src/lib/firebase";
 import { createRulesGate, type AskToAgree } from "@/src/lib/rulesGate";
 import { spacing } from "@/src/theme/colors";
@@ -73,7 +73,9 @@ const RulesAgreementContext = createContext<RulesAgreementValue | null>(null);
 export function RulesAgreementProvider({ children }: { children: React.ReactNode }) {
   const { user, userDoc } = useAuth();
   const { ask: askInOwnSheet, step } = useRulesAgreementStep();
-  const [gate] = useState(() => createRulesGate({ record: (uid) => acceptCommunityRules(getFirebase().db, uid) }));
+  const [gate] = useState(() =>
+    createRulesGate({ record: (uid) => acceptCommunityRules(getFirebase().db, uid), read: (uid) => readRulesAccepted(getFirebase().db, uid) }),
+  );
   const uid = user?.uid;
   const rulesAccepted = userDoc?.rulesAccepted;
   const ensureAgreed = useCallback(

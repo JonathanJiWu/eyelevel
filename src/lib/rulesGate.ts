@@ -12,6 +12,8 @@ export type AskToAgree = () => Promise<boolean>;
 export interface RulesGateOptions {
   /** Records the agreement on the account (acceptCommunityRules). */
   record: (uid: string) => Promise<void>;
+  /** Reads the version of the rules the account agreed to, null if none (readRulesAccepted). */
+  read: (uid: string) => Promise<number | null>;
 }
 
 /**
@@ -19,7 +21,10 @@ export interface RulesGateOptions {
  * post can go ahead: at once for someone who agreed to the current rules
  * (`rulesAccepted`, from their account), otherwise once they agree when `ask`
  * shows the rules (where the post is: in place of an open sheet's form, or in
- * a sheet of their own) and it's recorded. If recording fails, it rejects with
+ * a sheet of their own) and it's recorded. `rulesAccepted` is undefined until
+ * their account has loaded: posting straight after a page loads, it's read
+ * instead, so someone who agreed isn't asked again (if it can't be read,
+ * they're asked, as for an account without it). If recording fails, it rejects with
  * the error for the caller to show where the person is (a toast would be
  * hidden under an open sheet); the post waits, and they're asked again next
  * time.
@@ -30,11 +35,13 @@ export interface RulesGateOptions {
  * the app starts again. Their agreement is recorded the next time they agree
  * after the publish.
  */
-export function createRulesGate({ record }: RulesGateOptions) {
+export function createRulesGate({ record, read }: RulesGateOptions) {
   // Who agreed since the app started, recorded or not.
   const agreed = new Set<string>();
   return async function ensureAgreed(uid: string, rulesAccepted: number | null | undefined, ask: AskToAgree): Promise<boolean> {
-    if (agreed.has(uid) || (rulesAccepted ?? 0) >= COMMUNITY_RULES_VERSION) return true;
+    if (agreed.has(uid)) return true;
+    const version = rulesAccepted === undefined ? await read(uid).catch(() => null) : rulesAccepted;
+    if ((version ?? 0) >= COMMUNITY_RULES_VERSION) return true;
     if (!(await ask())) return false;
     try {
       await record(uid);
