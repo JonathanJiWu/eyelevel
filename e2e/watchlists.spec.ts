@@ -363,3 +363,24 @@ test("toasts sit 16 px above the bottom on pages without a tab bar, and above th
   expect(Math.abs(viewport.height - (box.y + box.height) - 72)).toBeLessThanOrEqual(2);
   expect(errors).toEqual([]);
 });
+
+test("on a wide screen toasts sit in the bottom-right corner, clear of the film's buttons", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("toastwide"));
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(`/movie/${INTERSTELLAR}`);
+  const save = page.getByTestId("save-movie");
+  await save.click();
+  const sheet = toast(page);
+  await expect(sheet).toContainText("Interstellar");
+  const viewport = page.viewportSize()!;
+  const box = (await sheet.boundingBox())!;
+  expect(Math.abs(viewport.width - (box.x + box.width) - 24)).toBeLessThanOrEqual(2);
+  expect(Math.abs(viewport.height - (box.y + box.height) - 24)).toBeLessThanOrEqual(2);
+  expect(box.width).toBeLessThanOrEqual(361);
+  const saveBox = (await save.boundingBox())!;
+  const overlaps = saveBox.y < box.y + box.height && saveBox.y + saveBox.height > box.y && saveBox.x < box.x + box.width && saveBox.x + saveBox.width > box.x;
+  expect(overlaps).toBe(false);
+  expect(errors).toEqual([]);
+});

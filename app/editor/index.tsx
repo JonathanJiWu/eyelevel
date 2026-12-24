@@ -101,9 +101,6 @@ function Desk() {
     <View style={{ gap: spacing.xl }} testID="editor-desk">
       <View style={styles.header}>
         <View style={{ flex: 1, minWidth: 260, gap: 6 }}>
-          <AppText variant="eyebrow" color={colors.primary}>
-            Editor’s desk
-          </AppText>
           <PageTitle>Editor’s Choice</PageTitle>
           <AppText style={{ maxWidth: 680, color: colors.text }}>
             Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf for everyone, ahead of the built-in lists. The Discover programme chooses

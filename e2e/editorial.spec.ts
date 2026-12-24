@@ -50,6 +50,9 @@ test.describe("editor's choice", () => {
       });
       expect(quiet).toEqual({ fill: "rgba(0, 0, 0, 0)", edge: "0px" });
       await expect(page.getByRole("heading", { name: "Editor’s Choice", level: 1 })).toBeVisible();
+      // Nothing, in mono or otherwise, sits above the title.
+      expect(await page.getByRole("heading", { name: "Editor’s Choice", level: 1 }).evaluate((el) => el.previousElementSibling === null)).toBe(true);
+      await expect(page.getByText("Editor’s desk", { exact: true })).toHaveCount(0);
       await page.setViewportSize({ width: 320, height: 700 });
       await expectFits(page);
       await page.setViewportSize({ width: 1280, height: 720 });
@@ -357,6 +360,16 @@ test.describe("editor's choice", () => {
       await page.getByTestId("filters-apply").click();
       const lens = page.getByTestId("programme-lens-cold-war-thrillers");
       await expect(lens.getByTestId("lens-problem-cold-war-thrillers")).toHaveText("Choose at least one filter.");
+      // An open lens's Done is Secondary: Publish stays the programme's only Main.
+      const toggle = lens.getByTestId("lens-edit-cold-war-thrillers");
+      if (!/Done/.test((await toggle.textContent()) ?? "")) await toggle.click();
+      await expect(toggle).toContainText("Done");
+      const fill = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(await fill("lens-edit-cold-war-thrillers")).toBe("rgba(0, 0, 0, 0)");
+      const publishFill = await fill("publish-programme");
+      expect(publishFill).not.toBe("rgba(0, 0, 0, 0)");
+      const fills = await page.getByRole("button").evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+      expect(fills.filter((f) => f === publishFill)).toHaveLength(1);
       await page.getByTestId("publish-programme").click();
       await expect(toast(page)).toContainText(/Lens No\. \d+: Choose at least one filter\./);
       await expect(page.getByTestId("programme-status")).toHaveText("Draft");
@@ -437,6 +450,9 @@ test.describe("editor's choice", () => {
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page.getByTestId("programme-title")).toHaveValue("Cold War nights");
       await expect(page.getByTestId("programme-status")).toHaveText("Published");
+      // The discard is an edit like any other: autosaved once typing pauses. A full page load before that
+      // would read the server's draft, still holding "Cold War weekend" (the desk would say "Unpublished changes").
+      await expect(page.getByTestId("save-state")).toHaveText(/^Saved /);
       await page.goto("/editor");
       await expect(page.getByTestId("programme-card-status")).toHaveText("Published");
       await expect(page.getByTestId("programme-summary")).toContainText("“Cold War nights”");

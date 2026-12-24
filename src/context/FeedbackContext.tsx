@@ -11,6 +11,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { useTheme } from "@/src/context/ThemeContext";
+import { useResponsive } from "@/src/hooks/useResponsive";
 import { isTabPath } from "@/src/lib/navigation";
 import { radius, spacing } from "@/src/theme/colors";
 import { shadow } from "@/src/theme/shadow";
@@ -43,6 +44,8 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   // Over the tab bar on a tab, 16 from the bottom where there is none (so a toast never covers the button it confirms).
   const onTab = isTabPath(usePathname());
+  // On wide screens toasts sit in the bottom-right corner, clear of the page's main column.
+  const { isDesktop } = useResponsive();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dialog, setDialog] = useState<(ConfirmOptions & { resolve: (value: boolean) => void }) | null>(null);
   const nextId = useRef(1);
@@ -86,7 +89,13 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   return (
     <FeedbackContext.Provider value={value}>
       {children}
-      <View style={[styles.toastArea, { pointerEvents: "box-none", bottom: insets.bottom + (onTab ? (Platform.OS === "web" ? 72 : 88) : spacing.lg) }]}>
+      <View
+        style={[
+          styles.toastArea,
+          { pointerEvents: "box-none", bottom: insets.bottom + (onTab ? (Platform.OS === "web" ? 72 : 88) : isDesktop ? spacing.xl : spacing.lg) },
+          isDesktop && styles.toastCorner,
+        ]}
+      >
         {toasts.map((t) => (
           <View
             key={t.id}
@@ -149,6 +158,7 @@ export function useFeedback(): FeedbackValue {
 
 const styles = StyleSheet.create({
   toastArea: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, zIndex: 1000 },
+  toastCorner: { left: "auto", right: spacing.xl, width: 360, alignItems: "stretch", paddingHorizontal: 0 },
   toast: {
     width: "100%",
     maxWidth: 480,

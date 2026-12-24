@@ -743,7 +743,7 @@ function LensCard({
           <Button
             title={open ? "Done" : "Edit"}
             icon={open ? "check" : "edit"}
-            variant={open ? "main" : "secondary"}
+            variant="secondary"
             onPress={onToggle}
             accessibilityLabel={open ? `Done editing ${title}` : `Edit ${title}`}
             testID={`lens-edit-${lens.id}`}
