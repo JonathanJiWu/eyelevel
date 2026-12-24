@@ -496,7 +496,7 @@ export default function DiscoverScreen() {
   const cardsViewport = cardsHeight || Math.max(0, windowHeight - 200);
   const cards = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
-      {/* From the lenses to the search row under the deck, the cards keep their look from before the declutter. */}
+      {/* From the lenses through the deck (its buttons and the line under it), the cards keep their look from before the declutter. */}
       <FrozenLook>
       {/* No heading between them: the lens row shows which lens is on. */}
       <View onLayout={(e) => setAboveDeck(Math.round(e.nativeEvent.layout.height))}>
@@ -523,8 +523,9 @@ export default function DiscoverScreen() {
         onOpen={openMovie}
         canTap={canTapCard}
       />
-      {searchRow(true)}
       </FrozenLook>
+      {/* Drawn like the grid's (the owner's ruling, December 24, 2026); its view switch is the pick page's too, so it keeps its look. */}
+      {searchRow(true)}
       {atHome ? <SwipeHero /> : null}
       {atHome ? <EditorsChoiceStrip /> : null}
       {hydrated && atHome ? <FriendsAreSaving width={tileWidth} onOpen={openMovie} /> : null}
@@ -648,7 +649,8 @@ function SearchButton({ value, onPress }: { value: string; onPress: () => void }
       testID="open-search"
       style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.searchButton,
-        { backgroundColor: colors.input, borderColor: hovered ? colors.primary : colors.border },
+        // The grid's search field's edge (3:1 on the page), so the row looks the same in both views.
+        { backgroundColor: colors.input, borderColor: hovered ? colors.primary : colors.borderStrong },
       ]}
     >
       <MaterialIcons name="search" size={20} color={colors.textMuted} style={{ marginRight: 8 }} />

@@ -138,7 +138,7 @@ export default function MovieScreen() {
   // Friends with it on a list want to see it: plan it with them in Watch together.
   const wanters = friendSaves.filter((s) => s.listNames.length > 0).slice(0, MAX_GROUP);
   const backdrop = tmdbImage(movie.backdropPath, "w1280");
-  // Year, age rating and language open Discover filtered to match; the length doesn't.
+  // Year, age rating, language and countries open Discover filtered to match; the length doesn't.
   const language = movie.originalLanguage ? languageName(movie.originalLanguage) : undefined;
   const facts: { key: string; label: string; params?: Record<string, string>; description?: string }[] = [];
   if (movie.year) {
@@ -228,31 +228,10 @@ export default function MovieScreen() {
     </View>
   );
 
-  // The country, the title and the facts: beside the poster on phones.
+  // The title, then the facts with the countries last: beside the poster on phones.
   const head = (
     <View style={{ gap: spacing.md }}>
       <View style={{ gap: 8 }}>
-        {origins.length ? (
-          <AppText variant="eyebrow" testID="movie-origin">
-            {origins.map((c, i) => (
-              <React.Fragment key={c.code}>
-                {i ? " / " : ""}
-                {/^[A-Z]{2}$/.test(c.code) ? (
-                  <TextLink
-                    href={discoverHref({ country: c.code })}
-                    onPress={() => browse({ country: c.code })}
-                    accessibilityLabel={`More films from ${c.name}`}
-                    testID={`movie-country-${c.code}`}
-                  >
-                    {c.name}
-                  </TextLink>
-                ) : (
-                  c.name
-                )}
-              </React.Fragment>
-            ))}
-          </AppText>
-        ) : null}
         <AppText variant="display" testID="movie-title" style={isWide ? { fontSize: 54, lineHeight: 58 } : { fontSize: 30, lineHeight: 34 }}>
           {movie.title}
         </AppText>
@@ -268,6 +247,23 @@ export default function MovieScreen() {
               </TextLink>
             ) : (
               f.label
+            )}
+          </React.Fragment>
+        ))}
+        {origins.map((c, i) => (
+          <React.Fragment key={c.code}>
+            {i ? " / " : facts.length ? "  ·  " : ""}
+            {/^[A-Z]{2}$/.test(c.code) ? (
+              <TextLink
+                href={discoverHref({ country: c.code })}
+                onPress={() => browse({ country: c.code })}
+                accessibilityLabel={`More films from ${c.name}`}
+                testID={`movie-country-${c.code}`}
+              >
+                {c.name}
+              </TextLink>
+            ) : (
+              c.name
             )}
           </React.Fragment>
         ))}

@@ -12,9 +12,13 @@ import type { Box } from "./camera";
 export { FROZEN_FILES } from "./frozenFiles";
 
 /**
- * Discover's cards view (from the lens pills down to the search row and On my
- * services), Swipe together's round while swiping (its header row, the
- * people, the deck and the invite panel), and the pick page's deck.
+ * Discover's cards view (from the lens pills down through the deck, its
+ * buttons and the line under it), Swipe together's round while swiping (its
+ * header row, the people, the deck and the invite panel), and the pick page's
+ * deck. The search row under Discover's deck and its filter chips (On my
+ * services among them) were frozen too until the owner had them drawn like
+ * the grid's (December 24, 2026); the baselines were taken again then, from a
+ * build whose frozen regions matched the pre-declutter shots exactly.
  */
 export type FrozenRegion = "discover" | "round" | "pick";
 
@@ -23,9 +27,9 @@ export type FrozenRegion = "discover" | "round" | "pick";
  * Its anchor is the element that moves the whole region, which the guard
  * shifts by a fraction of a pixel to start the region on a whole device pixel.
  * A part that isn't on the page is left out: the lens row's arrows on a phone
- * (and the back arrow before it's scrolled), On my services when you have no
- * services, the round's Invite toggle on a computer, and its invite panel
- * while it's closed on a phone. Screens left behind stay in the page, hidden,
+ * (and the back arrow before it's scrolled), the round's Invite toggle on a
+ * computer, and its invite panel while it's closed on a phone. Screens left
+ * behind stay in the page, hidden,
  * so each region is looked for in the one on screen.
  */
 export function frozenParts(page: Page, region: FrozenRegion): { anchor: Locator; parts: Locator[] } {
@@ -42,10 +46,6 @@ export function frozenParts(page: Page, region: FrozenRegion): { anchor: Locator
         "explore",
         // The card runs edge to edge on a phone, past the sides of the rest of the deck.
         "explore-card",
-        "open-search",
-        "discover-view",
-        "open-filters",
-        "active-filters",
       ].map((id) => first(cards.getByTestId(id))),
     };
   }

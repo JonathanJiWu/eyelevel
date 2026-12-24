@@ -311,3 +311,11 @@ test("the film page fits a 320 px phone, signed out and signed in", async ({ pag
   await page.getByTestId("movie-details-toggle").click();
   await expectFits(page);
 });
+
+test("a film's countries are links in its facts line, after the language, with nothing over its title", async ({ page }) => {
+  await page.goto(`/movie/${INCEPTION}`);
+  const facts = visible(page.getByTestId("movie-facts"));
+  await expect(facts.getByTestId("movie-country-GB")).toHaveText("United Kingdom");
+  await expect(facts).toContainText(/English\s+·\s+United Kingdom/);
+  await expect(page.getByTestId("movie-origin")).toHaveCount(0);
+});

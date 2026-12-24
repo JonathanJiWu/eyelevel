@@ -8,6 +8,7 @@
 import type { Locator } from "@playwright/test";
 import glyphs from "../src/components/ui/iconGlyphs.json";
 import {
+  buttonLook,
   expect,
   expectOneCentreLine,
   lookupAccount,
@@ -16,9 +17,11 @@ import {
   openUserMenu,
   patchPage,
   register,
+  signedOutHeader,
   test,
   toast,
   trackErrors,
+  TRANSPARENT,
   uniqueUser,
   visible,
 } from "./helpers";
@@ -251,12 +254,13 @@ test("a field takes a press anywhere in its box (its icon is drawn over the inpu
   expect(errors).toEqual([]);
 });
 
-test("the frozen row over the cards keeps its parts; the grid's search bar has the new ones and lines up with the grid", async ({ page }) => {
+test("the search row has the new parts over the cards as in the grid, and the grid's lines up with the grid", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
   const cards = visible(page.getByTestId("discover-cards"));
   await expect(cards.getByTestId("explore-card")).toBeVisible();
-  expect((await size(cards.getByTestId("open-filters"))).height, "Filters over the cards, as before the declutter").toBe(42);
+  // The row under the deck isn't frozen any more (the owner's ruling, December 24, 2026).
+  expect((await size(cards.getByTestId("open-filters"))).height, "Filters over the cards (Secondary)").toBe(44);
 
   await page.goto("/?view=grid");
   const firstFilm = visible(page.getByTestId("movie-grid")).getByTestId(/^movie-card-\d+$/).first();
@@ -301,4 +305,14 @@ test("on a computer a page's column is 1200 px less a 16 px edge each side, and 
   // Tiles are whole pixels (floor), so up to 5 px of the 1168 is left at the end of the row.
   expect(rowBox.x + rowBox.width - (boxes[5].x + boxes[5].width)).toBeLessThan(6);
   expect(errors).toEqual([]);
+});
+
+test("signed out, the header's Sign in is Secondary (an edge, no fill, 44 high), so a page's own sign-in prompt is its one Main", async ({ page }) => {
+  await page.goto("/lists");
+  const header = signedOutHeader(page);
+  await expect(header).toBeVisible();
+  expect(await buttonLook(header)).toMatchObject({ fill: TRANSPARENT, edge: "1px", height: 44 });
+  const prompt = visible(page.getByTestId("sign-in-prompt")).first().getByRole("button", { name: "Sign in or create an account" });
+  await expect(prompt).toBeVisible();
+  expect((await buttonLook(prompt)).fill).not.toBe(TRANSPARENT);
 });

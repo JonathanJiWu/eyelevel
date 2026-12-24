@@ -466,9 +466,9 @@ test("a movie's year, age rating, language, country and genres open Discover fil
   const errors = trackErrors(page);
   await page.goto(`/movie/${INCEPTION}`);
   const facts = page.getByTestId("movie-facts");
-  await expect(facts).toHaveText("2010  ·  PG-13  ·  2h 28m  ·  English");
-  // The length isn't a link; the others are.
-  await expect(facts.getByRole("link")).toHaveCount(3);
+  await expect(facts).toHaveText("2010  ·  PG-13  ·  2h 28m  ·  English  ·  United Kingdom");
+  // The length isn't a link; the others are, the country among them.
+  await expect(facts.getByRole("link")).toHaveCount(4);
 
   const cases: { testId: string; params: Record<string, string>; shows: { chip?: string; heading?: string } }[] = [
     { testId: "movie-fact-year", params: { yearFrom: "2010", yearTo: "2010" }, shows: { chip: "2010" } },

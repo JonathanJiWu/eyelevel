@@ -1,5 +1,5 @@
 import { devices } from "@playwright/test";
-import { expect, expectFits, openMoreFilters, patchPage, test, trackErrors } from "./helpers";
+import { buttonLook, expect, expectFits, openMoreFilters, patchPage, test, trackErrors, TRANSPARENT, visible } from "./helpers";
 
 const card = (page: import("@playwright/test").Page, title: string) =>
   page.getByTestId("movie-grid").getByRole("link", { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,|$)`) });
@@ -326,4 +326,36 @@ test.describe("discovery", () => {
     await page.goto("/movie/not-a-number");
     await expect(page.getByText("Movie not found")).toBeVisible();
   });
+});
+
+test("the search row looks the same over the cards as in the grid: Filters is Secondary, Main once a filter is on, and the filter chips match", async ({ page }) => {
+  const errors = trackErrors(page);
+  const filtersLook = async (url: string) => {
+    await page.goto(url);
+    const filters = visible(page.getByTestId("open-filters")).first();
+    await expect(filters).toBeVisible();
+    return buttonLook(filters);
+  };
+  const chipLook = async () => buttonLook(visible(page.getByTestId("active-filters")).first().getByRole("button", { name: /^Remove filter / }).first());
+
+  const edge = (box: import("@playwright/test").Locator) => box.evaluate((el) => ({ color: getComputedStyle(el).borderTopColor, height: el.getBoundingClientRect().height }));
+
+  const overCards = await filtersLook("/");
+  // The search stand-in over the cards has the grid field's edge and height.
+  const standIn = await edge(visible(page.getByTestId("open-search")).first());
+  const inGrid = await filtersLook("/?view=grid");
+  const field = await edge(visible(page.getByTestId("search-input")).first().locator(".."));
+  expect(inGrid).toMatchObject({ fill: TRANSPARENT, edge: "1px", height: 44 });
+  expect(overCards).toEqual(inGrid);
+  expect(standIn).toEqual(field);
+
+  const onOverCards = await filtersLook("/?country=KR");
+  const chipOverCards = await chipLook();
+  const onInGrid = await filtersLook("/?view=grid&country=KR");
+  const chipInGrid = await chipLook();
+  expect(onInGrid.fill).not.toBe(TRANSPARENT);
+  expect(onInGrid.height).toBe(48);
+  expect(onOverCards).toEqual(onInGrid);
+  expect(chipOverCards).toEqual(chipInGrid);
+  expect(errors).toEqual([]);
 });

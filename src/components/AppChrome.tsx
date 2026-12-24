@@ -148,6 +148,8 @@ export function HeaderActions() {
       ) : (
         <Button
           title="Sign in"
+          // Secondary: a page that needs an account has its own sign-in button as its one Main.
+          variant="secondary"
           onPress={() => router.push({ pathname: "/login", params: pathname && pathname !== "/login" ? { redirect: pathname } : {} })}
           testID="header-sign-in"
         />
