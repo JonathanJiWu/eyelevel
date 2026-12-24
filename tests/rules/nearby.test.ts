@@ -35,6 +35,8 @@ const BEN = geohashNeighborhood(42.33992, -71.08890);
 const CARA = geohashNeighborhood(42.3736, -71.1097);
 
 const beacon = (uid: string, center: string, extra: Record<string, unknown> = {}) => ({ uid, center, updatedAt: serverTimestamp(), ...extra });
+/** A time from the phone's clock, a minute behind, so never the request's time (Timestamp.now() can be, when the emulator handles the write within the same millisecond). */
+const phoneTime = () => Timestamp.fromMillis(Date.now() - 60_000);
 const minutesAgo = (minutes: number) => Timestamp.fromMillis(Date.now() - minutes * 60_000);
 /** As the app asks: only beacons refreshed in the last few minutes. */
 const recentIn = (db: Firestore, cell: string, minutes = 10) => query(beaconsIn(db, cell), where("updatedAt", ">", minutesAgo(minutes)));
@@ -139,7 +141,7 @@ describe("people nearby", () => {
     await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", "drt2zp2q")));
     await assertFails(setDoc(beaconRef(ana, "drt2zpa", "ana"), beacon("ana", cell)));
     // The server's time, not the phone's.
-    await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { updatedAt: Timestamp.now() })));
+    await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { updatedAt: phoneTime() })));
     await assertFails(setDoc(beaconRef(ana, cell, "ana"), beacon("ana", cell, { expiresAt: Timestamp.fromMillis(Date.now() + 60_000) })));
     // Guests can't look.
     await assertFails(setDoc(beaconRef(guest("gus"), cell, "gus"), beacon("gus", cell)));

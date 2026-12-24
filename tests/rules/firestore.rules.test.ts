@@ -104,6 +104,8 @@ function without(data: DocumentData, key: string): DocumentData {
 }
 
 const PAST = Timestamp.fromMillis(Date.UTC(2024, 0, 1));
+/** A time from the phone's clock, a minute behind, so never the request's time (Timestamp.now() can be, when the emulator handles the write within the same millisecond). */
+const phoneTime = () => Timestamp.fromMillis(Date.now() - 60_000);
 
 /** A valid profile (as setupAccount writes it); the username defaults to the uid. */
 function profileData(uid: string, overrides: DocumentData = {}): DocumentData {
@@ -465,7 +467,7 @@ describe("users/{uid}/shared/index", () => {
     ["no version", () => without(sharedIndexData(), "version")],
     ["movies as a list", () => sharedIndexData({ movies: ["603"] })],
     ["lists as a string", () => sharedIndexData({ lists: "list1" })],
-    ["a client-side updatedAt", () => sharedIndexData({ updatedAt: Timestamp.now() })],
+    ["a client-side updatedAt", () => sharedIndexData({ updatedAt: phoneTime() })],
     ["no updatedAt", () => without(sharedIndexData(), "updatedAt")],
     ["an extra key", () => sharedIndexData({ owner: "alice" })],
   ])("rejects an index with %s", async (_label, data) => {
@@ -601,7 +603,7 @@ describe("profiles", () => {
 
     test("updatedAt must be bumped to the request time", async () => {
       await assertFails(updateDoc(ref(), { bio: "Hi" }));
-      await assertFails(updateDoc(ref(), { bio: "Hi", updatedAt: Timestamp.now() }));
+      await assertFails(updateDoc(ref(), { bio: "Hi", updatedAt: phoneTime() }));
     });
 
     test("createdAt is immutable", async () => {
@@ -864,7 +866,7 @@ describe("library entries", () => {
     ["a string rating", () => entryData(603, { rating: "4" })],
     ["listIds as a string", () => entryData(603, { listIds: "list1" })],
     ["an extra key", () => entryData(603, { notes: "secret" })],
-    ["a client-side updatedAt", () => entryData(603, { updatedAt: Timestamp.now() })],
+    ["a client-side updatedAt", () => entryData(603, { updatedAt: phoneTime() })],
     ["no updatedAt", () => without(entryData(603), "updatedAt")],
     ["an empty title", () => entryData(603, { title: "" })],
     ["21 genre ids", () => entryData(603, { genreIds: Array.from({ length: 21 }, (_, i) => i) })],
@@ -892,7 +894,7 @@ describe("library entries", () => {
   test("an update must set updatedAt to the request time", async () => {
     await seedDoc("users/alice/library/603", entryData(603));
     await assertFails(updateDoc(ref(), { watched: true }));
-    await assertFails(updateDoc(ref(), { watched: true, updatedAt: Timestamp.now() }));
+    await assertFails(updateDoc(ref(), { watched: true, updatedAt: phoneTime() }));
     await assertSucceeds(updateDoc(ref(), { watched: true, updatedAt: serverTimestamp() }));
   });
 });
@@ -938,7 +940,7 @@ describe("activity", () => {
 
   test.each<[string, DocumentData]>([
     ["an unknown type", { type: "hacked" }],
-    ["a client-side createdAt", { createdAt: Timestamp.now() }],
+    ["a client-side createdAt", { createdAt: phoneTime() }],
     ["an extra key", { extra: 1 }],
     ["rating 6", { type: "rated", rating: 6 }],
     ["a rating between half stars", { type: "rated", rating: 2.2 }],
@@ -1299,7 +1301,7 @@ describe("users/{uid}/shared/feed", () => {
     ["version 2", () => feedData({ version: 2 })],
     ["events as a map", () => feedData({ events: { a: 1 } })],
     ["51 events", () => feedData({ events: Array.from({ length: 51 }, (_, i) => ({ id: `e${i}`, type: "watched", at: i, movieId: i + 1 })) })],
-    ["a client-side updatedAt", () => feedData({ updatedAt: Timestamp.now() })],
+    ["a client-side updatedAt", () => feedData({ updatedAt: phoneTime() })],
     ["no updatedAt", () => without(feedData(), "updatedAt")],
     ["an extra key", () => feedData({ owner: "alice" })],
   ])("rejects a feed with %s", async (_label, data) => {
@@ -1353,7 +1355,7 @@ describe("diary entries", () => {
     ["an unknown source", () => diaryData({ source: "netflix" })],
     ["likes already on it", () => diaryData({ likes: { bob: PAST } })],
     ["a lastLikedAt", () => diaryData({ lastLikedAt: PAST })],
-    ["a client-side updatedAt", () => diaryData({ updatedAt: Timestamp.now() })],
+    ["a client-side updatedAt", () => diaryData({ updatedAt: phoneTime() })],
     ["an extra key", () => diaryData({ notes: "secret" })],
     ["a missing field", () => without(diaryData(), "spoilers")],
     ["an empty title", () => diaryData({ title: "" })],
@@ -1452,7 +1454,7 @@ describe("diary comments", () => {
     ["the wrong entry owner", () => commentData("bob", "bob")],
     ["no text", () => commentData("bob", "alice", { text: "" })],
     ["1001 characters", () => commentData("bob", "alice", { text: "x".repeat(1001) })],
-    ["a client-side createdAt", () => commentData("bob", "alice", { createdAt: Timestamp.now() })],
+    ["a client-side createdAt", () => commentData("bob", "alice", { createdAt: phoneTime() })],
     ["an extra key", () => commentData("bob", "alice", { likes: 0 })],
   ])("rejects a comment with %s", async (_label, data) => {
     await assertFails(setDoc(doc(comments(userDb("bob"))), data()));
@@ -1742,7 +1744,7 @@ describe("reports", () => {
     ["a note over 500 characters", () => report({ note: "x".repeat(501) })],
     ["an extra key", () => report({ handledBy: "eve" })],
     ["someone else as the reporter", () => report({ reporter: "alice" })],
-    ["a client-side createdAt", () => report({ createdAt: Timestamp.now() })],
+    ["a client-side createdAt", () => report({ createdAt: phoneTime() })],
     ["an unknown kind, on a comment's fields", () => report({ kind: "post" })],
     ["an unknown kind, on a review's fields", () => reviewReport({ kind: "post" })],
     ["an unknown kind, on a person's fields", () => personReport({ kind: "post" })],
