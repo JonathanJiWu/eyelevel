@@ -1,4 +1,4 @@
-import { expect, patchPage, register, test, trackErrors, uniqueUser, visible, wheel } from "./helpers";
+import { expect, findOverflow, patchPage, register, test, trackErrors, uniqueUser, visible, wheel } from "./helpers";
 
 const VIEWPORTS = [
   { name: "phone", width: 375, height: 812 },
@@ -14,8 +14,8 @@ for (const vp of VIEWPORTS) {
       await page.goto(path);
       await page.waitForLoadState("load");
       await page.waitForTimeout(800);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow, `horizontal overflow on ${path}`).toBeLessThanOrEqual(1);
+      // Nothing scrolls sideways or is cut off at the side (findOverflow, expectFits's check).
+      expect(await page.evaluate(findOverflow, ""), `overflow on ${path}`).toEqual([]);
       await page.screenshot({ path: `test-results/responsive-${vp.name}${path.replace(/\//g, "_") || "_home"}.png` });
     }
     // Navigation is reachable and labels are fully visible.

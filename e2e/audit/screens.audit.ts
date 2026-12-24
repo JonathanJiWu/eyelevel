@@ -21,8 +21,9 @@
  * the height limit, and any shot that couldn't be taken: those fail the test
  * at the end, once the others are kept.
  *
- * Each shot is checked as it's shown (findLayoutProblems): anything running
- * past the right edge, and anything you press under 44×44. manifest.json's
+ * Each shot is checked as it's shown: anything running past the side of the
+ * window or of a box that scrolls up and down (findOverflow, the check
+ * expectFits makes), and anything you press under 44×44 (findLayoutProblems). manifest.json's
  * `layout` lists what each shot found (an empty list when nothing); with
  * AUDIT_STRICT=1 any of it fails the test. Its `mains` lists the Main buttons
  * each shot shows (findMains), for checking one Main per screen.
@@ -35,6 +36,7 @@ import {
   addToLists,
   confirmOnPanel,
   expect,
+  findOverflow,
   lookupAccount,
   makeEditor,
   newPage,
@@ -138,25 +140,19 @@ async function closeSheet(page: Page, testId: string) {
 // ---------------------------------------------------------------------------
 
 /**
- * What's wrong with the screen's layout, as it's shown (before the page is
- * grown for the shot). Runs in the page. Two checks:
+ * The targets on the screen, as it's shown (before the page is grown for the
+ * shot): something you press under 44×44 (a, button, input and the roles that
+ * act like a button, link, tab, checkbox, radio, switch or menu item), with
+ * the web's drawn box as the target (it ignores hitSlop). Runs in the page.
+ * (What runs past the side is findOverflow's, from the helpers.)
  *
- * - overflow: the page scrolls sideways (its scrollWidth is over innerWidth +
- *   1), or a visible element runs past the window's right edge and isn't in a
- *   sideways scroller. Only the outermost of a run is named. A part cut off
- *   by something that ends inside the window (a fan of posters, text cut with
- *   an ellipsis) isn't past the edge, and neither is a screen left behind,
- *   moved out of the window;
- * - target: something you press is under 44×44 (a, button, input and the
- *   roles that act like a button, link, tab, checkbox, radio, switch or menu
- *   item), with the web's drawn box as the target (it ignores hitSlop).
- *   Left out: inline text links (an `a` drawn inline in a sentence), what's
- *   in `skip` (the frozen regions' boxes, in CSS pixels from the page's top
- *   left), and the lens pills and the view switch wherever they are (frozen
- *   files, whose 36 and 34 px targets are the owner's remaining issues).
- *   With a sheet or dialog open, only what's in it, and the frozen boxes
- *   don't apply: a frozen region is page content, so one covered by the
- *   sheet (Discover's cards under the confirm-email panel) leaves out nothing.
+ * Left out: inline text links (an `a` drawn inline in a sentence), what's in
+ * `skip` (the frozen regions' boxes, in CSS pixels from the page's top left),
+ * and the lens pills and the view switch wherever they are (frozen files,
+ * whose 36 and 34 px targets are the owner's remaining issues). With a sheet
+ * or dialog open, only what's in it, and the frozen boxes don't apply: a
+ * frozen region is page content, so one covered by the sheet (Discover's
+ * cards under the confirm-email panel) leaves out nothing.
  */
 function findLayoutProblems({ skip }: { skip: { x: number; y: number; width: number; height: number }[] }): string[] {
   const problems: string[] = [];
@@ -175,35 +171,8 @@ function findLayoutProblems({ skip }: { skip: { x: number; y: number; width: num
     const { overflowX } = getComputedStyle(el);
     return overflowX === "auto" || overflowX === "scroll";
   };
-  const scrollerOf = (el: Element) => {
-    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) if (sideways(parent)) return parent;
-    return null;
-  };
   const shownAt = (el: Element) => el.checkVisibility({ visibilityProperty: true });
 
-  // Overflow.
-  const pageWidth = document.documentElement.scrollWidth;
-  if (pageWidth > width + 1) problems.push(`overflow: the page is ${pageWidth} px wide in a ${width} px window`);
-  const past = new Set<Element>();
-  for (const el of Array.from(document.body.querySelectorAll("*"))) {
-    const box = el.getBoundingClientRect();
-    // Straddling the right edge: wholly past it is a screen moved out of the window (a part of a straddling parent is named by it).
-    if (!box.width || !box.height || box.left >= width - 1 || box.right <= width + 1) continue;
-    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || scrollerOf(el)) continue;
-    let right = box.right;
-    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowX === "visible") continue;
-      const edge = parent.getBoundingClientRect().right;
-      if (edge < width - 1) right = Math.min(right, edge);
-    }
-    if (right > width + 1) past.add(el);
-  }
-  for (const el of past) {
-    if (el.parentElement && past.has(el.parentElement)) continue;
-    problems.push(`overflow: ${describe(el)} runs ${round(el.getBoundingClientRect().right - width)} px past the right edge`);
-  }
-
-  // Targets.
   const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"]')).filter(shownAt);
   const root = dialogs[dialogs.length - 1] ?? document.body;
   const frozen = dialogs.length ? [] : skip;
@@ -276,11 +245,15 @@ async function frozenBoxes(page: Page): Promise<Box[]> {
   return boxes;
 }
 
-/** The layout checks on the screen as it's shown (findLayoutProblems), and its Main buttons (findMains). A check that can't run says so, as a problem. */
+/**
+ * The layout checks on the screen as it's shown, what runs past the side (findOverflow) and the targets
+ * (findLayoutProblems), and its Main buttons (findMains). A check that can't run says so, as a problem.
+ */
 async function layoutProblems(page: Page): Promise<{ problems: string[]; mains: string[] }> {
   try {
     const skip = await frozenBoxes(page);
-    return { problems: await page.evaluate(findLayoutProblems, { skip }), mains: await page.evaluate(findMains, { skip }) };
+    const problems = [...(await page.evaluate(findOverflow, "")), ...(await page.evaluate(findLayoutProblems, { skip }))];
+    return { problems, mains: await page.evaluate(findMains, { skip }) };
   } catch (error) {
     return { problems: [`the layout checks didn't run: ${String(error instanceof Error ? error.message : error).split("\n")[0]}`], mains: [] };
   }

@@ -79,9 +79,148 @@ export async function openMoreFilters(sheet: Locator) {
   await expect(more).toHaveAttribute("aria-expanded", "true");
 }
 
-/** The page fits the window at its current size: nothing scrolls sideways. */
+/**
+ * What runs past the side of the screen as it's shown, each named: what
+ * expectFits and the audit's layout check fail on. Runs in the page
+ * (page.evaluate(findOverflow, leaveOut)).
+ *
+ * The page mustn't be wider than the window. But screens scroll inside
+ * react-native-web's vertical ScrollViews, which are overflow-x hidden, under
+ * a body that's overflow hidden: what's too wide there is cut off, not
+ * scrolled, and the page's own width doesn't show it. So also:
+ * - no element may run past the window's right edge, or past the side of a
+ *   box that scrolls up and down (where it's cut off), whether it straddles
+ *   that edge or is wholly past it (pushed off the end of a row, say). Only
+ *   the outermost of a run is named;
+ * - no box that scrolls up and down may be wider inside than it shows (a
+ *   word too long for its line), when nothing in it was named already.
+ *
+ * Not counted: what's in a box that scrolls sideways (it scrolls into view),
+ * what a box of its own cuts off inside what shows, on purpose (a fan of
+ * posters, text cut with an ellipsis), and what isn't shown. Nor is what
+ * matches the selector `leaveOut`, or is in what does ("" leaves out nothing);
+ * nor, then, a box that scrolls up and down which something left out runs past.
+ */
+export function findOverflow(leaveOut: string): string[] {
+  const problems: string[] = [];
+  const width = innerWidth;
+  const round = (n: number) => Math.round(n);
+  const describe = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    const own = el.getAttribute("data-testid");
+    const within = el.parentElement?.closest("[data-testid]")?.getAttribute("data-testid");
+    const role = el.getAttribute("role");
+    const name = (el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 48);
+    const at = `${round(box.width)}×${round(box.height)} at ${round(box.left + scrollX)},${round(box.top + scrollY)}`;
+    return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ""}${own ? ` #${own}` : ""}${within ? ` in #${within}` : ""}${name ? ` "${name}"` : ""} ${at}`;
+  };
+  const shown = (el: Element) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const leftOut = (el: Element) => leaveOut !== "" && el.closest(leaveOut) !== null;
+  type Kind = "visible" | "sideways" | "upAndDown" | "clips";
+  const kindOf = (style: CSSStyleDeclaration): Kind => {
+    if (style.overflowX === "visible") return "visible";
+    if (style.overflowX === "auto" || style.overflowX === "scroll") return "sideways";
+    return style.overflowY === "auto" || style.overflowY === "scroll" ? "upAndDown" : "clips";
+  };
+  /** Where a box stops showing what's in it: inside its border (and scroll bar). */
+  const innerRight = (el: Element) => el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+
+  const pageWidth = document.documentElement.scrollWidth;
+  if (pageWidth > width + 1) problems.push(`overflow: the page is ${pageWidth} px wide in a ${width} px window`);
+
+  // Each element's edge, worked out from its parent's (in document order, parents come first): the window's right
+  // edge, or the side of the nearest box that scrolls up and down, if that's further in. Or none, when it scrolls
+  // sideways into view or a box of its own cuts it off inside what shows.
+  type Edge = { limit: number; by: Element | null } | null;
+  const edges = new Map<Element, Edge>();
+  const kinds = new Map<Element, Kind>();
+  const all = Array.from(document.body.querySelectorAll("*"));
+  for (const el of all) {
+    const style = getComputedStyle(el);
+    kinds.set(el, kindOf(style));
+    const parent = el.parentElement;
+    // Fixed: only the window cuts it off. (So does the body, here.)
+    if (style.position === "fixed" || !parent || parent === document.body) {
+      edges.set(el, { limit: width, by: null });
+      continue;
+    }
+    const outer = edges.get(parent);
+    const kind = kinds.get(parent);
+    if (!outer || kind === "sideways") edges.set(el, null);
+    else if (kind === "upAndDown") {
+      const side = innerRight(parent);
+      edges.set(el, side < outer.limit ? { limit: side, by: parent } : outer);
+    } else if (kind === "clips" && parent.getBoundingClientRect().right < outer.limit - 1) edges.set(el, null);
+    else edges.set(el, outer);
+  }
+
+  const past = new Map<Element, Element | null>();
+  const excused: Element[] = [];
+  for (const el of all) {
+    const edge = edges.get(el);
+    if (!edge) continue;
+    const box = el.getBoundingClientRect();
+    if (!box.width || !box.height || box.right <= edge.limit + 1 || !shown(el)) continue;
+    if (leftOut(el)) excused.push(el);
+    else past.set(el, edge.by);
+  }
+  for (const [el, by] of past) {
+    if (el.parentElement && past.has(el.parentElement)) continue;
+    const over = round(el.getBoundingClientRect().right - (by ? innerRight(by) : width));
+    problems.push(`overflow: ${describe(el)} runs ${over} px past ${by ? `the side of ${describe(by)}, which scrolls up and down` : "the right edge"}`);
+  }
+
+  // Boxes that scroll up and down, wider inside than they show, with nothing in them named: text too long, say.
+  for (const [scroller, kind] of kinds) {
+    if (kind !== "upAndDown" || !shown(scroller)) continue;
+    const box = scroller.getBoundingClientRect();
+    const extra = scroller.scrollWidth - scroller.clientWidth;
+    if (extra <= 1 || box.right <= 0 || box.left >= width || leftOut(scroller) || [...past.keys(), ...excused].some((el) => scroller.contains(el))) continue;
+    // The innermost box whose own content runs past it, to start looking.
+    const inner = Array.from(scroller.querySelectorAll("*")).filter((el) => kinds.get(el) === "visible" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && shown(el)).pop();
+    problems.push(`overflow: ${describe(scroller)} is ${extra} px wider inside than it shows${inner ? `, from ${describe(inner)}` : ""}`);
+  }
+  return problems;
+}
+
+/** The page fits the window at its current size: nothing scrolls sideways, and nothing is cut off at the side (findOverflow). */
 export async function expectFits(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(findOverflow, ""), "what runs past the side").toEqual([]);
+}
+
+/** No fill: Secondary and Quiet buttons. */
+export const TRANSPARENT = "rgba(0, 0, 0, 0)";
+/** The danger tone's words (danger), dark and light. */
+export const DANGER_INKS = ["rgb(213, 96, 74)", "rgb(179, 38, 30)"];
+/** The Main danger button's fill (dangerStrong), dark and light: only inside a confirmation. */
+export const DANGER_FILLS = ["rgb(180, 68, 47)", "rgb(179, 38, 30)"];
+
+/** How a button is drawn: its fill (Main is filled), its edge (Secondary has one), the colour of its words, and its height. */
+export async function buttonLook(button: Locator) {
+  return button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    // Its words: the last piece of text in it (an icon, drawn as a character of the icon font, comes first).
+    const words = Array.from(el.querySelectorAll("*")).filter((node) => node.children.length === 0 && node.textContent?.trim());
+    const last = words[words.length - 1];
+    return { fill: style.backgroundColor, edge: style.borderTopWidth, ink: last ? getComputedStyle(last).color : "", height: el.getBoundingClientRect().height };
+  });
+}
+
+/** Quiet in the danger tone: red words, no fill and no edge, 44 high. The way into a delete. */
+export async function expectQuietDanger(button: Locator) {
+  const look = await buttonLook(button);
+  expect(look, "no fill, no edge").toMatchObject({ fill: TRANSPARENT, edge: "0px" });
+  expect(DANGER_INKS, "red words").toContain(look.ink);
+  expect(look.height).toBeGreaterThanOrEqual(44);
+}
+
+/** The buttons sit on one line, centred on each other (a 44 px Secondary in the middle of a 48 px Main). */
+export async function expectOneCentreLine(...buttons: Locator[]) {
+  const centres = await Promise.all(buttons.map(async (button) => {
+    const box = (await button.boundingBox())!;
+    return box.y + box.height / 2;
+  }));
+  for (const centre of centres) expect(Math.abs(centre - centres[0]), `centres ${centres.join(", ")}`).toBeLessThan(0.75);
 }
 
 export const AUTH_EMULATOR = process.env.E2E_AUTH_EMULATOR ?? "http://127.0.0.1:9199";

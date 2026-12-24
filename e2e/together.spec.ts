@@ -246,7 +246,7 @@ test("a group: the films you all want, narrowed down and picked, and new ones fo
   await test.step("on a phone it fits without sideways scrolling", async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId("together-summary")).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await expectFits(page);
     await page.screenshot({ path: "test-results/together-phone.png", fullPage: true });
     await page.setViewportSize({ width: 1280, height: 900 });
   });

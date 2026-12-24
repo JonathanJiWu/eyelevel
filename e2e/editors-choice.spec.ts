@@ -1,5 +1,5 @@
 import { devices, type Page } from "@playwright/test";
-import { expect, patchPage, test, trackErrors, visible } from "./helpers";
+import { expect, expectFits, patchPage, test, trackErrors, visible } from "./helpers";
 
 // Nothing is published while these run (the editorial tests run last), so the
 // shelf is the built-in lists, in their order.
@@ -102,7 +102,7 @@ test.describe("Editor’s Choice on Discover", () => {
     const strip = await box(page, "editors-choice-strip");
     expect(a.width).toBeCloseTo(strip.width, 0);
     expect(strip.height).toBeLessThan(200);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await expectFits(page);
     await page.screenshot({ path: "test-results/editors-choice-strip-phone.png" });
     await context.close();
   });
