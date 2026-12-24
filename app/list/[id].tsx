@@ -199,9 +199,11 @@ function ListContent() {
 
       {entries.length ? (
         <View style={styles.controls}>
+          {/* Scrolls sideways when it doesn't fit (a narrow phone, wider type, long counts), rather than run past the edge. */}
           <Segmented
             value={show}
             onChange={setShow}
+            scrollable
             options={[
               { value: "all", label: "All", count: entries.length },
               { value: "unwatched", label: "To watch", count: entries.length - watchedCount },

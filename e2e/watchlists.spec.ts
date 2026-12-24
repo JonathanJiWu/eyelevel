@@ -371,6 +371,25 @@ test("a list's page fits at 320 px, and a title like Interstellar isn't broken m
   await expectFits(page);
 });
 
+test("at 320 px the All / To watch / Watched row scrolls sideways when it doesn't fit, whatever the type: it never runs past the edge", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await watchlistOfTwo(page, "tabs320");
+  const tabs = page.getByTestId("list-detail").getByRole("tablist");
+  await expect(tabs.getByRole("tab")).toHaveCount(3);
+  // Type wider than this machine's (CI's fonts, a phone's larger text, three-digit counts): the row needs more than the 288 px it has.
+  await page.addStyleTag({ content: '[data-testid="list-detail"] [role="tab"] div { letter-spacing: 3px; }' });
+  await expect.poll(() => tabs.evaluate((el) => el.scrollWidth - el.clientWidth), "it scrolls sideways").toBeGreaterThan(1);
+  const row = (await tabs.boundingBox())!;
+  expect(row.x + row.width, "it stops at the page's edge").toBeLessThanOrEqual(320 - 16 + 0.5);
+  await expectFits(page);
+  // The last tab is still there to choose, scrolled into view.
+  const watched = tabs.getByRole("tab", { name: /^Watched/ });
+  await watched.click();
+  await expect(watched).toHaveAttribute("aria-selected", "true");
+  await expectFits(page);
+});
+
 test("toasts sit 16 px above the bottom on pages without a tab bar, and above the tab bar on the tabs", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackErrors(page);
