@@ -9,7 +9,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
 import { Segmented } from "@/src/components/ui/Chip";
-import { ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { TextLink } from "@/src/components/ui/LinkPressable";
 import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
@@ -153,7 +153,7 @@ function DiaryContent() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
         <Avatar name={owner?.displayName ?? "?"} color={owner?.avatarColor} size={44} />
         <View style={{ flex: 1 }}>
-          <AppText variant="title">{title}</AppText>
+          <PageTitle>{title}</PageTitle>
           {!mine ? (
             <AppText variant="caption">
               <TextLink href={userHref(uid)} onPress={() => router.push({ pathname: "/user/[uid]", params: { uid } })}>
@@ -162,26 +162,8 @@ function DiaryContent() {
             </AppText>
           ) : null}
         </View>
-        {mine ? <Button title="Import" icon="file-upload" size="sm" variant="outline" onPress={() => router.push("/import")} testID="diary-import" /> : null}
+        {mine && entries.length ? <Button title="Import" icon="file-upload" variant="secondary" onPress={() => router.push("/import")} testID="open-import" /> : null}
       </View>
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xl, alignItems: "flex-end" }}>
-        <Count value={counts?.total} label={counts?.total === 1 ? "log" : "logs"} testID="diary-count" />
-        <Count value={counts?.year} label={`in ${todayIso().slice(0, 4)}`} />
-        <View style={{ flex: 1, minWidth: 180 }}>
-          <RatingSpread ratings={ratings} label={`${name} ratings`} />
-        </View>
-      </View>
-
-      <Segmented
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "diary", label: "Diary" },
-          { value: "reviews", label: reviews.length ? `Reviews · ${reviews.length}${more ? "+" : ""}` : "Reviews" },
-        ]}
-        testID="diary-views"
-      />
 
       {!entries.length ? (
         <EmptyState
@@ -190,27 +172,50 @@ function DiaryContent() {
           message={mine ? "Log a film from its page to start your diary, or bring your history over from Letterboxd or IMDb." : "Nothing in this diary is shared with friends yet."}
           actionLabel={mine ? "Import your history" : undefined}
           onAction={mine ? () => router.push("/import") : undefined}
+          actionTestID="open-import"
           testID="diary-empty"
         />
-      ) : view === "diary" ? (
-        months.map((month) => (
-          <View key={month.month} testID={`diary-month-${month.month}`}>
-            <AppText variant="eyebrow" style={{ marginBottom: 2 }}>
-              {month.label}
-            </AppText>
-            {month.entries.map((entry) => (
-              <DiaryRow key={entry.id} entry={entry} />
-            ))}
-          </View>
-        ))
-      ) : reviews.length ? (
-        <View>
-          {reviews.map((entry) => (
-            <ReviewCard key={entry.id} entry={entry} author={owner} film />
-          ))}
-        </View>
       ) : (
-        <AppText variant="muted">{more ? "No reviews among these logs yet. Load more to look further back." : "No reviews yet."}</AppText>
+        <>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.xl, alignItems: "flex-end" }}>
+            <Count value={counts?.total} label={counts?.total === 1 ? "log" : "logs"} testID="diary-count" />
+            <Count value={counts?.year} label={`in ${todayIso().slice(0, 4)}`} />
+            <View style={{ flex: 1, minWidth: 180 }}>
+              <RatingSpread ratings={ratings} label={`${name} ratings`} />
+            </View>
+          </View>
+
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "diary", label: "Diary" },
+              { value: "reviews", label: reviews.length ? `Reviews · ${reviews.length}${more ? "+" : ""}` : "Reviews" },
+            ]}
+            testID="diary-views"
+          />
+
+          {view === "diary" ? (
+            months.map((month) => (
+              <View key={month.month} testID={`diary-month-${month.month}`}>
+                <AppText variant="eyebrow" style={{ marginBottom: 2 }}>
+                  {month.label}
+                </AppText>
+                {month.entries.map((entry) => (
+                  <DiaryRow key={entry.id} entry={entry} />
+                ))}
+              </View>
+            ))
+          ) : reviews.length ? (
+            <View>
+              {reviews.map((entry) => (
+                <ReviewCard key={entry.id} entry={entry} author={owner} film />
+              ))}
+            </View>
+          ) : (
+            <AppText variant="muted">{more ? "No reviews among these logs yet. Load more to look further back." : "No reviews yet."}</AppText>
+          )}
+        </>
       )}
 
       {more ? <Button title="Load more" variant="secondary" loading={loadingMore} onPress={loadMore} testID="diary-more" style={{ alignSelf: "center" }} /> : null}

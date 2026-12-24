@@ -1,6 +1,6 @@
 /**
- * The developer's own pages, linked from the About card on the Profile tab
- * (and checked by the end-to-end tests).
+ * The developer's own pages, linked from About, at the bottom of your profile page and of
+ * the sign-in pages (and checked by the end-to-end tests).
  */
 export const DEVELOPER_LINKS = {
   website: "https://jonathanjiwu.github.io/jon.dev/",
@@ -18,7 +18,7 @@ export const TIP_URL = "https://ko-fi.com/jonathanwubrave";
 
 /**
  * eyelevel's support address: the Contact sections of the privacy page and the
- * community rules, and Profile → About (the app stores ask for published
+ * community rules, and About (the app stores ask for published
  * contact details). Each shows nothing while this is empty.
  */
 export const SUPPORT_EMAIL: string = "jonathanwubrave@gmail.com";

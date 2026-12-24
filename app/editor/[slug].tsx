@@ -350,7 +350,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
             <AppText variant="caption" color={saveState === "error" ? colors.danger : colors.textMuted} testID="save-state" numberOfLines={1}>
               {saveLabel}
             </AppText>
-            {saveState === "error" ? <Button title="Retry" size="sm" variant="ghost" onPress={() => void save(doc.local)} testID="save-retry" /> : null}
+            {saveState === "error" ? <Button title="Retry" variant="quiet" onPress={() => void save(doc.local)} testID="save-retry" /> : null}
           </View>
           <View style={styles.toolbarActions}>
             <Segmented
@@ -367,7 +367,6 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
                 title={isPhone ? "View" : "View live"}
                 icon="open-in-new"
                 variant="secondary"
-                size="sm"
                 onPress={() => router.push({ pathname: "/editors-choice/[slug]", params: { slug } })}
                 testID="view-live"
               />
@@ -375,7 +374,6 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
               <Button
                 title={status === "changed" ? (isPhone ? "Publish" : "Publish changes") : "Publish"}
                 icon="publish"
-                size="sm"
                 loading={working === "publish"}
                 disabled={Boolean(working) || status === null}
                 onPress={publish}
@@ -479,7 +477,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
                     {`${filmCount} of ${L.films} films${chapters ? ` · ${sections.length} ${sections.length === 1 ? "chapter" : "chapters"}` : ""}`}
                   </AppText>
                 </View>
-                <Button title="Add chapter" icon="playlist-add" variant="secondary" size="sm" onPress={addChapter} testID="add-chapter" />
+                <Button title="Add chapter" icon="playlist-add" variant="secondary" onPress={addChapter} testID="add-chapter" />
               </View>
               {!chapters ? (
                 <AppText variant="muted">This list is shown as one run of films. Give the chapter a title, or add another chapter, to split it into parts.</AppText>
@@ -515,9 +513,9 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
               </AppText>
               <View style={styles.dangerRow}>
                 {published ? (
-                  <Button title="Unpublish" icon="visibility-off" variant="outline" loading={working === "unpublish"} disabled={Boolean(working)} onPress={unpublish} testID="unpublish-list" />
+                  <Button title="Unpublish" icon="visibility-off" variant="secondary" loading={working === "unpublish"} disabled={Boolean(working)} onPress={unpublish} testID="unpublish-list" />
                 ) : null}
-                <Button title="Delete list" icon="delete-outline" variant="danger" loading={working === "delete"} disabled={Boolean(working)} onPress={remove} testID="delete-list" />
+                <Button title="Delete list" icon="delete-outline" variant="secondary" tone="danger" loading={working === "delete"} disabled={Boolean(working)} onPress={remove} testID="delete-list" />
               </View>
             </Card>
           </Container>
@@ -635,8 +633,7 @@ function ChapterCard({ section, index, count, numbers, firstFilmId, lastFilmId, 
       <Button
         title="Add films"
         icon="add"
-        variant="ghost"
-        size="sm"
+        variant="quiet"
         disabled={full}
         onPress={onAddFilms}
         style={{ alignSelf: "flex-start" }}

@@ -1,4 +1,4 @@
-import { expect, makeEditor, newPage, newUserPage, patchPage, test, toast, trackErrors, visible, wheel } from "./helpers";
+import { expect, expectFits, makeEditor, newPage, newUserPage, patchPage, test, toast, trackErrors, visible, wheel } from "./helpers";
 
 const WW2 = "world-war-ii-in-cinema";
 const COLD_WAR = "cold-war-cinema";
@@ -27,6 +27,32 @@ test.describe("editor's choice", () => {
       await expect(page.getByTestId(`starter-${WW2}`)).toBeVisible();
       await expect(page.getByTestId("starter-coming-of-age-canon")).toBeVisible();
       await expect(page.getByTestId("starter-so-bad-its-good")).toBeVisible();
+
+      // New list is the one Main; each built-in list's Create draft is Secondary and View the shelf is Quiet.
+      const look = (id: string) =>
+        page.getByTestId(id).evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { fill: style.backgroundColor, edge: style.borderTopWidth, height: el.getBoundingClientRect().height };
+        });
+      const main = await look("new-list");
+      expect(main.fill).not.toBe("rgba(0, 0, 0, 0)");
+      const fills = await page.getByTestId("editor-desk").getByRole("button").evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+      expect(fills.filter((fill) => fill === main.fill)).toHaveLength(1);
+      for (const slug of [WW2, "coming-of-age-canon", "so-bad-its-good"]) {
+        const secondary = await look(`use-starter-${slug}`);
+        expect(secondary.fill).toBe("rgba(0, 0, 0, 0)");
+        expect(secondary.edge).toBe("1px");
+        expect(secondary.height).toBeGreaterThanOrEqual(44);
+      }
+      const quiet = await page.getByRole("button", { name: "View the shelf" }).evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { fill: style.backgroundColor, edge: style.borderTopWidth };
+      });
+      expect(quiet).toEqual({ fill: "rgba(0, 0, 0, 0)", edge: "0px" });
+      await expect(page.getByRole("heading", { name: "Editor’s Choice", level: 1 })).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 700 });
+      await expectFits(page);
+      await page.setViewportSize({ width: 1280, height: 720 });
     });
 
     await test.step("start from the World War II starter, edit it and publish it", async () => {

@@ -9,7 +9,7 @@ import { userHref } from "@/src/components/diary/EntryViews";
 import { EditorGate } from "@/src/components/editorial/EditorGate";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
-import { Card, ScrollScreen } from "@/src/components/ui/Layout";
+import { Card, PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { TextLink } from "@/src/components/ui/LinkPressable";
 import { EmptyState, ErrorState, LoadingState } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
@@ -41,9 +41,7 @@ function Reports() {
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <View style={{ gap: spacing.md, paddingVertical: spacing.md }}>
-      <AppText variant="display" accessibilityRole="header" style={{ fontSize: 32, lineHeight: 38 }}>
-        Reports
-      </AppText>
+      <PageTitle>Reports</PageTitle>
       {loading ? (
         <LoadingState label="Loading the reports…" />
       ) : error ? (
@@ -127,8 +125,8 @@ function ReportCard({
           <Button
             title="Delete comment"
             icon="delete-forever"
-            variant="outline"
-            size="sm"
+            variant="quiet"
+            tone="danger"
             loading={acting}
             disabled={Boolean(busy)}
             onPress={() => act((editor) => deleteReportedComment(getFirebase().db, report, editor), "Comment deleted")}
@@ -139,7 +137,6 @@ function ReportCard({
           title="Mark handled"
           icon="check"
           variant="secondary"
-          size="sm"
           disabled={Boolean(busy)}
           onPress={() => act((editor) => markReportHandled(getFirebase().db, report.id, editor), "Marked handled")}
           testID="report-handled"

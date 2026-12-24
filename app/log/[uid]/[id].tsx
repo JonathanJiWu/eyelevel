@@ -1,7 +1,7 @@
 import MaterialIcons from "@/src/components/ui/icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { RequireAccount } from "@/src/components/AppChrome";
 import { EntryMarks, ReviewText, userHref, movieHref } from "@/src/components/diary/EntryViews";
 import { LikeHeart, StarText } from "@/src/components/diary/Stars";
@@ -192,7 +192,7 @@ function EntryContent() {
             </>
           )}
         </AppText>
-        {mine ? <Button title="Edit" icon="edit" size="sm" variant="secondary" onPress={() => diary.editLog(entry, { onDeleted: () => router.back() })} testID="edit-entry" /> : null}
+        {mine ? <Button title="Edit" icon="edit" variant="secondary" onPress={() => diary.editLog(entry, { onDeleted: () => router.back() })} testID="edit-entry" /> : null}
       </View>
 
       <View style={[styles.head, isPhone && { flexDirection: "column" }]}>
@@ -223,15 +223,18 @@ function EntryContent() {
         </View>
       ) : null}
       {canReportReview ? (
-        <Button
-          title="Report review"
-          icon="outlined-flag"
-          size="sm"
-          variant="ghost"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Report review"
           onPress={() => setReporting(reviewTarget(entry, ownerName))}
-          style={{ alignSelf: "flex-start" }}
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.report, { opacity: pressed ? 0.7 : hovered ? 0.85 : 1 }]}
           testID="report-review"
-        />
+        >
+          <MaterialIcons name="outlined-flag" size={18} color={colors.textMuted} />
+          <AppText variant="label" color={colors.textMuted}>
+            Report review
+          </AppText>
+        </Pressable>
       ) : null}
       {entry.tags.length ? (
         <ChipRow>
@@ -294,7 +297,7 @@ function EntryContent() {
               accessibilityLabel="Comment"
               testID="comment-input"
             />
-            <Button title="Post" icon="send" size="sm" onPress={post} loading={posting} disabled={!draft.trim()} style={{ alignSelf: "flex-end" }} testID="comment-post" />
+            <Button title="Post" icon="send" onPress={post} loading={posting} disabled={!draft.trim()} style={{ alignSelf: "flex-end" }} testID="comment-post" />
           </View>
         ) : null}
       </View>
@@ -308,5 +311,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", gap: spacing.lg, alignItems: "flex-start" },
   meta: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
   likes: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  // Report review: a muted Quiet button (no fill, no edge), 44 high.
+  report: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44, alignSelf: "flex-start" },
   comment: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
 });

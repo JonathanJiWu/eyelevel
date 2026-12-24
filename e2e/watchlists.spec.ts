@@ -332,3 +332,34 @@ test("a list's page fits at 320 px, and a title like Interstellar isn't broken m
   await page.getByTestId(`row-menu-${INTERSTELLAR}`).click();
   await expectFits(page);
 });
+
+test("toasts sit 16 px above the bottom on pages without a tab bar, and above the tab bar on the tabs", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("toast"));
+  await page.setViewportSize({ width: 412, height: 915 });
+
+  // The film's page has no tab bar: the toast is 16 px from the bottom and doesn't cover Save.
+  await page.goto(`/movie/${INTERSTELLAR}`);
+  const save = page.getByTestId("save-movie");
+  await save.click();
+  const sheet = toast(page);
+  await expect(sheet).toContainText("Interstellar");
+  const viewport = page.viewportSize()!;
+  const bottom = (await sheet.boundingBox())!.y + (await sheet.boundingBox())!.height;
+  expect(Math.abs(viewport.height - bottom - 16)).toBeLessThanOrEqual(2);
+  const saveBox = (await save.boundingBox())!;
+  const toastBox = (await sheet.boundingBox())!;
+  const overlaps = saveBox.y < toastBox.y + toastBox.height && saveBox.y + saveBox.height > toastBox.y && saveBox.x < toastBox.x + toastBox.width && saveBox.x + saveBox.width > toastBox.x;
+  expect(overlaps).toBe(false);
+
+  // On a tab (Discover's grid) it clears the tab bar: 72 up.
+  await page.goto("/?view=grid");
+  const add = page.getByTestId("movie-grid").getByTestId(/^quick-add-/).first();
+  await add.click();
+  const onTab = toast(page).last();
+  await expect(onTab).toContainText("Added");
+  const box = (await onTab.boundingBox())!;
+  expect(Math.abs(viewport.height - (box.y + box.height) - 72)).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});

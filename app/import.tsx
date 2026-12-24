@@ -12,7 +12,7 @@ import { RequireAccount } from "@/src/components/AppChrome";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Segmented } from "@/src/components/ui/Chip";
-import { Card, ScrollScreen, ToggleRow } from "@/src/components/ui/Layout";
+import { Card, PageTitle, ScrollScreen, SectionHeader, ToggleRow } from "@/src/components/ui/Layout";
 import { EmptyState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { diaryError } from "@/src/context/DiaryContext";
@@ -206,7 +206,7 @@ function ImportWizard() {
   return (
     <View style={{ gap: spacing.lg }} testID="import-wizard">
       <View>
-        <AppText variant="title">Import your film history</AppText>
+        <PageTitle>Import your film history</PageTitle>
         <AppText variant="muted">Bring your diary, ratings, likes, watchlist and lists over from Letterboxd or IMDb.</AppText>
       </View>
       {library.feedStatus === "blocked" ? (
@@ -228,7 +228,7 @@ function ImportWizard() {
           <AppText variant="muted" style={{ marginTop: spacing.sm }}>
             Keep this page open. Large exports take a minute or two.
           </AppText>
-          <Button title="Cancel" variant="ghost" onPress={restart} style={{ alignSelf: "flex-start", marginTop: spacing.sm }} testID="import-cancel" />
+          <Button title="Cancel" variant="quiet" onPress={restart} style={{ alignSelf: "flex-start", marginTop: spacing.sm }} testID="import-cancel" />
         </Card>
       ) : step.name === "preview" ? (
         <Preview
@@ -346,7 +346,9 @@ function Choose({ source, onSource, reading, onFiles }: { source: ImportSource; 
           />
         </View>
       </div>
-      <AppText variant="caption">Your files are read in this browser. Only film titles, years and IMDb ids are sent, to look the films up.</AppText>
+      <AppText variant="muted" testID="import-privacy-note">
+        Your files are read in this browser. Only film titles, years and IMDb ids are sent, to look the films up.
+      </AppText>
     </View>
   );
 }
@@ -410,10 +412,7 @@ function Preview({
 
   return (
     <View style={{ gap: spacing.lg }} testID="import-preview">
-      <View>
-        <AppText variant="eyebrow">From {name}</AppText>
-        <AppText variant="heading">Choose what comes along</AppText>
-      </View>
+      <SectionHeader title="Choose what comes along" subtitle={`From ${name}`} />
       <Card>
         {parsed.logs.length ? (
           <ToggleRow
@@ -489,7 +488,7 @@ function Preview({
       {missing.length ? (
         <Notice tone="warning">
           <AppText>{count(missing.length, "film")} couldn’t be looked up just now. </AppText>
-          <Button title="Try them again" size="sm" variant="outline" onPress={() => onRetry(missing)} testID="import-retry" />
+          <Button title="Try them again" variant="secondary" onPress={() => onRetry(missing)} testID="import-retry" />
         </Notice>
       ) : null}
       <FilmsNotFound films={plan.notFound.filter((f) => f.key in matches)} />
@@ -505,7 +504,7 @@ function Preview({
 
       <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
         <Button title="Import" icon="file-download" onPress={onSave} disabled={blocked || nothing || before === null} testID="import-save" />
-        <Button title="Choose other files" variant="outline" onPress={onRestart} testID="import-restart" />
+        <Button title="Choose other files" variant="secondary" onPress={onRestart} testID="import-restart" />
       </View>
     </View>
   );
@@ -522,7 +521,7 @@ function FilmsNotFound({ films }: { films: FilmRef[] }) {
       </AppText>
       <AppText variant="muted">{shown.map((f) => (f.year ? `${f.title} (${f.year})` : f.title)).join(" · ")}</AppText>
       {films.length > shown.length ? (
-        <Button title={`Show all ${films.length.toLocaleString()}`} size="sm" variant="ghost" onPress={() => setAll(true)} style={{ alignSelf: "flex-start" }} />
+        <Button title={`Show all ${films.length.toLocaleString()}`} variant="quiet" onPress={() => setAll(true)} style={{ alignSelf: "flex-start" }} />
       ) : null}
     </View>
   );
@@ -553,8 +552,8 @@ function Done({ plan, onDiary, onLists, onRestart }: { plan: ImportPlan; onDiary
         ) : null}
         <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
           {plan.logs.length || plan.alreadyLogged ? <Button title="Open your diary" icon="menu-book" onPress={onDiary} testID="import-open-diary" /> : null}
-          <Button title="Your lists" variant="outline" onPress={onLists} testID="import-open-lists" />
-          <Button title="Import more" variant="ghost" onPress={onRestart} testID="import-again" />
+          <Button title="Your lists" variant="secondary" onPress={onLists} testID="import-open-lists" />
+          <Button title="Import more" variant="quiet" onPress={onRestart} testID="import-again" />
         </View>
       </View>
     </Card>

@@ -93,14 +93,16 @@ test("the privacy page has a Sending a list section: the link, what each side se
   await expect(page.getByRole("heading", { name: "Sending a list", exact: true })).toBeVisible();
   const send = page.getByTestId("privacy-send");
   await expect(send).toContainText("link");
-  await expect(send).toContainText("90 days");
-  await expect(send).toContainText("30 days");
+  await expect(send).toContainText("about 90 days");
+  await expect(send).toContainText("about 30 days");
   await expect(send).toContainText("generic eyelevel card");
   await expect(send).toContainText("so they can’t rejoin it");
   // The sender reads the films skipped too, and a removal note can outlast the link by 30 + 90 days.
   await expect(send).toContainText("which films they kept and skipped");
   await expect(send).toContainText("up to about four months after it closes");
   await expect(page.getByTestId("privacy-delete")).toContainText("lists you sent");
+  // Delete account is reached from the profile page, opened from the picture at the top right.
+  await expect(page.getByTestId("privacy-delete")).toContainText("your profile (the picture at the top right)");
   await expect(page.getByText("Updated December 23, 2026")).toBeVisible();
   expect(errors).toEqual([]);
 });

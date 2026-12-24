@@ -3,7 +3,7 @@ import React from "react";
 import { View } from "react-native";
 import { NOT_ALLOWED } from "@/src/components/safety/RulesAgreement";
 import { AppText } from "@/src/components/ui/AppText";
-import { ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { EmailLink } from "@/src/components/ui/LinkPressable";
 import { useTheme } from "@/src/context/ThemeContext";
 import { SUPPORT_EMAIL } from "@/src/lib/links";
@@ -24,12 +24,8 @@ export default function RulesScreen() {
   return (
     <ScrollScreen narrow testID="rules-screen">
       <View style={{ gap: spacing.xs, marginBottom: spacing.lg }}>
-        <AppText variant="eyebrow" color={colors.primary}>
-          Updated {UPDATED}
-        </AppText>
-        <AppText variant="display" accessibilityRole="header">
-          Community rules
-        </AppText>
+        <PageTitle>Community rules</PageTitle>
+        <AppText variant="caption">Updated {UPDATED}</AppText>
         <AppText style={{ color: colors.text }}>
           eyelevel is a place to share films with friends: your friends see your reviews and comments, and every member can see your profile. These
           rules keep it a good place to be. You agree to them when you create an account or, if your account is older than them, the first time you
@@ -88,9 +84,7 @@ export default function RulesScreen() {
 function Section({ title, children, testID }: { title: string; children: React.ReactNode; testID?: string }) {
   return (
     <View style={{ gap: spacing.sm, marginBottom: spacing.xl }} testID={testID}>
-      <AppText variant="title" accessibilityRole="header">
-        {title}
-      </AppText>
+      <SectionHeader title={title} />
       {children}
     </View>
   );

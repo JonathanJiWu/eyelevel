@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { closeUserMenu, expect, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, openProfileSection, openUserMenu, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import { closeUserMenu, expect, expectFits, FIRESTORE_EMULATOR, lookupAccount, makeEditor, newUserPage, openProfileSection, openUserMenu, PROJECT, rulesAccepted, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 
@@ -313,6 +313,23 @@ test("safety: editors see open reports, delete a reported comment or mark a repo
     await expect(report).toContainText(`@${bob.user.username} reported @${carol.user.username}`);
     await expect(report.getByRole("link", { name: `@${bob.user.username}` })).toBeVisible();
     await expect(report.getByTestId("report-handled")).toBeVisible();
+    // Delete comment is Quiet danger (red words, no fill, no edge); Mark handled is Secondary (an edge).
+    const buttonLook = (id: string) =>
+      report.getByTestId(id).evaluate((el) => {
+        const style = getComputedStyle(el);
+        const text = Array.from(el.querySelectorAll("*")).find((node) => node.children.length === 0 && node.textContent?.trim());
+        return { fill: style.backgroundColor, edge: style.borderTopWidth, ink: text ? getComputedStyle(text).color : "", height: el.getBoundingClientRect().height };
+      });
+    const quiet = await buttonLook("report-delete-comment");
+    expect(quiet).toMatchObject({ fill: "rgba(0, 0, 0, 0)", edge: "0px" });
+    expect(["rgb(213, 96, 74)", "rgb(179, 38, 30)"]).toContain(quiet.ink);
+    expect(quiet.height).toBeGreaterThanOrEqual(44);
+    const secondary = await buttonLook("report-handled");
+    expect(secondary).toMatchObject({ fill: "rgba(0, 0, 0, 0)", edge: "1px" });
+    expect(secondary.height).toBeGreaterThanOrEqual(44);
+    await eve.page.setViewportSize({ width: 320, height: 700 });
+    await expectFits(eve.page);
+    await eve.page.setViewportSize({ width: 1280, height: 720 });
     await report.getByTestId("report-delete-comment").click();
     await expect(report).toHaveCount(0);
     await expect(alice.page.getByTestId(`comment-${rude.id}`)).toHaveCount(0);

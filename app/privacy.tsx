@@ -2,7 +2,7 @@ import { Link } from "expo-router";
 import React from "react";
 import { View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
-import { ScrollScreen } from "@/src/components/ui/Layout";
+import { PageTitle, ScrollScreen, SectionHeader } from "@/src/components/ui/Layout";
 import { EmailLink } from "@/src/components/ui/LinkPressable";
 import { useTheme } from "@/src/context/ThemeContext";
 import { SUPPORT_EMAIL } from "@/src/lib/links";
@@ -22,12 +22,8 @@ export default function PrivacyScreen() {
   return (
     <ScrollScreen narrow testID="privacy-screen">
       <View style={{ gap: spacing.xs, marginBottom: spacing.lg }}>
-        <AppText variant="eyebrow" color={colors.primary}>
-          Updated {UPDATED}
-        </AppText>
-        <AppText variant="display" accessibilityRole="header">
-          Privacy
-        </AppText>
+        <PageTitle>Privacy</PageTitle>
+        <AppText variant="caption">Updated {UPDATED}</AppText>
         <AppText style={{ color: colors.text }}>
           eyelevel is a place to keep watchlists and share them with friends. This page explains what it stores about you, who can see it, and how
           to delete it.
@@ -123,21 +119,21 @@ export default function PrivacyScreen() {
       <Section title="Sending a list" testID="privacy-send">
         <Item>
           When you send a list or collection, eyelevel makes a link. Anyone with the link can see the list’s name, your name, your note and the
-          films, until you stop sharing or 30 days pass. It’s a copy made when you sent it: later changes to your list aren’t in it, and your list
-          itself isn’t shared. People who already started keep access until they finish, up to 30 days, unless you remove them.
+          films, until you stop sharing or about 30 days pass. It’s a copy made when you sent it: later changes to your list aren’t in it, and your list
+          itself isn’t shared. People who already started keep access until they finish, up to about 30 days, unless you remove them.
         </Item>
         <Item>
           When someone goes through it, you see their name and which films they kept and skipped, and they see yours. Each of you keeps your own
           collection in your own lists. It starts private, and you decide who sees it.
         </Item>
         <Item>
-          A finished pick is kept for 90 days, so your copy of the collection can reach you. Then it’s deleted. Unfinished picks are deleted 30 days
+          A finished pick is kept for about 90 days, so your copy of the collection can reach you. Then it’s deleted. Unfinished picks are deleted about 30 days
           after they started, and a send once it’s closed and has no picks left, usually within a day.
         </Item>
         <Item>
           When you remove someone from a link you sent, eyelevel keeps a note of their account, without their name, so they can’t rejoin it. It’s
           deleted with the send, which the nightly clean-up does once the link has closed and every pick in it has expired: up to about four months
-          after it closes, if someone started just before it closed (they have 30 days to finish, and a finished pick is kept 90 days). When you
+          after it closes, if someone started just before it closed (they have about 30 days to finish, and a finished pick is kept about 90 days). When you
           delete a collection made from a sent list, eyelevel keeps a note that you did, so it isn’t made again. It’s deleted with your account.
         </Item>
         <Item>
@@ -285,9 +281,7 @@ export default function PrivacyScreen() {
 function Section({ title, children, testID }: { title: string; children: React.ReactNode; testID?: string }) {
   return (
     <View style={{ gap: spacing.sm, marginBottom: spacing.xl }} testID={testID}>
-      <AppText variant="title" accessibilityRole="header">
-        {title}
-      </AppText>
+      <SectionHeader title={title} />
       {children}
     </View>
   );

@@ -94,9 +94,13 @@ const CONSOLE_NOISE = /Failed to load resource|net::ERR_ABORTED|ERR_INTERNET_DIS
 // WebKit's wording for Firestore's long-polling channel requests (another origin) being cut off between pages.
 const FIRESTORE_CHANNEL_ABORT = /\/google\.firestore\.v1\.Firestore\/(Listen|Write)\/channel.*due to access control checks/;
 
-/** Whether a console or page error is expected noise (not a real problem). */
-export function isKnownNoise(text: string) {
-  return CONSOLE_NOISE.test(text) || FIRESTORE_CHANNEL_ABORT.test(text);
+/**
+ * Whether an error is expected noise (not a real problem). Console errors may be
+ * either list; an uncaught page error only the Firestore channel abort, so a real
+ * exception that happens to mention a failed load still counts.
+ */
+export function isKnownNoise(text: string, source: "console" | "page" = "console") {
+  return FIRESTORE_CHANNEL_ABORT.test(text) || (source === "console" && CONSOLE_NOISE.test(text));
 }
 
 /**
@@ -114,7 +118,7 @@ function printErrors(page: Page) {
   }
   const print = (kind: string, text: string) => console.error(`[${kind}] ${title} · ${page.url()}\n  ${text}`);
   page.on("pageerror", (e) => {
-    if (!isKnownNoise(e.message)) print("page error", e.stack ?? e.message);
+    if (!isKnownNoise(e.message, "page")) print("page error", e.stack ?? e.message);
   });
   page.on("console", (msg) => {
     if (msg.type() === "error" && !isKnownNoise(msg.text())) print("console error", msg.text());
@@ -126,7 +130,7 @@ function printErrors(page: Page) {
 export function trackErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (e) => {
-    if (!isKnownNoise(e.message)) errors.push(`pageerror: ${e.message}`);
+    if (!isKnownNoise(e.message, "page")) errors.push(`pageerror: ${e.message}`);
   });
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;

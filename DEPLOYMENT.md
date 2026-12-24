@@ -89,7 +89,7 @@ Then wait until the Firebase console (*Firestore Database* → *Indexes*, both t
 
 The app checks whether the published rules include the diary. If they don't yet, it keeps everything else working and says the diary, friends' activity and importing aren't available yet.
 
-Finding friends you know (Friends → *Find friends you know*) needs the rules too: the `findBy` lookup entries and the *Let friends find me* setting. Until they're published, the Friends tab doesn't ask whether people want to be found and says looking up friends isn't available yet (invite links still work); the profile switch says the same. Signing up works either way; a choice made on the sign-up page just isn't saved, so people are asked on the Friends tab later.
+Finding friends you know (Friends → *Find friends you know*) needs the rules too: the `findBy` lookup entries and the *Let friends find me* setting. Until they're published, the Friends tab doesn't ask whether people want to be found and says looking up friends isn't available yet (invite links still work); the profile switch says the same. Signing up works either way: it doesn't ask, and the Friends tab asks the first time it's opened.
 
 > Existing data is safe: the rules only *restrict* access. Legacy v1 documents (`users/{uid}` with `watchlist`, `name`, `friends`) are kept as-is and migrated on the user's next sign-in (see [Data migration](#data-migration)).
 
@@ -264,11 +264,11 @@ Then check by hand what needs a person (and email):
 1. Open the site: the Discover grid loads, search and filters work, a movie page shows details.
 2. Create an account → you land on Discover signed in; reload — still signed in.
 3. Save a movie, create a list, rate a movie; sign out and back in — everything is still there.
-4. In your profile, pick your country and a few streaming services. A movie page lists them under *Where to watch*, and *On my services* on Discover shows only films on them. A "Missing or insufficient permissions" error when saving services means the Firestore rules are older than the app: publish them (section 1.2).
+4. In Discover's *Filters* (under *Streaming*), or in your profile (the picture at the top right) → *Streaming services*, pick your country and a few streaming services. A movie page lists them under *Where to watch*, and *On my services* on Discover shows only films on them. A "Missing or insufficient permissions" error when saving services means the Firestore rules are older than the app: publish them (section 1.2).
 5. Editor's Choice: as an editor (section 1.4), publish a list from `/editor`. Signed out in a private window, it appears at the top of Discover and in the Editor's Choice tab, and its page opens.
 6. Request a password reset — the email arrives.
 7. With a second account: send a friend request, accept it, and open Watch together with them.
-8. Finding friends: on one account (with a verified email address, e.g. a Google account), turn on *Let friends find me* (Profile → Privacy). From the other, Friends → *Find friends you know* → *By email address* with that address finds them. *Invite friends* gives a link that, in a private window, opens a welcome page and leads to the inviter's profile after signing up.
+8. Finding friends: on one account (with a verified email address, e.g. a Google account), turn on *Let friends find me* (your profile → Privacy, or when the Friends tab asks the first time). From the other, Friends → *Find friends you know* → *By email address* with that address finds them. *Invite friends* gives a link that, in a private window, opens a welcome page and leads to the inviter's profile after signing up.
 9. Open the browser console on a few pages: there must be no "Refused to load / connect" messages from the Content-Security-Policy. To try a policy change safely, deploy with `CSP_REPORT_ONLY=true` first.
 
 ## 5. Redeploy / roll back

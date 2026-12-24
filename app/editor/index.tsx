@@ -11,7 +11,7 @@ import { NewListSheet, type NewListInput } from "@/src/components/editorial/Edit
 import { ListCover, listMeta, StatusPill } from "@/src/components/editorial/parts";
 import { AppText } from "@/src/components/ui/AppText";
 import { Button, IconButton } from "@/src/components/ui/Button";
-import { Card, ScrollScreen } from "@/src/components/ui/Layout";
+import { Card, PageTitle, ScrollScreen } from "@/src/components/ui/Layout";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/src/components/ui/States";
 import { useAuth } from "@/src/context/AuthContext";
 import { useFeedback } from "@/src/context/FeedbackContext";
@@ -104,9 +104,7 @@ function Desk() {
           <AppText variant="eyebrow" color={colors.primary}>
             Editor’s desk
           </AppText>
-          <AppText variant="display" accessibilityRole="header" style={{ fontSize: 40, lineHeight: 44 }}>
-            Editor’s Choice
-          </AppText>
+          <PageTitle>Editor’s Choice</PageTitle>
           <AppText style={{ maxWidth: 680, color: colors.text }}>
             Drafts are only visible to editors. Publishing puts a list on the Editor’s Choice shelf for everyone, ahead of the built-in lists. The Discover programme chooses
             which lists Discover features, the lenses and the heading.
@@ -114,7 +112,7 @@ function Desk() {
         </View>
         <View style={styles.headerButtons}>
           <Button title="New list" icon="add" onPress={() => setCreating(true)} testID="new-list" />
-          <Button title="View the shelf" icon="open-in-new" variant="secondary" onPress={() => router.push("/editors-choice")} />
+          <Button title="View the shelf" icon="open-in-new" variant="quiet" onPress={() => router.push("/editors-choice")} />
         </View>
       </View>
 
@@ -180,6 +178,7 @@ function Desk() {
                 <Button
                   title="Create draft"
                   icon="library-add"
+                  variant="secondary"
                   loading={busy === starter.slug}
                   onPress={() => fromStarter(starter)}
                   testID={`use-starter-${starter.slug}`}
@@ -231,11 +230,12 @@ function ProgrammeCard() {
           ) : null}
         </View>
         {!draft.ready || draft.error ? null : programme ? (
-          <Button title="Edit programme" icon="edit" onPress={() => router.push("/editor/programme")} testID="programme-edit" />
+          <Button title="Edit programme" icon="edit" variant="secondary" onPress={() => router.push("/editor/programme")} testID="programme-edit" />
         ) : (
           <Button
             title="Start the programme"
             icon="dashboard-customize"
+            variant="secondary"
             loading={starter.busy}
             disabled={!starter.ready}
             onPress={() => void starter.start({ open: true })}
@@ -282,12 +282,11 @@ function DraftRow({
           {[countFilms(list) ? listMeta(list) : "No films yet", edited ? `Edited ${edited}` : null].filter(Boolean).join(" · ")}
         </AppText>
         <View style={styles.rowButtons}>
-          <Button title="Edit" icon="edit" size="sm" onPress={() => router.push({ pathname: "/editor/[slug]", params: { slug: list.slug } })} testID={`edit-${list.slug}`} />
+          <Button title="Edit" icon="edit" variant="secondary" onPress={() => router.push({ pathname: "/editor/[slug]", params: { slug: list.slug } })} testID={`edit-${list.slug}`} />
           {status !== "draft" ? (
             <Button
               title="View"
               icon="open-in-new"
-              size="sm"
               variant="secondary"
               onPress={() => router.push({ pathname: "/editors-choice/[slug]", params: { slug: list.slug } })}
               testID={`view-${list.slug}`}

@@ -341,7 +341,7 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
             <AppText variant="caption" color={saveState === "error" ? colors.danger : colors.textMuted} testID="save-state" numberOfLines={1}>
               {saveLabel}
             </AppText>
-            {saveState === "error" ? <Button title="Retry" size="sm" variant="ghost" onPress={() => void save(doc.local)} testID="save-retry" /> : null}
+            {saveState === "error" ? <Button title="Retry" variant="quiet" onPress={() => void save(doc.local)} testID="save-retry" /> : null}
           </View>
           <View style={styles.toolbarActions}>
             <Segmented
@@ -358,7 +358,6 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
                 title={isPhone ? "View" : "View Discover"}
                 icon="open-in-new"
                 variant="secondary"
-                size="sm"
                 onPress={() => router.push("/")}
                 testID="view-discover"
               />
@@ -366,7 +365,6 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
               <Button
                 title={status === "changed" ? (isPhone ? "Publish" : "Publish changes") : "Publish"}
                 icon="publish"
-                size="sm"
                 loading={working === "publish"}
                 disabled={Boolean(working) || status === null}
                 onPress={publish}
@@ -434,7 +432,7 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
               <SectionHead
                 title="Editor’s Choice"
                 caption={`The row of lists at the top. The lists you feature come first, in this order, and the rest of the row is filled from the top of the shelf. Wide screens show ${P.picks} lists, narrower ones 2.`}
-                action={<Button title="Feature lists" icon="playlist-add" variant="secondary" size="sm" onPress={() => setSheet("feature")} testID="feature-lists" />}
+                action={<Button title="Feature lists" icon="playlist-add" variant="secondary" onPress={() => setSheet("feature")} testID="feature-lists" />}
               />
               {featured.map((list) => {
                 const position = clean.picks.indexOf(list.slug);
@@ -467,7 +465,7 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
                 title="Lenses"
                 caption={`${lenses.length} of ${P.lenses} lenses, numbered in the order they appear on Discover. A lens is a set of filters with a name.`}
                 action={
-                  <Button title="Add a lens" icon="add" variant="secondary" size="sm" disabled={lensesFull} onPress={() => setSheet("new-lens")} testID="add-lens" />
+                  <Button title="Add a lens" icon="add" variant="secondary" disabled={lensesFull} onPress={() => setSheet("new-lens")} testID="add-lens" />
                 }
               />
               {lenses.length === 0 ? <Notice icon="info">No lenses: Discover won’t show the lens row.</Notice> : null}
@@ -500,7 +498,6 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
                       <Button
                         title="Add back"
                         icon="add"
-                        size="sm"
                         variant="secondary"
                         disabled={lensesFull}
                         onPress={() => edit((c) => addLens(c, lens))}
@@ -575,13 +572,13 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
               {problem ? <Notice tone="warning">{`Before publishing: ${problem}`}</Notice> : null}
               <View style={styles.dangerRow}>
                 {status === "changed" ? (
-                  <Button title="Discard changes" icon="undo" variant="outline" disabled={Boolean(working)} onPress={discard} testID="discard-programme" />
+                  <Button title="Discard changes" icon="undo" variant="secondary" disabled={Boolean(working)} onPress={discard} testID="discard-programme" />
                 ) : null}
                 {published ? (
                   <Button
                     title="Unpublish"
                     icon="visibility-off"
-                    variant="outline"
+                    variant="secondary"
                     loading={working === "unpublish"}
                     disabled={Boolean(working)}
                     onPress={unpublish}
@@ -591,7 +588,8 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
                 <Button
                   title="Delete programme"
                   icon="delete-outline"
-                  variant="danger"
+                  variant="secondary"
+                  tone="danger"
                   loading={working === "delete"}
                   disabled={Boolean(working)}
                   onPress={remove}
@@ -745,8 +743,7 @@ function LensCard({
           <Button
             title={open ? "Done" : "Edit"}
             icon={open ? "check" : "edit"}
-            size="sm"
-            variant={open ? "primary" : "secondary"}
+            variant={open ? "main" : "secondary"}
             onPress={onToggle}
             accessibilityLabel={open ? `Done editing ${title}` : `Edit ${title}`}
             testID={`lens-edit-${lens.id}`}
@@ -772,7 +769,7 @@ function LensCard({
               <AppText variant="label" style={{ flex: 1 }}>
                 Filters
               </AppText>
-              <Button title="Choose filters" icon="tune" size="sm" variant="secondary" onPress={onChooseFilters} testID={`lens-filters-${lens.id}`} />
+              <Button title="Choose filters" icon="tune" variant="secondary" onPress={onChooseFilters} testID={`lens-filters-${lens.id}`} />
             </View>
             {hasActiveCriteria(filters) ? (
               <ActiveFilters filters={filters} onChange={(next) => onChange({ params: filtersToParams(next) })} servicesToggle={false} />

@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { addToLists, createList, expect, newUserPage, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import { addToLists, createList, expect, expectFits, newUserPage, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -28,6 +28,22 @@ async function openLog(page: Page, movieId: number) {
   const sheet = page.getByTestId("log-sheet");
   await expect(sheet).toBeVisible();
   return sheet;
+}
+
+/** A muted Quiet button: words (and an icon) in the muted colour, no fill and no edge, and a 44 px box. */
+async function expectMutedQuiet(page: Page, button: Locator, muted: string) {
+  await page.mouse.move(0, 0);
+  const box = (await button.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  const look = await button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const inner = el.querySelector("*");
+    return { fill: style.backgroundColor, edge: style.borderTopWidth, ink: inner ? getComputedStyle(inner).color : "" };
+  });
+  expect(look.fill).toBe("rgba(0, 0, 0, 0)");
+  expect(look.edge).toBe("0px");
+  expect(look.ink).toBe(muted);
 }
 
 const csv = (...lines: string[]) => lines.join("\n") + "\n";
@@ -153,6 +169,52 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await context.close();
 });
 
+test("an empty diary shows only its empty state, with Import your history (open-import), and the title is a heading", async ({ browser }) => {
+  const { context, page } = await newUserPage(browser, "empty");
+  await page.goto("/profile");
+  await page.getByTestId("open-diary").click();
+  await expect(page.getByTestId("diary-empty")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your diary", level: 1 })).toBeVisible();
+  // No counts, ratings, tabs or second Import button while there is nothing.
+  for (const id of ["diary-count", "rating-spread", "diary-views"]) await expect(page.getByTestId(id), id).toHaveCount(0);
+  const open = page.getByTestId("open-import");
+  await expect(open).toHaveCount(1);
+  await expect(open).toHaveText("Import your history");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expectFits(page);
+  await open.click();
+  await expect(page.getByTestId("import-wizard")).toBeVisible();
+  // Import: the privacy note is muted sans (not the mono caption), and the page fits 320 px.
+  const note = page.getByTestId("import-privacy-note");
+  await expect(note).toContainText("Your files are read in this browser");
+  const [noteStyle, mutedStyle] = await Promise.all([
+    note.evaluate((el) => ({ font: getComputedStyle(el).fontFamily, color: getComputedStyle(el).color })),
+    page.getByText("Bring your diary, ratings").evaluate((el) => ({ font: getComputedStyle(el).fontFamily, color: getComputedStyle(el).color })),
+  ]);
+  expect(noteStyle).toEqual(mutedStyle);
+  expect(noteStyle.font).not.toMatch(/Courier/i);
+  await expect(page.getByRole("heading", { name: "Import your film history" })).toBeVisible();
+  await expectFits(page);
+  await context.close();
+});
+
+test("a diary with entries shows Import in its header, plus the counts and tabs", async ({ browser }) => {
+  const { context, page } = await newUserPage(browser, "filled");
+  const sheet = await openLog(page, MATRIX);
+  await sheet.getByTestId("log-save").click();
+  await expect(toast(page)).toContainText("Logged");
+  await page.goto("/profile");
+  await page.getByTestId("open-diary").click();
+  await expect(page.getByTestId("diary-count")).toBeVisible();
+  await expect(page.getByTestId("diary-views")).toBeVisible();
+  await expect(page.getByTestId("open-import")).toHaveCount(1);
+  await expect(page.getByTestId("open-import")).toContainText("Import");
+  await expect(page.getByTestId("open-import")).not.toContainText("Import your history");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expectFits(page);
+  await context.close();
+});
+
 test("friends: the feed shows friends' logs, with likes and comments going back to the owner", async ({ browser }) => {
   test.setTimeout(180_000);
   const alice = await newUserPage(browser, "alice");
@@ -183,6 +245,10 @@ test("friends: the feed shows friends' logs, with likes and comments going back 
   // He likes it and replies.
   await item.getByRole("link", { name: "Read and reply" }).click();
   await expect(bob.page.getByTestId("diary-entry")).toContainText(`${alice.user.displayName}’s diary`);
+  // The log's title is a heading, and Report review is a muted Quiet button, 44 px high.
+  const mutedInk = await bob.page.getByTestId("entry-likes").evaluate((el) => getComputedStyle(el).color);
+  await expectMutedQuiet(bob.page, bob.page.getByTestId("report-review"), mutedInk);
+  await expect(bob.page.getByTestId("report-review")).toHaveAccessibleName("Report review");
   await bob.page.getByTestId("like-entry").click();
   await expect(bob.page.getByTestId("entry-likes")).toHaveText("Liked by you");
   await bob.page.getByTestId("comment-input").fill("The hallway fight!");
@@ -210,6 +276,11 @@ test("friends: the feed shows friends' logs, with likes and comments going back 
   await alice.page.getByTestId("comment-input").fill("Right?!");
   await alice.page.getByTestId("comment-post").click();
   await expect(alice.page.getByTestId("entry-comments")).toContainText("2 comments");
+  // The flag beside Bob's comment is muted Quiet too.
+  const aliceMuted = await alice.page.getByTestId("entry-likes").evaluate((el) => getComputedStyle(el).color);
+  await expectMutedQuiet(alice.page, alice.page.getByTestId(/^comment-report-/).first(), aliceMuted);
+  await alice.page.setViewportSize({ width: 320, height: 700 });
+  await expectFits(alice.page);
 
   // Bob can read Alice's diary, without the private log.
   await bob.page.goto("/friends?view=people");
@@ -265,7 +336,7 @@ test("import: a Letterboxd export fills the diary, ratings, likes and lists, onc
   // Import lives on the diary page, one step from the profile's Diary row.
   await page.goto("/profile");
   await page.getByTestId("open-diary").click();
-  await page.getByTestId("diary-import").click();
+  await page.getByTestId("open-import").click();
   await expect(page.getByTestId("import-wizard")).toBeVisible();
   await page.getByTestId("import-file").setInputFiles(file);
 

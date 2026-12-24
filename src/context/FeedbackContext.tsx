@@ -3,6 +3,7 @@
  * (React Native's Alert.alert is a no-op on web, so the app never uses it.)
  */
 import MaterialIcons from "@/src/components/ui/icons";
+import { usePathname } from "expo-router";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +11,7 @@ import { AppText } from "@/src/components/ui/AppText";
 import { Button } from "@/src/components/ui/Button";
 import { Sheet } from "@/src/components/ui/Sheet";
 import { useTheme } from "@/src/context/ThemeContext";
+import { isTabPath } from "@/src/lib/navigation";
 import { radius, spacing } from "@/src/theme/colors";
 import { shadow } from "@/src/theme/shadow";
 
@@ -39,6 +41,8 @@ const FeedbackContext = createContext<FeedbackValue | null>(null);
 export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  // Over the tab bar on a tab, 16 from the bottom where there is none (so a toast never covers the button it confirms).
+  const onTab = isTabPath(usePathname());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dialog, setDialog] = useState<(ConfirmOptions & { resolve: (value: boolean) => void }) | null>(null);
   const nextId = useRef(1);
@@ -82,7 +86,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   return (
     <FeedbackContext.Provider value={value}>
       {children}
-      <View style={[styles.toastArea, { pointerEvents: "box-none", bottom: insets.bottom + (Platform.OS === "web" ? 72 : 88) }]}>
+      <View style={[styles.toastArea, { pointerEvents: "box-none", bottom: insets.bottom + (onTab ? (Platform.OS === "web" ? 72 : 88) : spacing.lg) }]}>
         {toasts.map((t) => (
           <View
             key={t.id}
@@ -120,10 +124,11 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
         testID="confirm-dialog"
         footer={
           <>
-            <Button title={dialog?.cancelLabel ?? "Cancel"} variant="outline" onPress={() => closeDialog(false)} />
+            <Button title={dialog?.cancelLabel ?? "Cancel"} variant="secondary" onPress={() => closeDialog(false)} />
             <Button
               title={dialog?.confirmLabel ?? "Confirm"}
-              variant={dialog?.destructive ? "danger" : "primary"}
+              variant="main"
+              tone={dialog?.destructive ? "danger" : "default"}
               onPress={() => closeDialog(true)}
               testID="confirm-dialog-confirm"
             />
