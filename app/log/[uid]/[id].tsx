@@ -150,13 +150,18 @@ function EntryContent() {
     const text = draft;
     if (!me || !text.trim()) return;
     setPosting(true);
+    let cleared = false;
     try {
       // An account from before the community rules agrees to them first, once.
       if (!(await ensureAgreed())) return;
-      await addComment(getFirebase().db, uid, entry.id, me, text);
-      // The comment shows before the server confirms it: keep anything typed since.
+      // The comment shows as soon as it's written, before the server confirms it:
+      // the box empties now, so what's typed next is a new comment.
       setDraft((current) => (current === text ? "" : current));
+      cleared = true;
+      await addComment(getFirebase().db, uid, entry.id, me, text);
     } catch (e) {
+      // Not posted: put it back, unless something new has been typed.
+      if (cleared) setDraft((current) => (current.trim() ? current : text));
       toast(diaryError(e, library.feedStatus, "Couldn't post that comment."), { type: "error" });
     } finally {
       setPosting(false);

@@ -210,7 +210,7 @@ test("at 360 px the Edit log sheet's footer keeps Delete, Cancel and Save change
   await context.close();
 });
 
-test("a comment typed while the last one is still posting stays in the box", async ({ browser }) => {
+test("the comment box empties as a comment posts, keeps what's typed meanwhile, and gets a refused comment back", async ({ browser }) => {
   test.setTimeout(120_000);
   const { context, page } = await newUserPage(browser, "slowpost");
   const errors = trackErrors(page);
@@ -221,18 +221,29 @@ test("a comment typed while the last one is still posting stays in the box", asy
   await expect(page).toHaveURL(/\/log\/[^/]+\/[^/]+$/);
   const input = page.getByTestId("comment-input");
   const post = page.getByTestId("comment-post");
-  // A slow network: the comment shows at once, but the server takes over a second to confirm it.
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Network.enable");
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
+  // A slow network for writes: the comment shows at once, but reaches the server 1.5 s later.
+  const writes = "**/google.firestore.v1.Firestore/Write/channel**";
+  await page.route(writes, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
   await input.fill("First.");
   await post.click();
+  // Empty while it's still posting, so what's typed next is a new comment.
+  await expect(input).toHaveValue("");
   await expect(post).toHaveAttribute("aria-busy", "true");
   const next = "Second, typed while the first posts.";
   await input.fill(next);
+  await expect(post).toHaveAttribute("aria-busy", "true");
   await expect(post).toHaveAttribute("aria-busy", "false");
   await expect(input).toHaveValue(next);
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await page.unroute(writes);
+  // A comment the word filter refuses isn't posted: it comes back to the box to reword.
+  const refused = "What a retard.";
+  await input.fill(refused);
+  await post.click();
+  await expect(toast(page)).toContainText("Please reword this");
+  await expect(input).toHaveValue(refused);
   expect(errors).toEqual([]);
   await context.close();
 });
