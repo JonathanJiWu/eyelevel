@@ -1,4 +1,20 @@
-import { expect, expectFits, makeEditor, newPage, newUserPage, patchPage, test, toast, trackErrors, visible, wheel } from "./helpers";
+import {
+  buttonLook,
+  DANGER_FILLS,
+  expect,
+  expectFits,
+  expectQuietDanger,
+  findOverflow,
+  makeEditor,
+  newPage,
+  newUserPage,
+  patchPage,
+  test,
+  toast,
+  trackErrors,
+  visible,
+  wheel,
+} from "./helpers";
 
 const WW2 = "world-war-ii-in-cinema";
 const COLD_WAR = "cold-war-cinema";
@@ -7,9 +23,6 @@ const WIND_RISES = 149870;
 const THIRD_MAN = 1092; // in the mock TMDB catalogue
 const BICYCLE_THIEVES = 5156;
 const BUILT_IN_COUNT = 11; // Editor's Choice lists that come with the app
-
-const overflow = (page: import("@playwright/test").Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test.describe("editor's choice", () => {
   test("an editor curates and publishes lists, and everyone sees them", async ({ browser }) => {
@@ -220,7 +233,7 @@ test.describe("editor's choice", () => {
       for (const path of ["/", "/editors-choice", `/editors-choice/${WW2}`]) {
         await small.goto(path);
         await small.waitForTimeout(800);
-        expect(await overflow(small), `horizontal overflow on ${path}`).toBeLessThanOrEqual(1);
+        expect(await small.evaluate(findOverflow, ""), `overflow on ${path}`).toEqual([]);
       }
       // The list page's header slides away while scrolling down and comes back on the way up.
       const list = visible(small.getByTestId("editorial-list"));
@@ -266,7 +279,10 @@ test.describe("editor's choice", () => {
       await page.getByTestId("unpublish-list").click();
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page.getByTestId("editor-status")).toHaveText("Draft");
+      // The way into the delete is Quiet in the danger tone; Main danger is only inside the confirmation.
+      await expectQuietDanger(page.getByTestId("delete-list"));
       await page.getByTestId("delete-list").click();
+      expect(DANGER_FILLS).toContain((await buttonLook(page.getByTestId("confirm-dialog-confirm"))).fill);
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page).toHaveURL(/\/editor$/);
       await expect(page.getByTestId(`draft-${COLD_WAR}`)).toHaveCount(0);
@@ -472,7 +488,9 @@ test.describe("editor's choice", () => {
       await guest.goto("/");
       await expect(guest.getByTestId("editors-choice-all")).toContainText(`All ${BUILT_IN_COUNT} lists`);
 
+      await expectQuietDanger(page.getByTestId("delete-programme"));
       await page.getByTestId("delete-programme").click();
+      expect(DANGER_FILLS).toContain((await buttonLook(page.getByTestId("confirm-dialog-confirm"))).fill);
       await page.getByTestId("confirm-dialog-confirm").click();
       await expect(page).toHaveURL(/\/editor$/);
       await expect(page.getByTestId("programme-start")).toBeVisible();

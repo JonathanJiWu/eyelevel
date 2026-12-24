@@ -589,7 +589,7 @@ function ProgrammeEditor({ draft, published }: { draft: Programme; published: Pr
                 <Button
                   title="Delete programme"
                   icon="delete-outline"
-                  variant="secondary"
+                  variant="quiet"
                   tone="danger"
                   loading={working === "delete"}
                   disabled={Boolean(working)}

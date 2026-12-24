@@ -4,6 +4,7 @@ import {
   addProviderAccount,
   confirmOnPanel,
   expect,
+  expectOneCentreLine,
   findByEntries,
   lookupAccount,
   newPage,
@@ -199,6 +200,8 @@ test.describe("finding friends", () => {
     const fill = (id: string) => guest.page.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(await fill("invite-register")).not.toBe("rgba(0, 0, 0, 0)");
     expect(await fill("invite-sign-in")).toBe("rgba(0, 0, 0, 0)");
+    // On one line, Sign in (44) centred on Create account (48).
+    await expectOneCentreLine(guest.page.getByTestId("invite-register"), guest.page.getByTestId("invite-sign-in"));
     await guest.page.getByTestId("invite-register").click();
     await expect(guest.page).toHaveURL(/\/register\?redirect=/);
     const ben = uniqueUser("ben");

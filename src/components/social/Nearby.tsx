@@ -148,5 +148,5 @@ const styles = StyleSheet.create({
   // In the Add friends card, under its options: not a box of its own (never a card in a card).
   panel: { gap: spacing.md },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  buttons: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
 });

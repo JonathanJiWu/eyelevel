@@ -502,7 +502,7 @@ function Preview({
         </AppText>
       ) : null}
 
-      <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
         <Button title="Import" icon="file-download" onPress={onSave} disabled={blocked || nothing || before === null} testID="import-save" />
         <Button title="Choose other files" variant="secondary" onPress={onRestart} testID="import-restart" />
       </View>
@@ -550,7 +550,7 @@ function Done({ plan, onDiary, onLists, onRestart }: { plan: ImportPlan; onDiary
         {plan.notFound.length ? (
           <AppText variant="muted">{`${count(plan.notFound.length, "film")} ${plan.notFound.length === 1 ? "wasn’t found and was" : "weren’t found and were"} left out.`}</AppText>
         ) : null}
-        <View style={{ flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }}>
           {plan.logs.length || plan.alreadyLogged ? <Button title="Open your diary" icon="menu-book" onPress={onDiary} testID="import-open-diary" /> : null}
           <Button title="Your lists" variant="secondary" onPress={onLists} testID="import-open-lists" />
           <Button title="Import more" variant="quiet" onPress={onRestart} testID="import-again" />

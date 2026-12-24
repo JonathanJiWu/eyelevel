@@ -1,10 +1,10 @@
 /**
- * Friends → Add friends in person: your QR code opens your profile on a
+ * Friends → Add friends, in person: My QR code opens your profile on a
  * friend's phone, and People nearby shows two people looking near each other
  * to each other (not to someone a few kilometres away), to add each other.
  */
 import type { Browser, Page } from "@playwright/test";
-import { expect, patchPage, register, test, toast, trackErrors, uniqueUser, visible, type TestUser } from "./helpers";
+import { expect, expectOneCentreLine, patchPage, register, test, toast, trackErrors, uniqueUser, visible, type TestUser } from "./helpers";
 import { readQrCode } from "./swipe-helpers";
 
 /** Someone signed up, in their own browser, standing at `where` (location allowed) or with location refused. */
@@ -91,6 +91,8 @@ test("People nearby with location refused says how to allow it", async ({ browse
   const panel = visible(dan.page.getByTestId("nearby"));
   expect(await panel.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(["0px", "rgba(0, 0, 0, 0)"]);
   await expect(visible(dan.page.getByTestId("find-friends")).getByTestId("nearby")).toBeVisible();
+  // Look for people nearby (Main, 48) and Close (Quiet, 44) sit on one centre line.
+  await expectOneCentreLine(visible(dan.page.getByTestId("nearby-start")), panel.getByRole("button", { name: "Close", exact: true }));
   await visible(dan.page.getByTestId("nearby-start")).click();
   await expect(visible(dan.page.getByTestId("nearby-error"))).toContainText("People nearby needs your location");
   await expect(visible(dan.page.getByTestId("nearby-retry"))).toBeVisible();

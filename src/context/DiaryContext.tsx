@@ -214,7 +214,7 @@ function LogSheet({
       testID="log-sheet"
       footer={
         <>
-          {onDelete ? <Button title="Delete" icon="delete-outline" variant="quiet" onPress={onDelete} testID="log-delete" style={{ marginRight: "auto" }} /> : null}
+          {onDelete ? <Button title="Delete" icon="delete-outline" variant="quiet" tone="danger" onPress={onDelete} testID="log-delete" style={{ marginRight: "auto" }} /> : null}
           <Button title="Cancel" variant="secondary" onPress={onClose} testID="log-cancel" />
           <Button title={target.mode === "new" ? "Save" : "Save changes"} icon="check" loading={saving} onPress={save} testID="log-save" />
         </>

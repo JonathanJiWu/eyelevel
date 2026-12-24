@@ -516,7 +516,7 @@ function ListEditor({ draft, published }: { draft: EditorialList; published: Edi
                 {published ? (
                   <Button title="Unpublish" icon="visibility-off" variant="secondary" loading={working === "unpublish"} disabled={Boolean(working)} onPress={unpublish} testID="unpublish-list" />
                 ) : null}
-                <Button title="Delete list" icon="delete-outline" variant="secondary" tone="danger" loading={working === "delete"} disabled={Boolean(working)} onPress={remove} testID="delete-list" />
+                <Button title="Delete list" icon="delete-outline" variant="quiet" tone="danger" loading={working === "delete"} disabled={Boolean(working)} onPress={remove} testID="delete-list" />
               </View>
             </Card>
           </Container>

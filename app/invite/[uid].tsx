@@ -10,7 +10,7 @@ import { isUserId } from "@/src/lib/invite";
 import { spacing } from "@/src/theme/colors";
 
 /**
- * Where invite links lead (/invite/<uid>, from Friends → Invite friends).
+ * Where invite links lead (/invite/<uid>, from Friends → Add friends → Invite link).
  * Signed in, it opens the profile of whoever sent the link, to add them as a
  * friend. Signed out, it welcomes the visitor and brings them back to that
  * profile once they've created an account or signed in. (Profiles are only
@@ -38,7 +38,7 @@ export default function InviteScreen() {
       <View style={{ gap: spacing.md }}>
         <PageTitle>Watch with friends on eyelevel</PageTitle>
         <AppText variant="muted">A friend invited you. Create an account to see who and add them as a friend.</AppText>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
           <Button title="Create account" onPress={() => router.push({ pathname: "/register", params: { redirect } })} testID="invite-register" />
           <Button title="Sign in" variant="secondary" onPress={() => router.push({ pathname: "/login", params: { redirect } })} testID="invite-sign-in" />
         </View>

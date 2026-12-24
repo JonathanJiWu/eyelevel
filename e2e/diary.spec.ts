@@ -1,6 +1,22 @@
 import type { Locator, Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { addToLists, createList, expect, expectFits, filmRating, newUserPage, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import {
+  addToLists,
+  buttonLook,
+  createList,
+  DANGER_FILLS,
+  expect,
+  expectFits,
+  expectOneCentreLine,
+  expectQuietDanger,
+  filmRating,
+  newUserPage,
+  test,
+  toast,
+  trackErrors,
+  visible,
+  type TestUser,
+} from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -152,8 +168,11 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await diary.getByRole("tab", { name: "Diary" }).click();
   await diary.getByRole("link", { name: "Inception, watched 20 Nov 2025" }).click();
   await page.getByTestId("edit-entry").click();
+  // The way into the delete is Quiet in the danger tone; the confirmation's Delete is the Main danger button.
+  await expectQuietDanger(page.getByTestId("log-delete"));
   await page.getByTestId("log-delete").click();
   await expect(page.getByTestId("confirm-dialog")).toContainText("Delete this log?");
+  expect(DANGER_FILLS).toContain((await buttonLook(page.getByTestId("confirm-dialog-confirm"))).fill);
   await page.getByTestId("confirm-dialog-confirm").click();
   await expect(toast(page)).toContainText("Log deleted");
   await page.goto(`/movie/${INCEPTION}`);
@@ -349,6 +368,8 @@ test("import: a Letterboxd export fills the diary, ratings, likes and lists, onc
   // New accounts start with an empty "Watchlist": the watchlist goes into it.
   await expect(preview).toContainText("Into your list “Watchlist”");
   await expect(page.getByTestId("import-not-found")).toContainText("A Film Nobody Made (1901)");
+  // Import (Main, 48) and Choose other files (Secondary, 44) sit on one centre line.
+  await expectOneCentreLine(page.getByTestId("import-save"), page.getByTestId("import-restart"));
   await page.getByTestId("import-save").click();
 
   const done = page.getByTestId("import-done");
@@ -359,6 +380,7 @@ test("import: a Letterboxd export fills the diary, ratings, likes and lists, onc
   await expect(done).toContainText("1 new list: Mind benders");
   await expect(done).toContainText("2 films added to “Watchlist”");
   await expect(done).toContainText("1 film wasn’t found and was left out.");
+  await expectOneCentreLine(page.getByTestId("import-open-diary"), page.getByTestId("import-open-lists"), page.getByTestId("import-again"));
 
   // The diary, with the review joined to its viewing.
   await page.getByTestId("import-open-diary").click();
