@@ -318,4 +318,10 @@ test("a film's countries are links in its facts line, after the language, with n
   await expect(facts.getByTestId("movie-country-GB")).toHaveText("United Kingdom");
   await expect(facts).toContainText(/English\s+·\s+United Kingdom/);
   await expect(page.getByTestId("movie-origin")).toHaveCount(0);
+  // Two countries share the line's last place, with a slash between them.
+  await page.goto("/movie/120");
+  const both = visible(page.getByTestId("movie-facts"));
+  await expect(both.getByTestId("movie-country-NZ")).toHaveText("New Zealand");
+  await expect(both.getByTestId("movie-country-US")).toBeVisible();
+  await expect(both).toContainText(/·\s+New Zealand \/ United States/);
 });

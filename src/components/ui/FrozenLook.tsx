@@ -1,7 +1,8 @@
 /**
  * The card-swiping parts of the app keep the look they had before the
- * declutter (the spec's rulings D1–D4): Discover's cards view, Swipe
- * together's round while swiping, and the pick page's deck. Inside
+ * declutter (the spec's rulings D1–D4): Discover's lenses and deck (the search
+ * row under them has the current look since the owner's ruling of December
+ * 24, 2026), Swipe together's round while swiping, and the pick page's deck. Inside
  * <FrozenLook>, Button (and so ExternalLinkButton) and Chip draw their old
  * styles (legacyLook.ts) for the variant and size they're given. <FrozenLook
  * off> gives what opens from a frozen region, but isn't part of it, the

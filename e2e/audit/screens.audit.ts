@@ -202,8 +202,8 @@ function findLayoutProblems({ skip }: { skip: { x: number; y: number; width: num
 /**
  * The Main buttons on the screen, for the second audit's "one Main per
  * screen": what's filled with primary (or, in a confirmation, the darker
- * danger), by name. Left out: the top bar (chrome: its Sign in doesn't
- * count), what's in `skip` (the frozen regions, when no sheet or dialog is
+ * danger), by name. Left out: the top bar (chrome; its Sign in is Secondary
+ * now anyway), what's in `skip` (the frozen regions, when no sheet or dialog is
  * open), and with a sheet or dialog open, what's under it. Runs in the page.
  */
 function findMains({ skip }: { skip: { x: number; y: number; width: number; height: number }[] }): string[] {

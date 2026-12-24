@@ -96,7 +96,6 @@ What couldn't be simplified safely, and what the owner may want to decide.
 - **Frozen, so left as they were (D1–D4, D7):**
   - the lens pills' `aria-selected` (should be `aria-pressed`) and their 36 px targets, over the cards and in the grid, which uses the same lens row;
   - the view switch's 34 px height, in both views, and on the pick page, which draws the same switch (Discover's switch keeps it too: it's the pick page's component);
-  - over the cards on an iPhone SE, the search stand-in is cut to "S…". (Its edge is now the grid field's 3:1, since the owner unfroze the search row on December 24; the cut-off is no longer frozen and can be fixed.)
   - on the pick page over the cards, Finish is 34 px high with a ~1.4:1 edge;
   - on a folding phone's 280 px cover screen, the card-swiping deck with its buttons is 304 px wide, so 12 px of it are cut off at each side (the undo button's edge too), on Discover's cards and in a round. The stronger overflow check (FW2) found it; the deck is frozen (`SwipeDeck.tsx`), so it stays.
 - **Decided while building, worth a look:**
@@ -112,7 +111,7 @@ What couldn't be simplified safely, and what the owner may want to decide.
 - **Decisions the owner was asked about, and their answers (December 24, 2026: "go with your picks"):**
   - the header's Sign in was a Main button (the top bar counted as chrome): **now Secondary**, so a page that needs an account has its own sign-in button as its one Main;
   - desktop pages keep 16 px edges (PF5): **kept**;
-  - the grid's search bar had the new buttons and chips while the frozen row over the cards kept the old ones: **the row is drawn like the grid's in both views**. The search row and its filter chips left the frozen Discover region (it now runs from the lens pills through the deck, its buttons and the line under it); the guard's baselines were taken again from 0bca307, whose frozen regions had matched the pre-declutter shots exactly, and the guard passes after the change. The search stand-in takes the grid field's 3:1 edge. The view switch keeps its look: it's also the pick page's, which stays frozen;
+  - the grid's search bar had the new buttons and chips while the frozen row over the cards kept the old ones: **the row is drawn like the grid's in both views**. The search row and its filter chips left the frozen Discover region (it now runs from the lens pills through the deck, its buttons and the line under it); the guard's baselines were taken again from 0bca307, whose frozen regions had matched the pre-declutter shots exactly, and the guard passes after the change. The search stand-in takes the grid field's 3:1 edge, and narrower than a field needs (TextField's 120 px) it's the search icon alone: on a 320 px phone it had shown "S…", and with a filter on, whose Filters (1) is now the wider Main, no words at all. The view switch keeps its look: it's also the pick page's, which stays frozen;
   - a film's countries were in a mono line over its title (V8): **now in the facts line under the title**, after the language, still links;
   - the trailer layer draws the new buttons and has no "Trailer" label over the film's title (V8), also when it opens from a swipe card: **kept**.
 - **Small things kept:** the icon font holds one glyph nothing uses any more (`work-outline`, since About lost its icon); the next font build drops it.

@@ -20,7 +20,7 @@ import { Button } from "@/src/components/ui/Button";
 import { FrozenLook } from "@/src/components/ui/FrozenLook";
 import { Container, SectionHeader } from "@/src/components/ui/Layout";
 import { EmptyState, ErrorState, Notice, Skeleton } from "@/src/components/ui/States";
-import { TextField } from "@/src/components/ui/TextField";
+import { NARROW, TextField } from "@/src/components/ui/TextField";
 import { snapshotFromMovie } from "@/src/data/library";
 import { builtInList } from "@/src/editorial/builtIn";
 import { useAuth } from "@/src/context/AuthContext";
@@ -641,22 +641,29 @@ export default function DiscoverScreen() {
  */
 function SearchButton({ value, onPress }: { value: string; onPress: () => void }) {
   const { colors } = useTheme();
+  // Narrower than a field needs (a 320 px phone, beside the view switch and Filters), it's the
+  // search icon alone: its words would show as "S…", or not at all with a filter on.
+  const [narrow, setNarrow] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Search movies"
       onPress={onPress}
+      onLayout={(e) => setNarrow(e.nativeEvent.layout.width < NARROW)}
       testID="open-search"
       style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.searchButton,
+        narrow && { justifyContent: "center", paddingHorizontal: 0 },
         // The grid's search field's edge (3:1 on the page), so the row looks the same in both views.
         { backgroundColor: colors.input, borderColor: hovered ? colors.primary : colors.borderStrong },
       ]}
     >
-      <MaterialIcons name="search" size={20} color={colors.textMuted} style={{ marginRight: 8 }} />
-      <AppText numberOfLines={1} color={value ? colors.text : colors.textMuted} style={styles.searchButtonText}>
-        {value || SEARCH_PLACEHOLDER}
-      </AppText>
+      <MaterialIcons name="search" size={20} color={colors.textMuted} style={narrow ? undefined : { marginRight: 8 }} />
+      {narrow ? null : (
+        <AppText numberOfLines={1} color={value ? colors.text : colors.textMuted} style={styles.searchButtonText}>
+          {value || SEARCH_PLACEHOLDER}
+        </AppText>
+      )}
     </Pressable>
   );
 }

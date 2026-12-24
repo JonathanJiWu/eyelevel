@@ -112,9 +112,9 @@ const ICON = 20;
 /**
  * Narrower than this, a field leaves out its icon and its clear button (44
  * wide), or what's typed has no room: Discover's grid search on a 320 px
- * phone, beside the view switch and Filters (its row is the frozen row's).
+ * phone, beside the view switch and Filters (the same row as under the cards).
  */
-const NARROW = 120;
+export const NARROW = 120;
 
 const styles = StyleSheet.create({
   wrapper: { width: "100%" },

@@ -330,10 +330,13 @@ test.describe("discovery", () => {
 
 test("the search row looks the same over the cards as in the grid: Filters is Secondary, Main once a filter is on, and the filter chips match", async ({ page }) => {
   const errors = trackErrors(page);
+  // The page is drawn before it reads its address (cards, no filters), so each look waits for the view and the filter count.
   const filtersLook = async (url: string) => {
     await page.goto(url);
+    const params = new URL(url, "http://x").searchParams;
+    await expect(visible(page.getByTestId(params.get("view") === "grid" ? "movie-grid" : "explore-card")).first()).toBeVisible();
     const filters = visible(page.getByTestId("open-filters")).first();
-    await expect(filters).toBeVisible();
+    await expect(filters).toHaveText(params.has("country") ? /Filters \(1\)/ : /^\W*Filters$/);
     return buttonLook(filters);
   };
   const chipLook = async () => buttonLook(visible(page.getByTestId("active-filters")).first().getByRole("button", { name: /^Remove filter / }).first());
@@ -357,5 +360,26 @@ test("the search row looks the same over the cards as in the grid: Filters is Se
   expect(onInGrid.height).toBe(48);
   expect(onOverCards).toEqual(onInGrid);
   expect(chipOverCards).toEqual(chipInGrid);
+  expect(errors).toEqual([]);
+});
+
+test("over the cards on the smallest phone the search stand-in is its icon alone, not a cut-off 'S…', and with room it shows its words", async ({ page }) => {
+  const errors = trackErrors(page);
+  // The words it shows: text longer than one character (an icon is one, drawn by the icon font).
+  const words = (standIn: import("@playwright/test").Locator) =>
+    standIn.evaluate((el) => Array.from(el.querySelectorAll("*")).filter((n) => n.children.length === 0 && (n.textContent ?? "").trim().length > 1).map((n) => n.textContent!.trim()));
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const url of ["/", "/?country=KR"]) {
+    await page.goto(url);
+    await expect(visible(page.getByTestId("explore-card")).first()).toBeVisible();
+    if (url.includes("country")) await expect(visible(page.getByTestId("open-filters")).first()).toHaveText(/Filters \(1\)/);
+    const standIn = visible(page.getByTestId("open-search")).first();
+    await expect.poll(() => words(standIn), url).toEqual([]);
+    await expect(standIn).toHaveAccessibleName("Search movies");
+  }
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await expect(visible(page.getByTestId("explore-card")).first()).toBeVisible();
+  await expect.poll(() => words(visible(page.getByTestId("open-search")).first())).toEqual(["Search movies by title…"]);
   expect(errors).toEqual([]);
 });

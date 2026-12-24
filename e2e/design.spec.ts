@@ -2,8 +2,8 @@
  * The shared parts of the declutter: one set of buttons, chips, segments and
  * fields at touch size, with edges that can be seen; a setting's switch and a
  * rating as one control each, a row's or the stars' whole box; the trailer
- * layer, dark in both themes; the page's column; and the frozen row over
- * Discover's cards, which keeps the parts it had.
+ * layer, dark in both themes; the page's column; and Discover's search row,
+ * drawn the same over the cards as in the grid.
  */
 import type { Locator } from "@playwright/test";
 import glyphs from "../src/components/ui/iconGlyphs.json";
