@@ -113,6 +113,9 @@ function ListPickerSheet({ movie, onClose }: { movie: MovieSnapshot; onClose: ()
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** The lists the film is in now, as saved (not the ticks, which wait for Save). */
+  const savedIn = new Set(library.entryFor(movie.movieId)?.listIds ?? []);
+
   const toggle = (id: string) =>
     setSelected((current) => {
       const next = new Set(current);
@@ -168,6 +171,9 @@ function ListPickerSheet({ movie, onClose }: { movie: MovieSnapshot; onClose: ()
       {!initialized ? <AppText variant="muted">Loading your lists…</AppText> : null}
       {(initialized ? library.lists : []).map((list) => {
         const checked = selected.has(list.id);
+        // Open goes to a list the film is in: one it's saved in and still ticked. A tick waiting for Save has
+        // nothing to open (the film isn't there yet), and leaving for it would throw the tick away.
+        const saved = savedIn.has(list.id);
         return (
           <View key={list.id} style={styles.optionRow}>
             <Pressable
@@ -199,7 +205,7 @@ function ListPickerSheet({ movie, onClose }: { movie: MovieSnapshot; onClose: ()
               </View>
               <MaterialIcons name={list.visibility === "friends" ? "group" : "lock"} size={18} color={colors.textMuted} />
             </Pressable>
-            {checked ? (
+            {checked && saved ? (
               <Button
                 title="Open"
                 variant="quiet"

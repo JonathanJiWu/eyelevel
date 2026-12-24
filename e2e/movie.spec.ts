@@ -3,7 +3,7 @@
  * picker, Details, the headings, the Friends section and Where to watch.
  */
 import type { Locator, Page } from "@playwright/test";
-import { expect, expectFits, newUserPage, register, test, toast, trackErrors, uniqueUser, visible, type TestUser } from "./helpers";
+import { createList, expect, expectFits, newUserPage, register, test, toast, trackErrors, uniqueUser, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 /** The mock has every Details fact for the Matrix: release date, status, languages, countries, budget and box office. */
@@ -139,6 +139,31 @@ test("Saved in is gone; the picker's checked lists each have Open, which opens t
   await opens.first().click();
   await expect(picker).toBeHidden();
   await expect(page).toHaveURL(/\/list\/[^/]+$/);
+  await expect(visible(page.getByTestId(`list-item-${INCEPTION}`))).toBeVisible();
+});
+
+test("Open is only for lists the film is in: a list ticked but not saved has none; a list it was in still opens", async ({ page }) => {
+  test.setTimeout(120_000);
+  await register(page, uniqueUser("opensaved"));
+  await createList(page, "Noir", "friends");
+  await page.goto(`/movie/${INCEPTION}`);
+  await page.getByTestId("save-movie").click();
+  await expect(page.getByTestId("save-movie")).toContainText("In Watchlist");
+
+  const picker = page.getByTestId("list-picker");
+  await page.getByTestId("choose-lists").click();
+  const noir = picker.getByTestId("list-option-Noir");
+  await expect(noir).toHaveAttribute("aria-checked", "false");
+  await noir.click();
+  await expect(noir).toHaveAttribute("aria-checked", "true");
+  // Ticked but not saved: the film isn't in Noir, so there's nothing to open there.
+  await expect(picker.getByRole("button", { name: "Open Noir" })).toHaveCount(0);
+  await expect(picker.locator('[data-testid^="saved-in-"]')).toHaveCount(1);
+  // The list it was already in keeps its Open, which opens it, with the film.
+  await picker.getByRole("button", { name: "Open Watchlist" }).click();
+  await expect(picker).toBeHidden();
+  await expect(page).toHaveURL(/\/list\/[^/]+$/);
+  await expect(visible(page.getByTestId("list-title"))).toHaveText("Watchlist");
   await expect(visible(page.getByTestId(`list-item-${INCEPTION}`))).toBeVisible();
 });
 
