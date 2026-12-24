@@ -255,7 +255,7 @@ function LogSheet({
       <View style={styles.rateRow}>
         <View style={{ gap: 4 }}>
           <AppText variant="label">{rating ? `Rating · ${ratingWords(rating)}` : "Rating"}</AppText>
-          <HalfStarRating value={rating} onChange={setRating} size={32} testIDPrefix="log-rate" />
+          <HalfStarRating value={rating} onChange={setRating} size={32} testIDPrefix="log-rate" name="Rating" />
         </View>
         <View style={{ gap: 4, alignItems: "center" }}>
           <AppText variant="label">Like</AppText>

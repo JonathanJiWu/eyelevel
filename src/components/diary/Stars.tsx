@@ -23,9 +23,15 @@ function ratingAt(x: number, size: number): number {
   return slot + (x - slot * (size + GAP) < size / 2 ? 0.5 : 1);
 }
 
-/** Where a pointer is from the row's left edge: a click's or a mouse's on the web, a touch's in the app (the stars inside take no touches). */
-function pointerX(event: GestureResponderEvent | { nativeEvent: unknown; currentTarget: unknown }): number | null {
-  const native = event.nativeEvent as { clientX?: number; locationX?: number };
+/**
+ * Where a pointer is from the row's left edge: a click's or a mouse's on the
+ * web, a touch's in the app (the stars inside take no touches). None for a
+ * key: react-native-web presses on Enter with the browser's own key event,
+ * which has no nativeEvent.
+ */
+function pointerX(event: GestureResponderEvent | { nativeEvent?: unknown; currentTarget: unknown }): number | null {
+  const native = event.nativeEvent as { clientX?: number; locationX?: number } | undefined;
+  if (!native) return null;
   if (Platform.OS === "web") {
     return typeof native.clientX === "number" ? native.clientX - (event.currentTarget as HTMLElement).getBoundingClientRect().left : null;
   }
@@ -38,9 +44,13 @@ function pointerX(event: GestureResponderEvent | { nativeEvent: unknown; current
  * Hovering (with a mouse) previews a rating before it's chosen.
  *
  * The row of stars is one control, at least 44 high, so all of it is the
- * target: a slider to a screen reader (swipe up or down in the app; the arrow
- * keys, Home and End on the web, where going below half a star clears it).
- * Each half of a star keeps a test id (`rate-4.5`), with no role of its own.
+ * target: a slider to a screen reader, named `name` (the label over it), its
+ * value the stars ("4½ stars", "No rating"). Swipe up or down in the app; the
+ * arrow keys, Home and End on the web, where going below half a star clears
+ * it. Enter does nothing, and neither does a screen reader's double-tap on
+ * the web (a click with detail 0, at the middle): only where you press picks
+ * stars. Each half of a star keeps a test id (`rate-4.5`), with no role of
+ * its own.
  */
 export function HalfStarRating({
   value,
@@ -48,12 +58,15 @@ export function HalfStarRating({
   size = 28,
   disabled,
   testIDPrefix = "rate",
+  name = "Your rating",
 }: {
   value: number | null;
   onChange?: (value: number | null) => void;
   size?: number;
   disabled?: boolean;
   testIDPrefix?: string;
+  /** The slider's name: the label over it. */
+  name?: string;
 }) {
   const { colors } = useTheme();
   const [hover, setHover] = useState<number | null>(null);
@@ -79,17 +92,21 @@ export function HalfStarRating({
     if (event.nativeEvent.actionName === "decrement") down();
   };
   const keys: Record<string, () => void> = { ArrowRight: up, ArrowUp: up, ArrowLeft: down, ArrowDown: down, Home: () => onChange(MIN_RATING), End: () => onChange(MAX_RATING) };
+  // Its value, apart from its name: "4½ stars", "No rating".
+  const valueText = ratingWords(current);
 
   return (
     <Pressable
       accessibilityRole="adjustable"
-      accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: MAX_RATING, now: current ?? 0, text: label }}
+      accessibilityLabel={name}
+      accessibilityValue={{ min: 0, max: MAX_RATING, now: current ?? 0, text: valueText }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
       onAccessibilityAction={step}
       disabled={disabled}
       onPress={(event) => {
-        // Enter on the web presses it too: a slider takes the arrow keys instead.
+        // On the web a screen reader's double-tap is a click with detail 0, at the middle: it isn't a choice of stars.
+        if (Platform.OS === "web" && (event.nativeEvent as { detail?: number } | undefined)?.detail === 0) return;
+        // Nor is Enter (no pointer): a slider takes the arrow keys.
         const x = pointerX(event);
         if (x === null) return;
         const v = ratingAt(x, size);
@@ -98,6 +115,11 @@ export function HalfStarRating({
       }}
       {...(Platform.OS === "web"
         ? ({
+            // react-native-web reads these, not accessibilityValue.
+            "aria-valuemin": 0,
+            "aria-valuemax": MAX_RATING,
+            "aria-valuenow": current ?? 0,
+            "aria-valuetext": valueText,
             onPointerMove: (event: { nativeEvent: unknown; currentTarget: unknown }) => {
               const x = pointerX(event);
               if (!disabled && x !== null) setHover(ratingAt(x, size));

@@ -262,6 +262,9 @@ export function toast(page: Page) {
   return page.getByTestId("toast").last();
 }
 
+/** A film page's own rating: one slider, named by the label over it, whose aria-valuenow is the stars (0 when not rated). */
+export const filmRating = (page: Page) => visible(page.getByRole("slider", { name: "Your rating" }));
+
 /** Add a movie (by TMDB id) to one or more lists from its detail page. */
 export async function addToLists(page: Page, movieId: number, listNames: string[]) {
   await page.goto(`/movie/${movieId}`);

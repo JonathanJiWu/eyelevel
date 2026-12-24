@@ -39,6 +39,9 @@ Before and during the build. D1–D4 are also in the spec's change list (its sec
 | PF11 | On wide screens (from 1024 px) toasts sit in the bottom-right corner, 24 px in, up to 360 px wide. Phones and tablets keep them bottom-centre. | At 1280 × 860 a toast covered the bottom of the button it confirmed. | A desktop-only position rule. |
 | PF12 | The editor's desk lost its mono "Editor's desk" eyebrow over its title. | Headings are among the shared parts the editor's tools take; only their structure stays. | None. |
 | PF13 | An open lens's "Done" in the programme editor is Secondary. | Two Mains on screen while a lens is open broke "one Main per screen". | None. |
+| PF14 | On the web, the rating slider ignores a click whose `detail` is 0. | A screen reader's double-tap arrives as such a click, at the control's middle, which set 3 stars. | A script or tool that clicks with detail 0 can't rate; a mouse, a finger and the keyboard can. |
+| PF15 | A settings switch ignores a held key's repeats. | Holding Space flipped it again and again. | None. |
+| PF16 | The report and this record say more for the owner: the rating slider on TalkBack in the phone test, the "Suggestions" heading over Watch together's suggestions (V14), the film's countries line among what's yours to decide, and that the pick page draws the same 34 px view switch. | Each was a decision or a frozen part the owner hadn't been told. | None. |
 
 ### Decisions in the plan
 
@@ -57,7 +60,7 @@ Before and during the build. D1–D4 are also in the spec's change list (its sec
 | V1 | The screen capture checks every shot as it's shown: nothing may run past the window's right edge (outside a sideways scroller), and nothing you press may be under 44 × 44. Left out: links inside a sentence, the frozen regions, the lens pills and the view switch wherever they appear, and the pick page's Finish over the cards (D7). With a sheet open, only the sheet is checked. | The plan's layout checks, run strict: every finding is fixed or listed below. | A cut-off on a screen the capture doesn't visit would go unseen. |
 | V2 | One spacing scale: 0, 4, 8, 12, 16, 24, 32, 48. A unit test reads every gap, padding and margin written as a number. 96 values snapped (2→4, 6→8, 10→12, 14→16, and 3→4, 5→4, 9→8, 56→48, 80→48). A few keep theirs, each marked with why: what's drawn in a frozen region (the empty and error states, notices, the round's header row), fanned posters overlapping, the pick grid's Keep sharing Skip's edge, and the film page's wide title column clearing its backdrop. Numbers inside a calculation aren't read. | The change list's spacing scale. | A computed gap could still land off the scale. |
 | V3 | Every settings switch is its whole row: one target at least 48 high, read as a switch with its state and described by its line, toggled by a tap, Space or Enter. The switch is drawn (as the website drew it before), on Android too. | A switch alone is 40 × 20. | Android shows the website's switch instead of its native one. |
-| V4 | A rating's five stars are one control, 44 high: a press sets the half star under it (the left half of a star half of it, as before), and tapping the rating you gave clears it. To a screen reader it's a slider (swipe up or down in the app; the arrow keys, Home and End on the web). | Each half star was a 14 px button. | On the web, ten tab stops became one slider, so keyboard users press arrows instead of tabbing to a half star. |
+| V4 | A rating's five stars are one control, 44 high: a press sets the half star under it (the left half of a star half of it, as before), and tapping the rating you gave clears it. To a screen reader it's a slider named by the label over it ("Your rating"), its value the stars ("4½ stars", "No rating"): swipe up or down in the app; the arrow keys, Home and End on the web. Enter and a screen reader's double-tap don't rate (PF14). | Each half star was a 14 px button. | On the web, ten tab stops became one slider, so keyboard users press arrows instead of tabbing to a half star. |
 | V5 | A text field takes a press anywhere in its box (its icon is drawn over it). A field narrower than 120 px leaves out its icon and its clear button. | On the iPhone SE, Discover's grid search was 80 px wide, and with its 44 px clear button what you typed didn't show. Its row is the frozen row's code (D1), so the field had to make the room. | The grid's search on the smallest phones has no search icon or clear button. |
 | V6 | Other targets made 44 px: the web's back button (react-navigation draws 30 × 30), the like heart, the film's credits and studios, the where-to-watch services, "All options on TMDB", "Forgot password?", the toast's action and close, the date field, the editor pages' "← Editor's desk", and the Swipe together card's "Back to your round" link. That card's bottom row grew to 44 px and now serves as its bottom padding. | The 44 px rule. | The Swipe together card is 10 px taller, with a little more empty room under its buttons. |
 | V7 | Mono stays for metadata (dates, counts, credit roles, chapter numbers). Twenty-three texts that were still mono became sans: notes, statuses and helper lines (muted), the TMDB notice on a film's page, a round's "No account needed…", the streaming footnotes ("On Netflix"), a date field's error, and "All options on TMDB". The where-to-watch services' edge became `borderStrong`, and the date field's too. | The change list's type rule; a control's edge needs 3:1. | None known. |
@@ -67,6 +70,7 @@ Before and during the build. D1–D4 are also in the spec's change list (its sec
 | V11 | On the smallest phones, the fanned posters (a round's join page, a sent list's intro and done page) narrow to fit, and My QR code and People nearby wrap within the Add friends card. | They ran 3 and 7 px past the edge at 320 px. | None. |
 | V12 | The icon font's scan of the code skips a line marked `icon-scan-ignore`, so the code can say "menu" (a role), "event" (a kind) and "desk" (a key) plainly. Menu keys that share a line with real icon names keep their longer names. The font itself is unchanged: built before and after, it's byte for byte the same. | The scan took any quoted icon name for an icon. | A real icon written on a marked line wouldn't be found by the scan (the comment in the build script says to keep them off). |
 | V13 | The last legacy button names were renamed, except three in frozen code: the round's Invite toggle, the pick page's Finish over the cards (D7) and Discover's Filters button in the frozen search row. | Frozen code isn't changed. | None. |
+| V14 | Watch together's suggestions have a "Suggestions" heading, with their one line under it (the change list asked for one line and no eyebrow). | Without a heading the suggestions ran on from the films you all want, under the same title. | One more heading on the screen. |
 
 ## Remaining issues
 
@@ -74,7 +78,7 @@ What couldn't be simplified safely, and what the owner may want to decide.
 
 - **Frozen, so left as they were (D1–D4, D7):**
   - the lens pills' `aria-selected` (should be `aria-pressed`) and their 36 px targets, over the cards and in the grid, which uses the same lens row;
-  - the view switch's 34 px height, in both views;
+  - the view switch's 34 px height, in both views, and on the pick page, which draws the same switch;
   - over the cards on an iPhone SE, the search field is cut to "S…", and the search stand-in's edge is 1.3:1;
   - on the pick page over the cards, Finish is 34 px high with a ~1.4:1 edge.
 - **Decided while building, worth a look:**
@@ -90,7 +94,8 @@ What couldn't be simplified safely, and what the owner may want to decide.
 - **Decisions the owner may want to revisit:**
   - the header's Sign in is a Main button (the top bar is chrome, so it doesn't count against one Main per screen);
   - Discover keeps its 16 px edge on desktop;
-  - the grid's search bar is drawn with the new buttons and chips, while the frozen row over the cards keeps the old ones.
+  - the grid's search bar is drawn with the new buttons and chips, while the frozen row over the cards keeps the old ones;
+  - a film's countries stay in a mono line over its title (V8).
 - **Small things kept:** the icon font holds one glyph nothing uses any more (`work-outline`, since About lost its icon); the next font build drops it.
 
 ## Phone test for 1.2.3
@@ -98,6 +103,7 @@ What couldn't be simplified safely, and what the owner may want to decide.
 No Android device or emulator ran in the build. These run only in the app:
 - **Back from the profile:** the header's back arrow and the phone's Back button both return to the tab as you left it (My Lists, or Friends on its people view).
 - **Sheets over sheets:** with a sheet open over another (Choose my services over Filters), Back closes only the top one.
+- **The rating on TalkBack:** swiping up or down on a film's stars changes the rating; a double-tap doesn't.
 - **TalkBack:** focus moves into a sheet or menu when it opens (a list row's "⋯", More on a profile, Sort, the save button's list picker), and the switches read as switches with their state.
 - **Sheets and menus generally:** they open, scroll and close by Back, a tap outside and their close button.
 - **On an iPhone:** drag a card a little way out and back to the middle, and let go: it settles back with no decision.

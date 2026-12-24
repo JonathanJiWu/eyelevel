@@ -7,7 +7,7 @@
  */
 import type { Locator } from "@playwright/test";
 import glyphs from "../src/components/ui/iconGlyphs.json";
-import { expect, openProfileSection, patchPage, register, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
+import { expect, lookupAccount, newUserPage, openProfileSection, openUserMenu, patchPage, register, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
 /** The icon font draws each icon as a character: this is the check. */
 const CHECK = String.fromCodePoint(glyphs.check);
@@ -96,31 +96,100 @@ test("a setting's switch is its whole row: 48 high, a switch with its state to a
   expect(errors).toEqual([]);
 });
 
-test("a rating is one slider, 44 high: a press sets the half star under it, and the arrow keys, Home and End change it (below half a star clears it)", async ({ page }) => {
+test("a rating is one slider, 44 high, named by its label, with its value for a screen reader: a press sets the half star under it, and the arrow keys, Home and End change it (below half a star clears it)", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackErrors(page);
   await register(page, uniqueUser("rater"));
   await page.goto(`/movie/${INCEPTION}`);
   const stars = visible(page.getByTestId("rate-stars"));
+  // Its value as a screen reader on the web reads it (react-native-web takes aria-value*, not accessibilityValue).
+  const value = async (now: string, text: string) => {
+    await expect(stars).toHaveAttribute("aria-valuenow", now);
+    await expect(stars).toHaveAttribute("aria-valuetext", text);
+  };
+  await value("0", "No rating");
+  await expect(stars).toHaveAttribute("aria-valuemin", "0");
+  await expect(stars).toHaveAttribute("aria-valuemax", "5");
   await expect(stars).toHaveAttribute("role", "slider");
-  await expect(stars).toHaveAccessibleName("Not rated");
+  // Named by the label over it, which its value doesn't repeat.
+  await expect(stars).toHaveAccessibleName("Your rating");
   expect((await stars.boundingBox())!.height, "the row is the target").toBeGreaterThanOrEqual(44);
   // No small target inside it: the halves of the stars have no role of their own.
   await expect(stars.getByRole("button")).toHaveCount(0);
-  const set = async (how: () => Promise<void>, name: string) => {
+  const set = async (how: () => Promise<void>, now: string, text: string) => {
     await how();
-    await expect(stars).toHaveAccessibleName(name);
+    await value(now, text);
     // Saved: it takes the next key (react-native-web leaves aria-disabled out when it's false).
     await expect(stars).not.toHaveAttribute("aria-disabled", "true");
   };
-  await set(() => visible(page.getByTestId("rate-3.5")).click(), "Rated 3.5 of 5");
+  await set(() => visible(page.getByTestId("rate-3.5")).click(), "3.5", "3½ stars");
   await stars.focus();
-  await set(() => page.keyboard.press("ArrowRight"), "Rated 4 of 5");
-  await set(() => page.keyboard.press("End"), "Rated 5 of 5");
-  await set(() => page.keyboard.press("Home"), "Rated 0.5 of 5");
+  await set(() => page.keyboard.press("ArrowRight"), "4", "4 stars");
+  await set(() => page.keyboard.press("End"), "5", "5 stars");
+  await set(() => page.keyboard.press("Home"), "0.5", "½ star");
   await expect(stars, "still focused after saving").toBeFocused();
-  await set(() => page.keyboard.press("ArrowLeft"), "Not rated");
+  await set(() => page.keyboard.press("ArrowLeft"), "0", "No rating");
   expect(errors).toEqual([]);
+});
+
+test("Enter on a rating changes nothing and throws nothing: a slider takes the arrow keys", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("enter"));
+  await page.goto(`/movie/${INCEPTION}`);
+  const stars = visible(page.getByTestId("rate-stars"));
+  await visible(page.getByTestId("rate-3.5")).click();
+  await expect(toast(page)).toContainText("Rated 3½ stars");
+  await expect(stars).not.toHaveAttribute("aria-disabled", "true");
+  await stars.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  // react-native-web presses on Enter, with the browser's own key event (no pointer, no nativeEvent): no page error, no change.
+  expect(errors).toEqual([]);
+  await expect(stars).toHaveAttribute("aria-valuenow", "3.5");
+});
+
+test("a screen reader's click on a rating (detail 0, at its centre) changes nothing; a real click still rates", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("readerclick"));
+  await page.goto(`/movie/${INCEPTION}`);
+  const stars = visible(page.getByTestId("rate-stars"));
+  await expect(stars).toBeVisible();
+  const box = (await stars.boundingBox())!;
+  await stars.dispatchEvent("click", { detail: 0, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 });
+  await page.waitForTimeout(1000);
+  // At the centre it would set 3 stars: nothing saved, nothing said (counted once: a toast goes away by itself).
+  expect(await page.getByTestId("toast").count(), "a toast for a rating").toBe(0);
+  await expect(stars).toHaveAttribute("aria-valuenow", "0");
+  await visible(page.getByTestId("rate-4")).click();
+  await expect(toast(page)).toContainText("Rated 4 stars");
+  await expect(stars).toHaveAttribute("aria-valuenow", "4");
+  expect(errors).toEqual([]);
+});
+
+test("holding Space on a switch flips it once, not again and again", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const ana = await newUserPage(browser, "holder");
+  const ben = await newUserPage(browser, "held");
+  const errors = trackErrors(ana.page);
+  const { localId } = await lookupAccount(ben.user.email);
+  await ana.page.goto(`/user/${localId}`);
+  await openUserMenu(ana.page);
+  await ana.page.getByTestId("user-report").click();
+  // A switch kept in the sheet until it's sent, so nothing holds it off while saving.
+  const block = visible(ana.page.getByTestId("report-block"));
+  await expect(block).toHaveAttribute("aria-checked", "false");
+  await block.focus();
+  // Held down, the key repeats (each repeat marked as one): one flip.
+  for (let i = 0; i < 4; i++) await ana.page.keyboard.down("Space");
+  await ana.page.keyboard.up("Space");
+  await expect(block).toHaveAttribute("aria-checked", "true");
+  // Pressed again, it flips back.
+  await ana.page.keyboard.press("Space");
+  await expect(block).toHaveAttribute("aria-checked", "false");
+  expect(errors).toEqual([]);
+  await Promise.all([ana.context.close(), ben.context.close()]);
 });
 
 test("a field takes a press anywhere in its box (its icon is drawn over the input), and a narrow one keeps room for what's typed", async ({ page }) => {

@@ -238,8 +238,9 @@ export function GroupLabel({ children, testID }: { children: React.ReactNode; te
 /**
  * A setting that's on or off: the whole row is the switch, at least 48 high
  * (a switch alone is 40 × 20, and the web ignores hitSlop). It's named by its
- * label and described by its description; Space or Enter toggles it, and a
- * screen reader says it's a switch and whether it's on.
+ * label and described by its description; Space or Enter toggles it (once
+ * per press: a held key's repeats don't), and a screen reader says it's a
+ * switch and whether it's on.
  */
 export function ToggleRow({
   label,
@@ -275,10 +276,11 @@ export function ToggleRow({
       {...(Platform.OS === "web"
         ? ({
             "aria-describedby": description ? descriptionId : undefined,
-            onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+            onKeyDown: (e: { key: string; repeat?: boolean; preventDefault: () => void }) => {
               if (e.key !== " ") return;
               e.preventDefault();
-              toggle();
+              // Held down, the key repeats: one flip per press.
+              if (!e.repeat) toggle();
             },
           } as object)
         : null)}

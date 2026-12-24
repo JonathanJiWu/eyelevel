@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { addToLists, createList, expect, expectFits, newUserPage, test, toast, trackErrors, visible, type TestUser } from "./helpers";
+import { addToLists, createList, expect, expectFits, filmRating, newUserPage, test, toast, trackErrors, visible, type TestUser } from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -92,7 +92,7 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await expect(toast(page)).toContainText("Logged “Inception”");
 
   // Logging rates, likes and marks the film watched; the log is on its page.
-  await expect(page.getByLabel("Rated 4.5 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "4.5");
   await expect(page.getByTestId("like-film")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("toggle-watched")).toHaveText(/Watched/);
   const myLogs = page.getByTestId("my-film-logs");
@@ -159,7 +159,7 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await page.goto(`/movie/${INCEPTION}`);
   await expect(page.getByTestId("movie-title")).toHaveText("Inception");
   await expect(page.getByTestId("my-film-logs")).toHaveCount(0);
-  await expect(page.getByLabel("Rated 3 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "3");
   await expect(page.getByTestId("toggle-watched")).toHaveText(/Watched/);
 
   // The activity log tells the story.
@@ -374,10 +374,10 @@ test("import: a Letterboxd export fills the diary, ratings, likes and lists, onc
 
   // Ratings, likes, watched films and lists.
   await page.goto(`/movie/${MATRIX}`);
-  await expect(page.getByLabel("Rated 5 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "5");
   await expect(page.getByTestId("like-film")).toHaveAttribute("aria-checked", "true");
   await page.goto(`/movie/${PARASITE}`);
-  await expect(page.getByLabel("Rated 4 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "4");
   await expect(page.getByTestId("toggle-watched")).toHaveText(/Watched/);
   await page.goto("/lists");
   await expect(page.getByTestId("list-card-Watchlist")).toContainText("2 movies");
@@ -449,9 +449,9 @@ test("import: IMDb ratings and a watchlist, leaving out TV", async ({ browser })
 
   // IMDb's 8/10 is four stars; 7/10 is three and a half.
   await page.goto(`/movie/${MATRIX}`);
-  await expect(page.getByLabel("Rated 4 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "4");
   await page.goto(`/movie/${PARASITE}`);
-  await expect(page.getByLabel("Rated 3.5 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "3.5");
   await page.goto("/lists");
   await expect(page.getByTestId("list-card-Watchlist")).toContainText("1 movie");
   await context.close();

@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { addToLists, askToDeleteList, createList, expect, expectFits, patchPage, register, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
+import { addToLists, askToDeleteList, createList, expect, expectFits, filmRating, patchPage, register, signIn, signOut, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
 
 const INTERSTELLAR = 157336;
 const INCEPTION = 27205;
@@ -68,7 +68,7 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
 
   // Rate and mark watched.
   await page.getByTestId("rate-4").click();
-  await expect(page.getByLabel("Rated 4 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "4");
   await page.getByTestId("toggle-watched").click();
   await expect(page.getByTestId("toggle-watched")).toHaveText(/Watched/);
 
@@ -113,7 +113,7 @@ test("watchlists: create, add, organize, rate, persist and delete", async ({ pag
   await expect(page.getByTestId("list-card-Date nights")).toContainText("1 movie");
   await expect(page.getByTestId("list-card-Classics")).toContainText("1 movie");
   await page.goto(`/movie/${INCEPTION}`);
-  await expect(page.getByLabel("Rated 4 of 5")).toBeVisible();
+  await expect(filmRating(page)).toHaveAttribute("aria-valuenow", "4");
 
   // Delete a list (with confirmation); movies in other lists remain.
   await page.goto("/lists");
