@@ -69,6 +69,9 @@ test("the privacy page says who sees reports, what they copy and how long they'r
   await expect(privacy).toContainText("which version of the Community rules you agreed to");
   // Sign-up no longer asks "Let friends find me": the Friends tab does, the first time.
   await expect(privacy.getByTestId("privacy-find-friends")).toContainText("on the Friends tab, the first time you open it, or in your profile’s privacy settings");
+  // People nearby is under the Friends tab's Add friends (there's no "Add friends in person" any more).
+  await expect(privacy.getByTestId("privacy-find-friends")).toContainText("(Friends → Add friends → People nearby)");
+  await expect(privacy.getByTestId("privacy-find-friends")).not.toContainText("Add friends in person");
   await expect(privacy.getByRole("link", { name: "Community rules" })).toHaveAttribute("href", "/rules");
   // How to get in touch: eyelevel's support address.
   await expect(page.getByTestId("privacy-contact").getByRole("link", { name: SUPPORT_ADDRESS })).toHaveAttribute("href", "mailto:jonathanwubrave@gmail.com");
@@ -103,7 +106,7 @@ test("the privacy page has a Sending a list section: the link, what each side se
   await expect(page.getByTestId("privacy-delete")).toContainText("lists you sent");
   // Delete account is reached from the profile page, opened from the picture at the top right.
   await expect(page.getByTestId("privacy-delete")).toContainText("your profile (the picture at the top right)");
-  await expect(page.getByText("Updated December 23, 2026")).toBeVisible();
+  await expect(page.getByText("Updated December 24, 2026")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

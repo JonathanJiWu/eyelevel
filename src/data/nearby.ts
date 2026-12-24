@@ -1,5 +1,5 @@
 /**
- * People nearby (Friends → Add friends in person): while you look, there's a
+ * People nearby (Friends → Add friends): while you look, there's a
  * beacon of yours in each of the nine map cells round you (about 150 m each;
  * src/lib/geohash.ts), at nearby/{cell}/beacons/{uid}. You read the beacons
  * in your own cell, which the rules allow only while your own beacon is in it
