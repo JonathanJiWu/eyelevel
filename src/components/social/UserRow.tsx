@@ -11,12 +11,18 @@ import { useSocial, type Relationship } from "@/src/context/SocialContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { friendlyError } from "@/src/lib/errors";
 
-/** Relationship-aware action buttons (add / cancel / accept / decline / remove). */
-export function RelationshipActions({ uid, name }: { uid: string; name: string }) {
+/**
+ * Relationship-aware action buttons (add / cancel / accept / decline / remove).
+ * On a person's own page Add friend and Accept are the Main; `inRow` (a list of
+ * people: search results, waiting requests, people nearby) makes them
+ * Secondary, so a list of several has no filled buttons.
+ */
+export function RelationshipActions({ uid, name, inRow = false }: { uid: string; name: string; inRow?: boolean }) {
   const social = useSocial();
   const { toast, confirm } = useFeedback();
   const [busy, setBusy] = useState<string | null>(null);
   const relation: Relationship = social.relationship(uid);
+  const main = inRow ? "secondary" : "main";
 
   const run = async (key: string, fn: () => Promise<unknown>, success: string) => {
     setBusy(key);
@@ -59,6 +65,7 @@ export function RelationshipActions({ uid, name }: { uid: string; name: string }
         <View style={styles.actions}>
           <Button
             title="Accept"
+            variant={main}
             loading={busy === "accept"}
             testID={`accept-${uid}`}
             onPress={() => run("accept", () => social.acceptRequest(uid), `You and ${name} are now friends`)}
@@ -87,6 +94,7 @@ export function RelationshipActions({ uid, name }: { uid: string; name: string }
         <Button
           title="Add friend"
           icon="person-add"
+          variant={main}
           loading={busy === "add"}
           testID={`add-friend-${uid}`}
           onPress={() =>
@@ -126,7 +134,7 @@ export function UserRow({ profile, subtitle, right }: { profile: Profile; subtit
           </AppText>
         </View>
       </LinkPressable>
-      {right ?? <RelationshipActions uid={profile.uid} name={profile.displayName} />}
+      {right ?? <RelationshipActions uid={profile.uid} name={profile.displayName} inRow />}
     </View>
   );
 }

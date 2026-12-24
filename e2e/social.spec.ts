@@ -1,5 +1,21 @@
 import type { Page } from "@playwright/test";
-import { addToLists, closeUserMenu, createList, expect, expectFits, filmRating, newUserPage, openProfileSection, openUserMenu, test, toast, visible, type TestUser } from "./helpers";
+import {
+  addToLists,
+  buttonLook,
+  closeUserMenu,
+  createList,
+  expect,
+  expectFits,
+  filmRating,
+  newUserPage,
+  openProfileSection,
+  openUserMenu,
+  test,
+  toast,
+  TRANSPARENT,
+  visible,
+  type TestUser,
+} from "./helpers";
 
 const INCEPTION = 27205;
 const INTERSTELLAR = 157336;
@@ -214,7 +230,12 @@ test("the people view starts with Friend requests, then Friends, then one Add fr
   await expect(card.getByTestId("find-by-email")).toContainText("Email or contacts");
 
   await befriend(alice, bob);
-  await findPerson(carol.page, alice.user).then((row) => row.getByRole("button", { name: "Add friend" }).click());
+  // In a row (search results, waiting requests, people nearby), Add friend and Accept are Secondary: a list of
+  // people has no filled buttons. On a person's own page they're the Main.
+  const secondary = { fill: TRANSPARENT, edge: "1px", height: 44 };
+  const carolsAdd = (await findPerson(carol.page, alice.user)).getByRole("button", { name: "Add friend" });
+  expect(await buttonLook(carolsAdd), "Add friend in a row").toMatchObject(secondary);
+  await carolsAdd.click();
   await findPerson(alice.page, dan.user).then((row) => row.getByRole("button", { name: "Add friend" }).click());
   await expect(toast(alice.page)).toContainText(`Friend request sent to ${dan.user.displayName}`);
 
@@ -222,6 +243,24 @@ test("the people view starts with Friend requests, then Friends, then one Add fr
   for (const id of ["incoming-requests", "friends-list", "find-friends", "outgoing-requests"]) await expect(alice.page.getByTestId(id)).toBeVisible();
   const order = [await top(alice.page, "incoming-requests"), await top(alice.page, "friends-list"), await top(alice.page, "find-friends"), await top(alice.page, "outgoing-requests")];
   expect(order, "Friend requests, Friends, Add friends, Sent requests").toEqual([...order].sort((a, b) => a - b));
+  const request = alice.page.getByTestId("incoming-requests").getByTestId(`user-row-${carol.user.username}`);
+  expect(await buttonLook(request.getByRole("button", { name: "Accept" })), "Accept in a row").toMatchObject(secondary);
+  expect(await buttonLook(request.getByRole("button", { name: "Decline" })), "Decline in a row").toMatchObject(secondary);
+
+  // On Carol's page, Accept is the Main (filled, 48 high), and keeps its test id.
+  await request.getByRole("link").click();
+  const accept = visible(alice.page.getByTestId("user-profile")).getByRole("button", { name: "Accept" });
+  await expect(accept).toHaveAttribute("data-testid", /^accept-/);
+  const main = await buttonLook(accept);
+  expect(main.fill, "Accept on a profile is filled").not.toBe(TRANSPARENT);
+  expect(main.height).toBe(48);
+  // And on the page of someone you haven't asked yet, Add friend is.
+  await (await findPerson(bob.page, dan.user)).getByRole("link").click();
+  const add = visible(bob.page.getByTestId("user-profile")).getByRole("button", { name: "Add friend" });
+  await expect(add).toHaveAttribute("data-testid", /^add-friend-/);
+  const addLook = await buttonLook(add);
+  expect(addLook.fill, "Add friend on a profile is filled").not.toBe(TRANSPARENT);
+  expect(addLook.height).toBe(48);
   await Promise.all([alice, bob, carol, dan].map((p) => p.context.close()));
 });
 
@@ -314,13 +353,38 @@ test("More on a profile works by keyboard and screen reader: Enter opens a dialo
   await alice.page.keyboard.press("Enter");
   const menu = alice.page.getByRole("dialog", { name: "More" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Report" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Block" })).toBeVisible();
-  await expect.poll(() => alice.page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'))).toBe(true);
+  const report = menu.getByRole("menuitem", { name: "Report" });
+  const block = menu.getByRole("menuitem", { name: "Block" });
+  await expect(report).toBeVisible();
+  await expect(block).toBeVisible();
+  const focusInDialog = () => alice.page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'));
+  await expect.poll(focusInDialog).toBe(true);
+  // Up and Down move between the items (round at the ends), Home and End go to the first and the last.
+  await alice.page.keyboard.press("ArrowDown");
+  await expect(report).toBeFocused();
+  await alice.page.keyboard.press("ArrowDown");
+  await expect(block).toBeFocused();
+  await alice.page.keyboard.press("ArrowDown");
+  await expect(report).toBeFocused();
+  await alice.page.keyboard.press("End");
+  await expect(block).toBeFocused();
+  await alice.page.keyboard.press("Home");
+  await expect(report).toBeFocused();
+  await alice.page.keyboard.press("ArrowUp");
+  await expect(block).toBeFocused();
   await expect(async () => {
     await alice.page.keyboard.press("Escape");
     await expect(menu).toBeHidden({ timeout: 1000 });
   }).toPass();
   await expect(trigger).toBeFocused();
+  // Space on an item does what it says: Report opens the report sheet.
+  await alice.page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await expect.poll(focusInDialog).toBe(true);
+  await alice.page.keyboard.press("ArrowDown");
+  await expect(report).toBeFocused();
+  await alice.page.keyboard.press("Space");
+  await expect(menu).toBeHidden();
+  await expect(alice.page.getByTestId("report-sheet")).toBeVisible();
   await Promise.all([alice.context.close(), sam.context.close()]);
 });

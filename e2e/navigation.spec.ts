@@ -342,6 +342,34 @@ test("avatar colours have names; an editor sees one Editor group with two rows",
   await expect(sheet.getByRole("radio", { name: "Indigo" })).toHaveAttribute("aria-checked", "false");
   await expect(sheet.locator('[role=radio][aria-checked=true]')).toHaveCount(1);
   await expect(sheet.getByTestId("avatar-color-00897B")).toBeVisible();
+
+  // By keyboard they're one radio group, "Avatar color", with one stop in the tab order (the chosen colour). The arrow
+  // keys, all four, move the choice and the focus with it, round at the ends; Home and End go to the first and the last.
+  const colours = sheet.getByRole("radiogroup", { name: "Avatar color" });
+  await expect(colours.getByRole("radio")).toHaveCount(names.length);
+  const radio = (name: string) => colours.getByRole("radio", { name, exact: true });
+  const tabStops = colours.locator('[role=radio][tabindex="0"]');
+  await expect(tabStops).toHaveCount(1);
+  await expect(tabStops).toHaveAccessibleName("Teal");
+  const step = async (key: string, name: string) => {
+    await page.keyboard.press(key);
+    await expect(radio(name), `${key} → ${name}`).toBeFocused();
+    await expect(radio(name)).toHaveAttribute("aria-checked", "true");
+  };
+  await radio("Teal").focus();
+  await step("ArrowRight", "Green");
+  await step("ArrowDown", "Orange");
+  await step("ArrowLeft", "Green");
+  await step("ArrowUp", "Teal");
+  await step("End", "Cyan");
+  await step("ArrowRight", "Indigo");
+  await step("ArrowLeft", "Cyan");
+  await step("Home", "Indigo");
+  await expect(sheet.locator('[role=radio][aria-checked=true]')).toHaveCount(1);
+  await expect(tabStops).toHaveCount(1);
+  await expect(tabStops).toHaveAccessibleName("Indigo");
+  await step("ArrowDown", "Blue");
+  await step("ArrowDown", "Teal");
   await sheet.getByTestId("save-profile").click();
   await expect(toast(page)).toContainText("Profile updated");
 

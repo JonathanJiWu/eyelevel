@@ -1,6 +1,6 @@
 /** The sheets behind the profile page: Edit profile, Blocked people, Change password and Delete account. */
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "@/src/components/ui/AppText";
 import { Avatar } from "@/src/components/ui/Avatar";
 import { Button } from "@/src/components/ui/Button";
@@ -130,6 +130,24 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
     };
   }, [debouncedUsername, profile, user]);
 
+  // The colour that's in the tab order: the chosen one (the first, if the chosen one isn't among them).
+  const tabStop = AVATAR_COLORS.includes(color) ? color : AVATAR_COLORS[0];
+  /**
+   * On the web, as a radio group does: the arrow keys, all four, move the choice and the focus with it, round at
+   * the ends; Home and End go to the first and the last; Space chooses the one with focus.
+   */
+  const chooseByKey = (event: { key: string; currentTarget: unknown; preventDefault: () => void }) => {
+    const radios = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]'));
+    const at = radios.indexOf(document.activeElement as HTMLElement);
+    const count = radios.length;
+    const moves: Record<string, number> = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1 + count, ArrowUp: at - 1 + count, Home: 0, End: count - 1, " ": at };
+    if (at < 0 || !(event.key in moves)) return;
+    event.preventDefault();
+    const next = moves[event.key] % count;
+    setColor(AVATAR_COLORS[next]);
+    radios[next].focus();
+  };
+
   const submit = async () => {
     const next = { displayName: validateDisplayName(displayName), username: validateUsername(username) };
     setErrors(next);
@@ -175,7 +193,12 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
       />
       <TextField label="Bio" value={bio} onChangeText={setBio} multiline maxLength={LIMITS.bio} error={errors.bio} helper={`${bio.length}/${LIMITS.bio}`} testID="profile-bio" />
       <AppText variant="label">Avatar color</AppText>
-      <View style={styles.colors}>
+      <View
+        style={styles.colors}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Avatar color"
+        {...(Platform.OS === "web" ? ({ onKeyDown: chooseByKey } as object) : null)}
+      >
         {AVATAR_COLORS.map((c, i) => (
           <Pressable
             key={c}
@@ -183,6 +206,8 @@ function EditProfileForm({ onClose }: { onClose: () => void }) {
             aria-checked={c === color}
             accessibilityLabel={COLOR_NAMES[i]}
             onPress={() => setColor(c)}
+            // On the web one stop in the tab order, the chosen colour: the arrow keys move between them.
+            {...(Platform.OS === "web" ? ({ tabIndex: c === tabStop ? 0 : -1 } as object) : null)}
             testID={`avatar-color-${c.slice(1)}`}
             style={styles.swatchTarget}
           >

@@ -7,7 +7,21 @@
  */
 import type { Locator } from "@playwright/test";
 import glyphs from "../src/components/ui/iconGlyphs.json";
-import { expect, lookupAccount, newUserPage, openProfileSection, openUserMenu, patchPage, register, test, toast, trackErrors, uniqueUser, visible } from "./helpers";
+import {
+  expect,
+  expectOneCentreLine,
+  lookupAccount,
+  newUserPage,
+  openProfileSection,
+  openUserMenu,
+  patchPage,
+  register,
+  test,
+  toast,
+  trackErrors,
+  uniqueUser,
+  visible,
+} from "./helpers";
 
 /** The icon font draws each icon as a character: this is the check. */
 const CHECK = String.fromCodePoint(glyphs.check);
@@ -48,6 +62,22 @@ test("shared parts: Main 48, Secondary 44, icon buttons and chips 44 with a chec
   await expect(other).toHaveAttribute("aria-checked", "false");
   await expect(other).not.toContainText(CHECK);
   expect(await size(sheet.getByRole("button", { name: "Close", exact: true })), "the sheet's Close").toEqual({ width: 44, height: 44 });
+  expect(errors).toEqual([]);
+});
+
+test("a sheet's footer puts its buttons on one centre line: Cancel (44) in the middle of Save (48)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await register(page, uniqueUser("footer"));
+  await page.goto(`/movie/${INCEPTION}`);
+  await page.getByTestId("choose-lists").click();
+  const picker = page.getByTestId("list-picker");
+  await expect(picker).toBeVisible();
+  const cancel = picker.getByRole("button", { name: "Cancel" });
+  const save = picker.getByTestId("list-picker-save");
+  expect((await size(cancel)).height, "Cancel (Secondary)").toBe(44);
+  expect((await size(save)).height, "Save (Main)").toBe(48);
+  await expectOneCentreLine(cancel, save);
   expect(errors).toEqual([]);
 });
 

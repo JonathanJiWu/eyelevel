@@ -17,6 +17,15 @@ export interface SheetProps {
   maxWidth?: number;
   /** The sheet's scroll view, to scroll it (for example to a section). */
   scrollRef?: React.Ref<ScrollViewInstance>;
+  /** On the web, a key pressed anywhere in the sheet (its title included), with the sheet's element as currentTarget. */
+  onKeyDown?: (event: SheetKeyEvent) => void;
+}
+
+/** A key pressed in a sheet, on the web. */
+export interface SheetKeyEvent {
+  key: string;
+  currentTarget: unknown;
+  preventDefault: () => void;
 }
 
 /**
@@ -38,7 +47,7 @@ function useFocusTitle() {
 }
 
 /** Bottom sheet on phones, centered dialog on wider screens. */
-export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560, scrollRef }: SheetProps) {
+export function Sheet({ visible, onClose, title, children, footer, testID, maxWidth = 560, scrollRef, onKeyDown }: SheetProps) {
   const { colors } = useTheme();
   const { width, height } = useResponsive();
   const insets = useSafeAreaInsets();
@@ -58,6 +67,7 @@ export function Sheet({ visible, onClose, title, children, footer, testID, maxWi
             testID={testID}
             accessibilityViewIsModal
             {...({ role: "dialog", "aria-label": title } as object)}
+            {...(Platform.OS === "web" && onKeyDown ? ({ onKeyDown } as object) : null)}
             style={[
               styles.panel,
               {
@@ -96,9 +106,11 @@ const styles = StyleSheet.create({
   panel: { overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
+  // Centred on one line: a 44 px Cancel sits in the middle of a 48 px Save.
   footer: {
     flexDirection: "row",
     justifyContent: "flex-end",
+    alignItems: "center",
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,

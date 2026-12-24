@@ -5,7 +5,7 @@ import { useTheme } from "@/src/context/ThemeContext";
 import { radius, spacing } from "@/src/theme/colors";
 import { AppText } from "./AppText";
 import type { IconName } from "./Button";
-import { Sheet } from "./Sheet";
+import { Sheet, type SheetKeyEvent } from "./Sheet";
 
 /** The ARIA role. */
 const MENU = "menu"; // icon-scan-ignore: the role, not an icon
@@ -26,14 +26,37 @@ export function menuTriggerProps(open: boolean) {
   return { "aria-haspopup": MENU, "aria-expanded": open } as object;
 }
 
+/** Where each key moves the focus to, among `count` items, from the one at `at` (-1: none, as on the title). */
+const MOVES: Record<string, (at: number, count: number) => number> = {
+  ArrowDown: (at, count) => (at + 1) % count,
+  ArrowUp: (at, count) => (at <= 0 ? count : at) - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+/**
+ * On the web, as a menu does: Down and Up move the focus between the items,
+ * round at the ends (from the title, Down goes to the first and Up to the
+ * last); Home and End go to the first and the last.
+ */
+function moveFocus(event: SheetKeyEvent) {
+  const move = MOVES[event.key];
+  if (!move) return;
+  const items = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'));
+  if (!items.length) return;
+  event.preventDefault();
+  items[move(items.indexOf(document.activeElement as HTMLElement), items.length)].focus();
+}
+
 /**
  * A list of actions or choices as a Sheet (so Back, Escape and a click outside
  * close it, and focus moves into it): rows 48 high, each closing the menu
- * before it runs.
+ * before it runs. On the web the arrow keys, Home and End move between the
+ * items, and Enter or Space picks one.
  */
 export function Menu({ visible, onClose, title, items, testID }: { visible: boolean; onClose: () => void; title: string; items: MenuItem[]; testID?: string }) {
   return (
-    <Sheet visible={visible} onClose={onClose} title={title} testID={testID} maxWidth={400}>
+    <Sheet visible={visible} onClose={onClose} title={title} testID={testID} maxWidth={400} onKeyDown={moveFocus}>
       <View {...({ role: MENU } as object)} aria-label={title} style={styles.menu}>
         {items.map((item) => (
           <MenuRow
@@ -61,6 +84,16 @@ function MenuRow({ item, onPick }: { item: MenuItem; onPick: () => void }) {
       accessibilityState={choice ? { checked: item.selected } : undefined}
       // A choice of a set is a radio item on the web: only those may be "checked".
       {...(Platform.OS === "web" && choice ? ({ role: "menuitemradio", "aria-checked": !!item.selected } as object) : null)}
+      // react-native-web presses on Enter, but on Space only for buttons: a menu item is picked with Space too (once per press).
+      {...(Platform.OS === "web"
+        ? ({
+            onKeyDown: (e: { key: string; repeat?: boolean; preventDefault: () => void }) => {
+              if (e.key !== " ") return;
+              e.preventDefault();
+              if (!e.repeat) onPick();
+            },
+          } as object)
+        : null)}
       onPress={onPick}
       testID={item.testID}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [

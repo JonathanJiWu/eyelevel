@@ -270,7 +270,23 @@ test("a row's ⋯ menu and Sort work by keyboard and screen reader", async ({ pa
   await expect(menu.getByRole("menuitem", { name: "Move or copy" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Remove from Watchlist" })).toBeVisible();
   // Focus is in the dialog, not on its backdrop.
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'))).toBe(true);
+  const focusInDialog = () => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label]'));
+  await expect.poll(focusInDialog).toBe(true);
+  // The arrow keys move through the items (Down from the title to the first, round from the last), Home and End go to the ends.
+  const move = menu.getByRole("menuitem", { name: "Move or copy" });
+  const remove = menu.getByRole("menuitem", { name: "Remove from Watchlist" });
+  await page.keyboard.press("ArrowDown");
+  await expect(move).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(move).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(move).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(remove).toBeFocused();
   // (Escape is heard once the sheet has finished fading in: press it until it closes.)
   await expect(async () => {
     await page.keyboard.press("Escape");
@@ -284,13 +300,35 @@ test("a row's ⋯ menu and Sort work by keyboard and screen reader", async ({ pa
   await sort.focus();
   await page.keyboard.press("Enter");
   const items = page.getByRole("dialog", { name: "Sort by" });
-  await expect(items.getByRole("menuitemradio", { name: "Recently added" })).toHaveAttribute("aria-checked", "true");
-  await expect(items.getByRole("menuitemradio", { name: "Title" })).toHaveAttribute("aria-checked", "false");
+  const choice = (name: string) => items.getByRole("menuitemradio", { name, exact: true });
+  await expect(choice("Recently added")).toHaveAttribute("aria-checked", "true");
+  await expect(choice("Title")).toHaveAttribute("aria-checked", "false");
+  // Space picks the item with focus, and the menu closes.
+  await expect.poll(focusInDialog).toBe(true);
+  await page.keyboard.press("ArrowDown");
+  await expect(choice("Recently added")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(choice("Title")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(items).toBeHidden();
+  await expect(sort).toContainText("Sort: Title");
+  // So does Enter.
+  await sort.focus();
+  await page.keyboard.press("Enter");
+  await expect(choice("Title")).toHaveAttribute("aria-checked", "true");
+  await expect.poll(focusInDialog).toBe(true);
+  await page.keyboard.press("End");
+  await expect(choice("TMDB score")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(items).toBeHidden();
+  await expect(sort).toContainText("Sort: TMDB score");
+  // And a click.
+  await sort.click();
   await page.getByTestId("list-sort-title").click();
   await expect(items).toBeHidden();
   await expect(sort).toContainText("Sort: Title");
   await sort.click();
-  await expect(items.getByRole("menuitemradio", { name: "Title" })).toHaveAttribute("aria-checked", "true");
+  await expect(choice("Title")).toHaveAttribute("aria-checked", "true");
 });
 
 test("a sheet takes focus when it opens: the list picker's focus is inside it, not on its backdrop", async ({ page }) => {
