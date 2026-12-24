@@ -47,6 +47,32 @@ test("expectFits fails on what's pushed wholly past the right edge of a bar the 
   await expect(expectFits(page)).rejects.toThrow(/#probe-pushed/);
 });
 
+test("expectFits fails on what's pushed past the left edge: a row that packs its buttons to the right, too wide for the window", async ({ page }) => {
+  await privacy(page);
+  // As a sheet's footer did: end-aligned, no wrap, so the overflow goes off the left, where the page can't scroll.
+  await page.evaluate(() => {
+    const bar = document.createElement("div");
+    bar.style.cssText = "position: fixed; left: 0; bottom: 0; width: 100%; height: 60px; overflow: hidden; display: flex; justify-content: flex-end; z-index: 10";
+    bar.innerHTML = '<button data-testid="probe-left" style="width: 120px; flex-shrink: 0">Delete</button><div style="width: 260px; flex-shrink: 0"></div>';
+    document.body.appendChild(bar);
+  });
+  expect(await pageOverflow(page), "the page itself doesn't scroll sideways").toBeLessThanOrEqual(1);
+  await expect(expectFits(page)).rejects.toThrow(/#probe-left.*past the left edge/);
+});
+
+test("expectFits fails on a scroller wider inside than it shows when nothing in it runs past: a word too long for its line", async ({ page }) => {
+  const screen = await privacy(page);
+  // Only the scroller check can see this: the word is text, not an element, and the scroller itself fits the window.
+  await screen.evaluate((el) => {
+    const scroller = document.createElement("div");
+    scroller.setAttribute("data-testid", "probe-scroller");
+    scroller.style.cssText = "width: 200px; height: 60px; overflow-x: hidden; overflow-y: auto; font-size: 16px";
+    scroller.textContent = "Supercalifragilisticexpialidociousandthensomemoreletters";
+    el.firstElementChild!.prepend(scroller);
+  });
+  await expect(expectFits(page)).rejects.toThrow(/#probe-scroller.*wider inside than it shows/);
+});
+
 test("expectFits leaves alone what a box of its own cuts off inside the window, and a sideways scroller", async ({ page }) => {
   const screen = await privacy(page);
   await screen.evaluate((el) => {

@@ -188,6 +188,28 @@ test("diary: log a viewing with a date, half stars, a heart and a review; edit a
   await context.close();
 });
 
+test("at 360 px the Edit log sheet's footer keeps Delete, Cancel and Save changes on the screen, on two lines", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await newUserPage(browser, "footer360");
+  const sheet = await openLog(page, INCEPTION);
+  await sheet.getByTestId("log-save").click();
+  await expect(toast(page)).toContainText("Logged");
+  await page.getByTestId("my-film-logs").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/log\/[^/]+\/[^/]+$/);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.getByTestId("edit-entry").click();
+  const edit = page.getByTestId("log-sheet");
+  await expect(edit).toBeVisible();
+  // Together they're wider than the 328 px a 360 px phone leaves: the footer wraps instead of pushing Delete off the left.
+  for (const id of ["log-delete", "log-cancel", "log-save"]) {
+    const box = (await edit.getByTestId(id).boundingBox())!;
+    expect(box.x, `${id}'s left edge`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${id}'s right edge`).toBeLessThanOrEqual(360);
+  }
+  await expectFits(page);
+  await context.close();
+});
+
 test("an empty diary shows only its empty state, with Import your history (open-import), and the title is a heading", async ({ browser }) => {
   const { context, page } = await newUserPage(browser, "empty");
   await page.goto("/profile");

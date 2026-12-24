@@ -72,7 +72,7 @@ export async function wheel(page: Page, scroller: Locator, dy: number) {
   await page.mouse.wheel(0, dy);
 }
 
-/** Opens a Filters sheet's "More filters" (Themes, Studios, Country, Language, Reception, Runtime, Age rating) when it's collapsed. */
+/** Opens a Filters sheet's "More filters" (Themes & movements, Studios, Country of origin, Original language, Reception, Runtime, Age rating (US)) when it's collapsed. */
 export async function openMoreFilters(sheet: Locator) {
   const more = sheet.getByTestId("filters-more");
   if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
@@ -88,10 +88,11 @@ export async function openMoreFilters(sheet: Locator) {
  * react-native-web's vertical ScrollViews, which are overflow-x hidden, under
  * a body that's overflow hidden: what's too wide there is cut off, not
  * scrolled, and the page's own width doesn't show it. So also:
- * - no element may run past the window's right edge, or past the side of a
- *   box that scrolls up and down (where it's cut off), whether it straddles
- *   that edge or is wholly past it (pushed off the end of a row, say). Only
- *   the outermost of a run is named;
+ * - no element may run past the window's right or left edge, or past either
+ *   side of a box that scrolls up and down (where it's cut off), whether it
+ *   straddles that edge or is wholly past it (pushed off the end of a row, or
+ *   off the start of one packed to the right). Only the outermost of a run is
+ *   named;
  * - no box that scrolls up and down may be wider inside than it shows (a
  *   word too long for its line), when nothing in it was named already.
  *
@@ -122,17 +123,19 @@ export function findOverflow(leaveOut: string): string[] {
     if (style.overflowX === "auto" || style.overflowX === "scroll") return "sideways";
     return style.overflowY === "auto" || style.overflowY === "scroll" ? "upAndDown" : "clips";
   };
-  /** Where a box stops showing what's in it: inside its border (and scroll bar). */
-  const innerRight = (el: Element) => el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+  /** Where a box stops showing what's in it, on each side: inside its border (and scroll bar). */
+  const innerLeft = (el: Element) => el.getBoundingClientRect().left + el.clientLeft;
+  const innerRight = (el: Element) => innerLeft(el) + el.clientWidth;
 
   const pageWidth = document.documentElement.scrollWidth;
   if (pageWidth > width + 1) problems.push(`overflow: the page is ${pageWidth} px wide in a ${width} px window`);
 
-  // Each element's edge, worked out from its parent's (in document order, parents come first): the window's right
-  // edge, or the side of the nearest box that scrolls up and down, if that's further in. Or none, when it scrolls
-  // sideways into view or a box of its own cuts it off inside what shows.
-  type Edge = { limit: number; by: Element | null } | null;
-  const edges = new Map<Element, Edge>();
+  // Each element's edges, worked out from its parent's (in document order, parents come first): on each side, the
+  // window's edge, or the side of the nearest box that scrolls up and down, if that's further in. None on a side
+  // where a box of its own cuts it off inside what shows; none at all when it scrolls sideways into view.
+  type Side = { at: number; by: Element | null } | null;
+  type Edges = { left: Side; right: Side } | null;
+  const edges = new Map<Element, Edges>();
   const kinds = new Map<Element, Kind>();
   const all = Array.from(document.body.querySelectorAll("*"));
   for (const el of all) {
@@ -141,33 +144,50 @@ export function findOverflow(leaveOut: string): string[] {
     const parent = el.parentElement;
     // Fixed: only the window cuts it off. (So does the body, here.)
     if (style.position === "fixed" || !parent || parent === document.body) {
-      edges.set(el, { limit: width, by: null });
+      edges.set(el, { left: { at: 0, by: null }, right: { at: width, by: null } });
       continue;
     }
     const outer = edges.get(parent);
     const kind = kinds.get(parent);
-    if (!outer || kind === "sideways") edges.set(el, null);
-    else if (kind === "upAndDown") {
-      const side = innerRight(parent);
-      edges.set(el, side < outer.limit ? { limit: side, by: parent } : outer);
-    } else if (kind === "clips" && parent.getBoundingClientRect().right < outer.limit - 1) edges.set(el, null);
-    else edges.set(el, outer);
+    if (!outer || kind === "sideways") {
+      edges.set(el, null);
+      continue;
+    }
+    let { left, right } = outer;
+    if (kind === "upAndDown") {
+      const [start, end] = [innerLeft(parent), innerRight(parent)];
+      if (left && start > left.at) left = { at: start, by: parent };
+      if (right && end < right.at) right = { at: end, by: parent };
+    } else if (kind === "clips") {
+      const box = parent.getBoundingClientRect();
+      if (left && box.left > left.at + 1) left = null;
+      if (right && box.right < right.at - 1) right = null;
+    }
+    edges.set(el, left || right ? { left, right } : null);
   }
 
-  const past = new Map<Element, Element | null>();
+  const past = { right: new Map<Element, Element | null>(), left: new Map<Element, Element | null>() };
   const excused: Element[] = [];
   for (const el of all) {
     const edge = edges.get(el);
     if (!edge) continue;
     const box = el.getBoundingClientRect();
-    if (!box.width || !box.height || box.right <= edge.limit + 1 || !shown(el)) continue;
+    const overRight = !!edge.right && box.right > edge.right.at + 1;
+    const overLeft = !!edge.left && box.left < edge.left.at - 1;
+    if (!box.width || !box.height || (!overRight && !overLeft) || !shown(el)) continue;
     if (leftOut(el)) excused.push(el);
-    else past.set(el, edge.by);
+    else {
+      if (overRight) past.right.set(el, edge.right!.by);
+      if (overLeft) past.left.set(el, edge.left!.by);
+    }
   }
-  for (const [el, by] of past) {
-    if (el.parentElement && past.has(el.parentElement)) continue;
-    const over = round(el.getBoundingClientRect().right - (by ? innerRight(by) : width));
-    problems.push(`overflow: ${describe(el)} runs ${over} px past ${by ? `the side of ${describe(by)}, which scrolls up and down` : "the right edge"}`);
+  for (const side of ["right", "left"] as const) {
+    for (const [el, by] of past[side]) {
+      if (el.parentElement && past[side].has(el.parentElement)) continue;
+      const box = el.getBoundingClientRect();
+      const over = round(side === "right" ? box.right - (by ? innerRight(by) : width) : (by ? innerLeft(by) : 0) - box.left);
+      problems.push(`overflow: ${describe(el)} runs ${over} px past ${by ? `the ${side} side of ${describe(by)}, which scrolls up and down` : `the ${side} edge`}`);
+    }
   }
 
   // Boxes that scroll up and down, wider inside than they show, with nothing in them named: text too long, say.
@@ -175,7 +195,7 @@ export function findOverflow(leaveOut: string): string[] {
     if (kind !== "upAndDown" || !shown(scroller)) continue;
     const box = scroller.getBoundingClientRect();
     const extra = scroller.scrollWidth - scroller.clientWidth;
-    if (extra <= 1 || box.right <= 0 || box.left >= width || leftOut(scroller) || [...past.keys(), ...excused].some((el) => scroller.contains(el))) continue;
+    if (extra <= 1 || box.right <= 0 || box.left >= width || leftOut(scroller) || [...past.right.keys(), ...past.left.keys(), ...excused].some((el) => scroller.contains(el))) continue;
     // The innermost box whose own content runs past it, to start looking.
     const inner = Array.from(scroller.querySelectorAll("*")).filter((el) => kinds.get(el) === "visible" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && shown(el)).pop();
     problems.push(`overflow: ${describe(scroller)} is ${extra} px wider inside than it shows${inner ? `, from ${describe(inner)}` : ""}`);

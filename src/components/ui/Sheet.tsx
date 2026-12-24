@@ -106,9 +106,11 @@ const styles = StyleSheet.create({
   panel: { overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
-  // Centred on one line: a 44 px Cancel sits in the middle of a 48 px Save.
+  // Centred on one line: a 44 px Cancel sits in the middle of a 48 px Save. Too wide for a narrow phone (Delete,
+  // Cancel and Save changes), they wrap onto a second line, still to the right, rather than run off the left.
   footer: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     alignItems: "center",
     gap: spacing.sm,
