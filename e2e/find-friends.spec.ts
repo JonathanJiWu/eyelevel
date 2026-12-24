@@ -61,7 +61,7 @@ test.describe("finding friends", () => {
     const cal = await googleMember(browser, "cal");
     // Each is asked on the first visit to Friends: Bea says yes, Cal says no.
     await openPeople(bea.page);
-    // A setting asked once, in the Add friends card: both answers are Secondary, so it never competes with the screen's Main (Accept, when a request waits).
+    // A setting asked once, in the Add friends card: both answers are Secondary, not the screen's main action.
     for (const id of ["findable-yes", "findable-no"]) {
       expect(await bea.page.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor), id).toBe("rgba(0, 0, 0, 0)");
     }

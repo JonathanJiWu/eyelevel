@@ -213,7 +213,7 @@ export function FindFriends({ children }: { children?: React.ReactNode }) {
               {FINDABLE_BY} could find your profile here. You can change this any time in your profile&apos;s privacy settings.
             </AppText>
             <View style={styles.buttons}>
-              {/* Both Secondary: a setting asked once, not the screen's main action (Accept is, when a request waits). */}
+              {/* Both Secondary: a setting asked once, not the screen's main action. */}
               <Button title="Let friends find me" variant="secondary" loading={busy === "findable"} disabled={busy !== null} onPress={() => chooseFindable(true)} testID="findable-yes" />
               <Button title="Not now" variant="secondary" disabled={busy !== null} onPress={() => chooseFindable(false)} testID="findable-no" />
             </View>

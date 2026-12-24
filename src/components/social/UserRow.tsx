@@ -143,5 +143,6 @@ const styles = StyleSheet.create({
   // A person is a row, not a box: a hairline under it, so a list of them can sit in a card or on the page.
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, flexWrap: "wrap" },
   identity: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1, minWidth: 180 },
-  actions: { flexDirection: "row", gap: 8 },
+  // Accept (48 on a person's page) and Decline (44) on one centre line.
+  actions: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

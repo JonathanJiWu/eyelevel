@@ -74,17 +74,20 @@ Before and during the build. D1–D4 are also in the spec's change list (its sec
 
 ### Decided in the final fixes
 
-After the final review of the whole branch (its findings I1, I2 and M3–M10).
+After the final review of the whole branch (its findings I1, I2 and M3–M10), then its re-review and CI (FW8–FW10).
 
 | # | Decision | Why | Cost if wrong |
 | --- | --- | --- | --- |
 | FW1 | The list picker's Open is offered only for a list the film is in: saved there and still ticked. A tick waiting for Save has none. Open still leaves without saving the other ticks, as Cancel does. | Open followed a tick that wasn't saved: it opened a list without the film and threw the tick away (I1). | Someone who ticks one list and opens another loses that tick, as with Cancel. |
 | FW2 | The "nothing runs past the side" check, in the tests (`expectFits`, and four tests that measured the page by hand) and in the screen capture, also fails on what's cut off at the side of a box that scrolls up and down, and on what's wholly past the edge. The frozen deck at 280 px is left out of the one test that opens that size (below). | Screens scroll in react-native-web's vertical scroll views, which cut off what's too wide, so the page's own width never showed it (I2). | A screen state neither the tests nor the capture visit stays unchecked. |
-| FW3 | In a list of people (search results, waiting requests, people nearby), Add friend and Accept are Secondary; on a person's page they're the Main. | Several filled buttons on one screen (M3). | The people view has no filled button. |
+| FW3 | In a list of people (search results, waiting requests, people nearby), Add friend and Accept are Secondary; on a person's page they're the Main. | Several filled buttons on one screen (M3). | The people view's rows have no filled button; its one filled button is People nearby's Look for people nearby, once that's open. |
 | FW4 | On the web, a menu's arrow keys, Home and End move between its items, round at the ends (from its title, Down goes to the first), and Space or Enter picks one; the items stay in the tab order. The avatar colours are one radio group, "Avatar color", with one tab stop, the chosen colour: the four arrow keys move the choice, Home and End go to the ends, Space chooses. Android's behaviour is unchanged; the colours' group role is on Android too, as the pick grid's Skip and Keep. | ARIA's menu and radio group patterns (M8). | Tab still walks a menu's items, which ARIA leaves to the arrow keys. |
 | FW5 | The Filters labels say what they mean again: Themes & movements, Country of origin, Original language, Age rating (US). Sort stays Sort. | "Country", "Language" and "Age rating" lost whose country, which language and whose ratings; the theme chips include movements (French New Wave, Surrealism) (M9). | Longer labels. |
 | FW6 | The privacy page's way to People nearby reads Friends → Add friends → People nearby, and the page is dated December 24, 2026, the day this reaches the website. The docs use the Friends tab's names, and FEATURES no longer says sign-up asks Let friends find me. | The privacy page had the same stale name as the docs, and it must stay true (M6, M7). | None. |
 | FW7 | The way into a delete is Quiet in the danger tone, also for a log's Delete, Delete programme and the editor's Delete list; Main danger only in the confirmation. | The change list's rule (M10). | None. |
+| FW8 | A sheet's footer wraps when its buttons don't fit, still to the right: on a phone narrower than about 400 px, the Edit log sheet has Delete and Cancel on one line and Save changes under them. | On one line, Delete ran 61 px off the left edge at 320 px and 21 px at 360 (the re-review of the final fixes). | Two lines of buttons there on narrow phones. |
+| FW9 | A list's All / To watch / Watched tabs scroll sideways when they don't fit, as the Friends and Watch together tabs do. The row is 8 px taller for it, room for the focus ring a scroller would cut off. | In CI's fonts the row was 3–5 px too wide for a 320 px phone and cut off; wider type or longer counts need more. | On the narrowest phones the last tab can sit partly out of view until scrolled. |
+| FW10 | The overflow check (FW2) also looks at the left edges, the window's and a scrolling box's. | The footer in FW8 ran off the left, where nothing looked. | As FW2. |
 
 ## Remaining issues
 

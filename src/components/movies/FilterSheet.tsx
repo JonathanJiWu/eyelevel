@@ -175,7 +175,7 @@ function FilterForm({ filters, onApply, onClose, sortLabels, discoverLimits = tr
   const [languageQuery, setLanguageQuery] = useState("");
   const [showAllCountries, setShowAllCountries] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
-  // More filters (Themes, Studios, Country, Language, Reception, Runtime, Age rating) starts open when one of them is set.
+  // More filters (Themes & movements, Studios, Country of origin, Original language, Reception, Runtime, Age rating (US)) starts open when one of them is set.
   const [moreOpen, setMoreOpen] = useState(
     () =>
       filters.keywords.length > 0 ||

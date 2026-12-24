@@ -6,6 +6,7 @@ import {
   createList,
   expect,
   expectFits,
+  expectOneCentreLine,
   filmRating,
   newUserPage,
   openProfileSection,
@@ -254,6 +255,8 @@ test("the people view starts with Friend requests, then Friends, then one Add fr
   const main = await buttonLook(accept);
   expect(main.fill, "Accept on a profile is filled").not.toBe(TRANSPARENT);
   expect(main.height).toBe(48);
+  // Decline (Secondary, 44) sits on Accept's (48) centre line.
+  await expectOneCentreLine(accept, visible(alice.page.getByTestId("user-profile")).getByRole("button", { name: "Decline" }));
   // And on the page of someone you haven't asked yet, Add friend is.
   await (await findPerson(bob.page, dan.user)).getByRole("link").click();
   const add = visible(bob.page.getByTestId("user-profile")).getByRole("button", { name: "Add friend" });
