@@ -65,12 +65,26 @@ Before and during the build. D1–D4 are also in the spec's change list (its sec
 | V6 | Other targets made 44 px: the web's back button (react-navigation draws 30 × 30), the like heart, the film's credits and studios, the where-to-watch services, "All options on TMDB", "Forgot password?", the toast's action and close, the date field, the editor pages' "← Editor's desk", and the Swipe together card's "Back to your round" link. That card's bottom row grew to 44 px and now serves as its bottom padding. | The 44 px rule. | The Swipe together card is 10 px taller, with a little more empty room under its buttons. |
 | V7 | Mono stays for metadata (dates, counts, credit roles, chapter numbers). Twenty-three texts that were still mono became sans: notes, statuses and helper lines (muted), the TMDB notice on a film's page, a round's "No account needed…", the streaming footnotes ("On Netflix"), a date field's error, and "All options on TMDB". The where-to-watch services' edge became `borderStrong`, and the date field's too. | The change list's type rule; a control's edge needs 3:1. | None known. |
 | V8 | No eyebrow over a heading, outside the frozen parts: cut from Watch together's pick card, a round's picked film, the trailer layer and the "isn't an editor yet" page. Kept, as data or content rather than labels: the film's countries over its title (each a link), the editorial kickers (the change list keeps them), an editor's own programme eyebrow, and the frozen round header. | The heading rule, and PF12's reading of it. | The film page keeps one metadata line over its title. |
-| V9 | "Let friends find you?" asks with two Secondary buttons. | It's a setting asked once, inside the Add friends card; Accept on a waiting request is the screen's Main. | None. |
+| V9 | "Let friends find you?" asks with two Secondary buttons. | It's a setting asked once, inside the Add friends card, not the screen's main action. | None. |
 | V10 | People nearby opens inside the Add friends card, with no box of its own. | Never a card in a card. | None. |
 | V11 | On the smallest phones, the fanned posters (a round's join page, a sent list's intro and done page) narrow to fit, and My QR code and People nearby wrap within the Add friends card. | They ran 3 and 7 px past the edge at 320 px. | None. |
 | V12 | The icon font's scan of the code skips a line marked `icon-scan-ignore`, so the code can say "menu" (a role), "event" (a kind) and "desk" (a key) plainly. Menu keys that share a line with real icon names keep their longer names. The font itself is unchanged: built before and after, it's byte for byte the same. | The scan took any quoted icon name for an icon. | A real icon written on a marked line wouldn't be found by the scan (the comment in the build script says to keep them off). |
 | V13 | The last legacy button names were renamed, except three in frozen code: the round's Invite toggle, the pick page's Finish over the cards (D7) and Discover's Filters button in the frozen search row. | Frozen code isn't changed. | None. |
 | V14 | Watch together's suggestions have a "Suggestions" heading, with their one line under it (the change list asked for one line and no eyebrow). | Without a heading the suggestions ran on from the films you all want, under the same title. | One more heading on the screen. |
+
+### Decided in the final fixes
+
+After the final review of the whole branch (its findings I1, I2 and M3–M10).
+
+| # | Decision | Why | Cost if wrong |
+| --- | --- | --- | --- |
+| FW1 | The list picker's Open is offered only for a list the film is in: saved there and still ticked. A tick waiting for Save has none. Open still leaves without saving the other ticks, as Cancel does. | Open followed a tick that wasn't saved: it opened a list without the film and threw the tick away (I1). | Someone who ticks one list and opens another loses that tick, as with Cancel. |
+| FW2 | The "nothing runs past the side" check, in the tests (`expectFits`, and four tests that measured the page by hand) and in the screen capture, also fails on what's cut off at the side of a box that scrolls up and down, and on what's wholly past the edge. The frozen deck at 280 px is left out of the one test that opens that size (below). | Screens scroll in react-native-web's vertical scroll views, which cut off what's too wide, so the page's own width never showed it (I2). | A screen state neither the tests nor the capture visit stays unchecked. |
+| FW3 | In a list of people (search results, waiting requests, people nearby), Add friend and Accept are Secondary; on a person's page they're the Main. | Several filled buttons on one screen (M3). | The people view has no filled button. |
+| FW4 | On the web, a menu's arrow keys, Home and End move between its items, round at the ends (from its title, Down goes to the first), and Space or Enter picks one; the items stay in the tab order. The avatar colours are one radio group, "Avatar color", with one tab stop, the chosen colour: the four arrow keys move the choice, Home and End go to the ends, Space chooses. Android's behaviour is unchanged; the colours' group role is on Android too, as the pick grid's Skip and Keep. | ARIA's menu and radio group patterns (M8). | Tab still walks a menu's items, which ARIA leaves to the arrow keys. |
+| FW5 | The Filters labels say what they mean again: Themes & movements, Country of origin, Original language, Age rating (US). Sort stays Sort. | "Country", "Language" and "Age rating" lost whose country, which language and whose ratings; the theme chips include movements (French New Wave, Surrealism) (M9). | Longer labels. |
+| FW6 | The privacy page's way to People nearby reads Friends → Add friends → People nearby, and the page is dated December 24, 2026, the day this reaches the website. The docs use the Friends tab's names, and FEATURES no longer says sign-up asks Let friends find me. | The privacy page had the same stale name as the docs, and it must stay true (M6, M7). | None. |
+| FW7 | The way into a delete is Quiet in the danger tone, also for a log's Delete, Delete programme and the editor's Delete list; Main danger only in the confirmation. | The change list's rule (M10). | None. |
 
 ## Remaining issues
 
@@ -80,7 +94,8 @@ What couldn't be simplified safely, and what the owner may want to decide.
   - the lens pills' `aria-selected` (should be `aria-pressed`) and their 36 px targets, over the cards and in the grid, which uses the same lens row;
   - the view switch's 34 px height, in both views, and on the pick page, which draws the same switch;
   - over the cards on an iPhone SE, the search field is cut to "S…", and the search stand-in's edge is 1.3:1;
-  - on the pick page over the cards, Finish is 34 px high with a ~1.4:1 edge.
+  - on the pick page over the cards, Finish is 34 px high with a ~1.4:1 edge;
+  - on a folding phone's 280 px cover screen, the card-swiping deck with its buttons is 304 px wide, so 12 px of it are cut off at each side (the undo button's edge too), on Discover's cards and in a round. The stronger overflow check (FW2) found it; the deck is frozen (`SwipeDeck.tsx`), so it stays.
 - **Decided while building, worth a look:**
   - `borderStrong`'s dark value moved from `#6A6156` to `#6B6257` (Q3);
   - desktop pages keep 16 px edges and card padding instead of 24, so nothing jumps on phones after load (PF5);
@@ -95,12 +110,13 @@ What couldn't be simplified safely, and what the owner may want to decide.
   - the header's Sign in is a Main button (the top bar is chrome, so it doesn't count against one Main per screen);
   - Discover keeps its 16 px edge on desktop;
   - the grid's search bar is drawn with the new buttons and chips, while the frozen row over the cards keeps the old ones;
-  - a film's countries stay in a mono line over its title (V8).
+  - a film's countries stay in a mono line over its title (V8);
+  - the trailer layer draws the new buttons and has no "Trailer" label over the film's title (V8), also when it opens from the Trailer button on a swipe card over Discover's cards, though the change list said to keep it as it was. It sits over the cards but isn't part of them (`FrozenLook off` in `TrailerPlayer.tsx`), so it took the shared parts; if the owner counts it as the card swiping they excluded, its old look comes back.
 - **Small things kept:** the icon font holds one glyph nothing uses any more (`work-outline`, since About lost its icon); the next font build drops it.
 
 ## Phone test for 1.2.3
 
-No Android device or emulator ran in the build. These run only in the app:
+No Android device or emulator ran in the build, and no test runs on Android: the unit tests are logic only, and the end-to-end tests run in browsers. Android is covered by the code alone (no web-only code outside web branches; menus and pickers are sheets; the native header's Back on the profile page). These run only in the app:
 - **Back from the profile:** the header's back arrow and the phone's Back button both return to the tab as you left it (My Lists, or Friends on its people view).
 - **Sheets over sheets:** with a sheet open over another (Choose my services over Filters), Back closes only the top one.
 - **The rating on TalkBack:** swiping up or down on a film's stars changes the rating; a double-tap doesn't.
