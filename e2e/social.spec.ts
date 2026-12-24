@@ -411,9 +411,11 @@ test("a sheet opened from a menu keeps the focus it's given, and closing it give
   await expect(block).toBeFocused();
   await ana.page.keyboard.press("Space");
   await expect(block).toHaveAttribute("aria-checked", "true");
-  // Closed, the sheet gives the focus back to More.
-  await ana.page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
+  // Closed, the sheet gives the focus back to More. (Escape is heard once the sheet has finished fading in.)
+  await expect(async () => {
+    await ana.page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden({ timeout: 1000 });
+  }).toPass();
   await expect(trigger).toBeFocused();
   await Promise.all([ana.context.close(), ben.context.close()]);
 });

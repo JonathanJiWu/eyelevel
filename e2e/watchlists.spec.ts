@@ -331,6 +331,26 @@ test("a row's ⋯ menu and Sort work by keyboard and screen reader", async ({ pa
   await expect(choice("Title")).toHaveAttribute("aria-checked", "true");
 });
 
+test("a menu opened again while it fades out runs the pick at once, and closing it then runs nothing more", async ({ page }) => {
+  test.setTimeout(120_000);
+  await watchlistOfTwo(page, "reopen");
+  const sort = page.getByTestId("list-sort");
+  const items = page.getByRole("dialog", { name: "Sort by" });
+  const choice = (name: string) => items.getByRole("menuitemradio", { name, exact: true });
+  await sort.click();
+  await expect(choice("Recently added")).toHaveAttribute("aria-checked", "true");
+  // Title, then Sort again at once: the click goes through the menu while it fades out.
+  await choice("Title").click();
+  await sort.click();
+  await expect(choice("Title")).toHaveAttribute("aria-checked", "true");
+  await expect(sort).toContainText("Sort: Title");
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(items).toBeHidden({ timeout: 1000 });
+  }).toPass();
+  await expect(sort).toContainText("Sort: Title");
+});
+
 test("a sheet takes focus when it opens: the list picker's focus is inside it, not on its backdrop", async ({ page }) => {
   test.setTimeout(120_000);
   await register(page, uniqueUser("focus"));

@@ -1,5 +1,5 @@
 import MaterialIcons from "@/src/components/ui/icons";
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/src/context/ThemeContext";
 import { radius, spacing } from "@/src/theme/colors";
@@ -60,13 +60,19 @@ function moveFocus(event: SheetKeyEvent) {
  * and then hand it to the new sheet's title, wherever it had been moved.
  */
 export function Menu({ visible, onClose, title, items, testID }: { visible: boolean; onClose: () => void; title: string; items: MenuItem[]; testID?: string }) {
-  // On the web: the item picked, to run when the menu has closed.
+  // On the web: the item picked, to run when the menu has closed. (If the menu
+  // goes away before then, with its page, the pick goes with it.)
   const picked = useRef<MenuItem | null>(null);
   const runPicked = useCallback(() => {
     const item = picked.current;
     picked.current = null;
     item?.onPress();
   }, []);
+  // Opened again before it finished closing (a click goes through the fading
+  // menu), it's never dismissed: run the pick now, not at the next close.
+  useEffect(() => {
+    if (visible) runPicked();
+  }, [visible, runPicked]);
   return (
     <Sheet visible={visible} onClose={onClose} title={title} testID={testID} maxWidth={400} onKeyDown={moveFocus} onDismiss={Platform.OS === "web" ? runPicked : undefined}>
       <View {...({ role: MENU } as object)} aria-label={title} style={styles.menu}>

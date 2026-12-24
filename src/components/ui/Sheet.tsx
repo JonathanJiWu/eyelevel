@@ -19,7 +19,7 @@ export interface SheetProps {
   scrollRef?: React.Ref<ScrollViewInstance>;
   /** On the web, a key pressed anywhere in the sheet (its title included), with the sheet's element as currentTarget. */
   onKeyDown?: (event: SheetKeyEvent) => void;
-  /** Once the sheet has closed and its closing animation has finished (the Modal's onDismiss). */
+  /** Web and iOS only (Android never calls it): once the sheet has closed and its closing animation has finished (the Modal's onDismiss). */
   onDismiss?: () => void;
 }
 
